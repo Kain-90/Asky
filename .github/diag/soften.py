@@ -18,7 +18,9 @@ for name in names.split():
     if name == "Settings":
         g = "guard let tabEntry = tabLauncher.results"
         assert text.count(g) == 1
-        text = text.replace(g, "try await Task.sleep(for: .seconds(2)); " + g)
+        text, k = re.subn(r"guard (let tabEntry = [^\n]*?) else \{ fatalError\(\"missing tab entry\"\) \}\n(\s*)(tabLauncher\.execute\(tabEntry, action: \.open\))",
+            r'try await Task.sleep(for: .seconds(2)); softNote("tab rows: \\(tabLauncher.results.map { $0.target.kind })")\n\2if \1 { \3 }', text)
+        assert k == 1
     assert text.count("\n") == lines
     text += '''
 fileprivate func softNote(_ text: String) { FileHandle.standardError.write(Data("SOFT %s \\(text)\\n".utf8)) }
