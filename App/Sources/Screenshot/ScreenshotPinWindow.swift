@@ -10,7 +10,6 @@ struct ScreenshotPinCallbacks {
                  @escaping @MainActor (ScreenshotEditorWindow.CloseReason) -> Void) -> Void
     let onCopy: (CGImage) -> Void
     let onSave: (CGImage, String?) -> Void
-    let onAskAI: (CGImage, String?) -> Void
 }
 
 /// Manages multiple floating borderless "Pin to Screen" screenshot windows styled after 1Capture:
@@ -896,10 +895,6 @@ final class ScreenshotPinWindowController {
         }
         items += [
             .action(L10n.text("提取文字"), LauncherFunctionIcon.Kind.screenshotOCR.symbol) { [weak self] in self?.edit(.ocr) },
-            .action(L10n.text("问 Asky"), "sparkles") { [weak self] in
-                guard let self else { return }
-                self.callbacks.onAskAI(self.cgImage, self.label)
-            },
             .divider,
             .presets(.opacity, state.opacityPercent) { [weak self] in self?.setOpacity($0) },
             .presets(.zoom, state.zoomPercent) { [weak self] in self?.setZoom($0) },

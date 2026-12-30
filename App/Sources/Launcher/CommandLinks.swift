@@ -17,7 +17,6 @@ extension AskyURLSettingsTab {
         switch self {
         case .general: .general
         case .iCloudSync: .iCloudSync
-        case .voiceInput: .voiceInput
         case .search: .search
         case .commands: .commands
         case .apps: .apps
@@ -39,16 +38,11 @@ extension AskyURLSettingsTab {
         case .terminal: .terminal
         case .extensions: .extensions
         case .shortcuts: .shortcuts
-        case .quickActions: .quickActions
-        case .model: .model
-        case .agent: .agent
-        case .dataAndMCP: .dataAndMCP
         case .permissions: .permissions
         case .screenshot: .screenshot
         case .notepad: .notepad
         case .colorPicker: .colorPicker
         case .chrome: .chrome
-        case .aiCapabilities: .aiCapabilities
         case .settingsPages: .settingsPages
         case .about: .about
         }
@@ -58,7 +52,7 @@ extension AskyURLSettingsTab {
 /// TargetRef is shared with tools. Keep the Launcher vocabulary closed and exhaustive here.
 private enum LauncherLinkTarget: String {
     case app, file, shortcut, contact, snippet, script, quicklink, clipboard, chromeTab
-    case ai, url, terminal, calc, unit, tz, fx
+    case url, terminal, calc, unit, tz, fx
     case alias = "launcher-alias"
     case settings = "settings-page"
     case note = "notepad-note"
@@ -66,8 +60,6 @@ private enum LauncherLinkTarget: String {
     case quit = "asky-command"
     case terminalEntry = "terminal-command"
     case keyword = "keyword-match"
-    case scopedAI = "scoped-ask-ai"
-    case aiExtension = "ai-extension"
     case quicklinkKeyword = "quicklink-keyword-match"
     case quicklinkExpanded = "quicklink-expanded"
     case capture = "window-room-capture"
@@ -76,7 +68,6 @@ private enum LauncherLinkTarget: String {
     case window = "application-window"
     case systemAction = "system-action"
     case systemSetting = "system-setting"
-    case quickAction = "quick-action"
     case tabSearch = "tab-search"
     case fileSearch = "file-search"
     case bookmarkSearch = "bookmark-search"
@@ -97,7 +88,7 @@ private enum LauncherLinkTarget: String {
         case .bookmark where result.target.kind.hasPrefix("bookmark."): return .url
         case .browserHistory where result.target.kind.hasPrefix("history."): return nil // private visits
         case .app, .file, .contact, .link, .bookmark, .browserHistory, .chromeTab, .clipboard,
-             .keyword, .calculator, .conversion, .currency, .timeZone, .terminal, .shortcut, .askAI:
+             .keyword, .calculator, .conversion, .currency, .timeZone, .terminal, .shortcut:
             return Self(rawValue: result.target.kind)
         }
     }
@@ -142,16 +133,6 @@ extension LauncherModel {
                 return .init(.command, "files", query: id)
             }
             return .init(.fileSearch, AskyCommandLink.catalogID(id), query: (id as NSString).lastPathComponent)
-        case .ai, .scopedAI:
-            guard case .askAI(let prompt) = result.primaryAction else { return nil }
-            if target == .scopedAI, let tag = currentAICapabilityTag(includingSelection: false),
-               let item = AICapabilitiesLauncherDomain.entries(in: self).first(where: { $0.source == tag.source }) {
-                return .init(.aiExtension, item.id, query: prompt)
-            }
-            return .init(.command, "ai", query: prompt)
-        case .aiExtension:
-            if case .askAI(let prompt) = result.primaryAction { return .init(.aiExtension, id, query: prompt) }
-            return .init(.aiExtension, id)
         case .keyword, .url:
             if let preset = builtInCommandIDs[result.id] {
                 let query = target == .keyword ? pendingCommandArgument : commandInput?.text ?? inputText
@@ -190,9 +171,6 @@ extension LauncherModel {
             return .init(.systemAction, id, query: volume.map(String.init))
         case .systemSetting: return .init(.systemSetting, id)
         case .snippet: return .init(.snippet, id)
-        case .quickAction:
-            guard app.preferences.quickActions.active(id) != nil else { return nil }
-            return .init(.quickAction, id)
         case .quit: return .init(.command, "quit-asky")
         case .terminalEntry: return .init(.command, "terminal-entry")
         case .settings, .note: return nil // dedicated routes in commandLinkURL

@@ -1,5 +1,4 @@
 import Adapters
-import AgentHost
 import Contracts
 import DirectActions
 import Foundation
@@ -17,25 +16,15 @@ struct BackupAppSettings: Codable, Equatable, Sendable {
     var respectGitignore: Bool?
     var notesFolders: [NotesFolder]
     var clipboardEnabled: Bool
-    var conversationRetentionDays: Int?
     var calculatorHistoryRetentionDays: Int?
     var clipboardRetentionHours: Int?
     var clipboardExcludedApps: [String]
     var terminalApplicationID: String?
     var terminalWorkingDirectory: String
     var terminalKeyword: String?
-    var memoryExtractionPaused: Bool
-    var backgroundAI: Bool
     var webSearchEnabled: Bool?
-    var proactiveReminders: Bool
-    var agentReplyNotifications: Bool?
     var advisorReadsMessages: Bool?
     var messagesLookbackDays: Int?
-    var approvalMode: ApprovalMode?
-    var agentPromptStyleID: String?
-    var agentCustomInstructions: String?
-    var agentSystemPrompt: String?
-    var generatedFilesDirectory: String?
 
     init(from settings: AppSettings) {
         enabledSources = settings.enabledSources
@@ -44,25 +33,15 @@ struct BackupAppSettings: Codable, Equatable, Sendable {
         respectGitignore = settings.respectGitignore
         notesFolders = settings.notesFolders
         clipboardEnabled = settings.clipboardEnabled
-        conversationRetentionDays = settings.conversationRetentionDays
         calculatorHistoryRetentionDays = settings.calculatorHistoryRetentionDays
         clipboardRetentionHours = settings.clipboardRetentionHours
         clipboardExcludedApps = settings.clipboardExcludedApps
         terminalApplicationID = settings.terminalApplicationID
         terminalWorkingDirectory = settings.terminalWorkingDirectory
         terminalKeyword = settings.terminalKeyword
-        memoryExtractionPaused = settings.memoryExtractionPaused
-        backgroundAI = settings.backgroundAI
         webSearchEnabled = settings.webSearchEnabled
-        proactiveReminders = settings.proactiveReminders
-        agentReplyNotifications = settings.agentReplyNotifications
         advisorReadsMessages = settings.advisorReadsMessages
         messagesLookbackDays = settings.messagesLookbackDays
-        approvalMode = settings.approvalMode
-        agentPromptStyleID = settings.agentPromptStyleID
-        agentCustomInstructions = settings.agentCustomInstructions
-        agentSystemPrompt = settings.agentSystemPrompt
-        generatedFilesDirectory = settings.generatedFilesDirectory
     }
 
     init(from decoder: Decoder) throws {
@@ -74,25 +53,15 @@ struct BackupAppSettings: Codable, Equatable, Sendable {
         respectGitignore = try c.decodeIfPresent(Bool.self, forKey: .respectGitignore)
         notesFolders = try c.decodeIfPresent([NotesFolder].self, forKey: .notesFolders) ?? d.notesFolders
         clipboardEnabled = try c.decodeIfPresent(Bool.self, forKey: .clipboardEnabled) ?? d.clipboardEnabled
-        conversationRetentionDays = try c.decodeIfPresent(Int.self, forKey: .conversationRetentionDays)
         calculatorHistoryRetentionDays = try c.decodeIfPresent(Int.self, forKey: .calculatorHistoryRetentionDays)
         clipboardRetentionHours = try c.decodeIfPresent(Int.self, forKey: .clipboardRetentionHours)
         clipboardExcludedApps = try c.decodeIfPresent([String].self, forKey: .clipboardExcludedApps) ?? d.clipboardExcludedApps
         terminalApplicationID = try c.decodeIfPresent(String.self, forKey: .terminalApplicationID)
         terminalWorkingDirectory = try c.decodeIfPresent(String.self, forKey: .terminalWorkingDirectory) ?? d.terminalWorkingDirectory
         terminalKeyword = try c.decodeIfPresent(String.self, forKey: .terminalKeyword)
-        memoryExtractionPaused = try c.decodeIfPresent(Bool.self, forKey: .memoryExtractionPaused) ?? d.memoryExtractionPaused
-        backgroundAI = try c.decodeIfPresent(Bool.self, forKey: .backgroundAI) ?? d.backgroundAI
         webSearchEnabled = try c.decodeIfPresent(Bool.self, forKey: .webSearchEnabled)
-        proactiveReminders = try c.decodeIfPresent(Bool.self, forKey: .proactiveReminders) ?? d.proactiveReminders
-        agentReplyNotifications = try c.decodeIfPresent(Bool.self, forKey: .agentReplyNotifications)
         advisorReadsMessages = try c.decodeIfPresent(Bool.self, forKey: .advisorReadsMessages)
         messagesLookbackDays = try c.decodeIfPresent(Int.self, forKey: .messagesLookbackDays)
-        approvalMode = try c.decodeIfPresent(ApprovalMode.self, forKey: .approvalMode)
-        agentPromptStyleID = try c.decodeIfPresent(String.self, forKey: .agentPromptStyleID)
-        agentCustomInstructions = try c.decodeIfPresent(String.self, forKey: .agentCustomInstructions)
-        agentSystemPrompt = try c.decodeIfPresent(String.self, forKey: .agentSystemPrompt)
-        generatedFilesDirectory = try c.decodeIfPresent(String.self, forKey: .generatedFilesDirectory)
     }
 
     func toAppSettings(preservingLocalBookmarkAccess localBookmarkAccess: Data?) -> AppSettings {
@@ -104,118 +73,23 @@ struct BackupAppSettings: Codable, Equatable, Sendable {
         result.notesFolders = notesFolders
         result.chromeBookmarkFolderAccess = localBookmarkAccess
         result.clipboardEnabled = clipboardEnabled
-        result.conversationRetentionDays = conversationRetentionDays
         result.calculatorHistoryRetentionDays = calculatorHistoryRetentionDays
         result.clipboardRetentionHours = clipboardRetentionHours
         result.clipboardExcludedApps = clipboardExcludedApps
         result.terminalApplicationID = terminalApplicationID
         result.terminalWorkingDirectory = terminalWorkingDirectory
         result.terminalKeyword = terminalKeyword
-        result.memoryExtractionPaused = memoryExtractionPaused
-        result.backgroundAI = backgroundAI
         result.webSearchEnabled = webSearchEnabled
-        result.proactiveReminders = proactiveReminders
-        result.agentReplyNotifications = agentReplyNotifications
         result.advisorReadsMessages = advisorReadsMessages
         result.messagesLookbackDays = messagesLookbackDays
-        result.approvalMode = approvalMode
-        result.agentPromptStyleID = agentPromptStyleID
-        result.agentCustomInstructions = agentCustomInstructions
-        result.agentSystemPrompt = agentSystemPrompt
-        result.generatedFilesDirectory = generatedFilesDirectory
         return result
-    }
-}
-
-/// Non-secret model service metadata. Never contains Keychain API keys or credential account tokens.
-struct BackupModelProfile: Codable, Equatable, Identifiable, Sendable {
-    var id: String
-    var provider: String
-    var baseURL: String
-    var modelName: String
-    var selectedModels: [String]?
-    var reasoningEffort: ReasoningEffort?
-    var capabilities: ModelCapabilities
-
-    init(
-        id: String,
-        provider: String,
-        baseURL: String,
-        modelName: String,
-        reasoningEffort: ReasoningEffort? = nil,
-        capabilities: ModelCapabilities = .init()
-    ) {
-        self.id = id
-        self.provider = provider
-        self.baseURL = baseURL
-        self.modelName = modelName
-        self.reasoningEffort = reasoningEffort
-        self.capabilities = capabilities
-    }
-
-    init(from profile: ModelProfile) {
-        id = profile.id
-        provider = profile.provider
-        baseURL = Self.sanitizedURLString(profile.configuration.baseURL)
-        modelName = profile.configuration.modelName
-        selectedModels = profile.selectedModels
-        reasoningEffort = profile.configuration.reasoningEffort
-        capabilities = profile.configuration.capabilities
-    }
-
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        id = try c.decode(String.self, forKey: .id)
-        provider = try c.decode(String.self, forKey: .provider)
-        baseURL = try c.decode(String.self, forKey: .baseURL)
-        modelName = try c.decode(String.self, forKey: .modelName)
-        selectedModels = try c.decodeIfPresent([String].self, forKey: .selectedModels)
-        reasoningEffort = try c.decodeIfPresent(ReasoningEffort.self, forKey: .reasoningEffort)
-        capabilities = try c.decodeIfPresent(ModelCapabilities.self, forKey: .capabilities) ?? .init()
-    }
-
-    /// Strips any accidental userinfo credentials from a base URL before writing to disk.
-    static func sanitizedURLString(_ url: URL) -> String {
-        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
-            return url.absoluteString
-        }
-        components.user = nil
-        components.password = nil
-        components.fragment = nil
-        let credentials: Set<String> = ["key", "api_key", "apikey", "api-key", "access_token", "token", "password", "auth"]
-        if let items = components.queryItems {
-            let safe = items.filter { !credentials.contains($0.name.lowercased()) }
-            components.queryItems = safe.isEmpty ? nil : safe
-        }
-        return components.string ?? url.absoluteString
-    }
-}
-
-struct BackupModelProfileCatalog: Codable, Equatable, Sendable {
-    var profiles: [BackupModelProfile]
-    var activeID: String?
-
-    init(profiles: [BackupModelProfile] = [], activeID: String? = nil) {
-        self.profiles = profiles
-        self.activeID = activeID
-    }
-
-    init(from catalog: ModelProfileCatalog) {
-        profiles = catalog.profiles.filter { $0.configuration.localProvider == nil }.map(BackupModelProfile.init(from:))
-        activeID = catalog.activeProfile?.configuration.localProvider == nil ? catalog.activeID : nil
-    }
-
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        profiles = try c.decodeIfPresent([BackupModelProfile].self, forKey: .profiles) ?? []
-        activeID = try c.decodeIfPresent(String.self, forKey: .activeID)
     }
 }
 
 /// A single field map controls both what leaves the Mac and what a restore may change.
 enum BackupSection: String, Codable, CaseIterable, Identifiable, Sendable {
     case general, clipboard, snippets, quicklinks, scriptCommands, commands, windows
-    case search, calculator, terminal, sources, agent, models, mcp
+    case search, calculator, terminal, sources, mcp
 
     static let all = Set(allCases)
     var id: Self { self }
@@ -232,10 +106,8 @@ enum BackupSection: String, Codable, CaseIterable, Identifiable, Sendable {
         case .search: .search
         case .calculator: .calculator
         case .terminal: .terminal
-        case .sources: .dataAndMCP
+        case .sources: .mcp
         case .mcp: .mcp
-        case .agent: .agent
-        case .models: .model
         }
     }
 
@@ -244,6 +116,7 @@ enum BackupSection: String, Codable, CaseIterable, Identifiable, Sendable {
         case .general: L10n.text("设置与快捷键")
         case .clipboard: L10n.text("剪贴板设置")
         case .commands: L10n.text("指令与别名")
+        case .sources: L10n.text("MCP 数据来源")
         default: tab.title
         }
     }
@@ -255,8 +128,6 @@ enum BackupSection: String, Codable, CaseIterable, Identifiable, Sendable {
         case .search: ["fileScopes", "excludedDirectories", "respectGitignore"]
         case .terminal: ["terminalApplicationID", "terminalWorkingDirectory", "terminalKeyword"]
         case .sources: ["enabledSources", "notesFolders", "webSearchEnabled", "advisorReadsMessages", "messagesLookbackDays"]
-        case .agent: ["conversationRetentionDays", "memoryExtractionPaused", "backgroundAI", "proactiveReminders",
-                      "agentReplyNotifications", "approvalMode", "agentPromptStyleID", "agentCustomInstructions", "agentSystemPrompt", "generatedFilesDirectory"]
         default: []
         }
     }
@@ -267,8 +138,7 @@ enum BackupSection: String, Codable, CaseIterable, Identifiable, Sendable {
             ["launcherWindowMode", "launcherPopToRootBehavior", "launcherInputSourceID", "brandColor", "appearance", "showMenuBarIcon", "showDockIcon", "liquidGlass",
              "automaticUpdates", "language", "hotKeyCode", "hotKeyModifiers", "hotKeyLabel", "windowSearchHotKeyCode",
              "windowSearchHotKeyModifiers", "windowSearchHotKeyLabel", "clipboardHotKeyCode", "clipboardHotKeyModifiers",
-             "clipboardHotKeyLabel", "agentHotKeyCode", "agentHotKeyModifiers", "agentHotKeyLabel", "revealInFinderHotKey",
-             "voiceModel", "voiceInputEnabled", "voiceInputHotKey", "voiceGlowStyle", "copyPathHotKey", "localShortcuts", "menuSearchHotKey"]
+             "clipboardHotKeyLabel", "revealInFinderHotKey", "copyPathHotKey", "localShortcuts", "menuSearchHotKey"]
         case .commands:
             ["aliases", "contactsEnabled", "pluginHotKeys", "pluginsEnabled", "pluginsHotKey", "applicationHotKeys", "hiddenApplicationPaths", "hiddenShortcutNames", "commandKeywords", "searchCommandHotKeys",
              "disabledBuiltInCommands", "disabledSearchCommands", "screenColorFormat", "colorPickerEnabled", "browserSearchEnabled",
@@ -291,8 +161,6 @@ enum BackupSection: String, Codable, CaseIterable, Identifiable, Sendable {
         case .clipboard: []
         case .search: ["folderBackspaceBehavior", "showFilesInRootSearch"]
         case .calculator: ["defaultCurrencyCode", "defaultTimeZoneIdentifier", "useNumberGroupingSeparator", "calculationHotKeys"]
-        case .agent: ["quickActions", "agentAvatar", "customAgentAvatar"]
-        case .models: ["provider"]
         default: []
         }
     }
@@ -323,6 +191,7 @@ struct BackupMCPApplication: Codable, Equatable, Sendable {
 struct AskyConfigurationBackup: Codable, Equatable, Sendable {
     static let currentSchemaVersion = 2
     static let maxImportFileBytes = 10 * 1024 * 1024
+    private static let retiredSections: Set<String> = ["agent", "models"]
 
     var schemaVersion: Int
     // In older exports the window and action flags were dormant plugin-era preferences.
@@ -331,7 +200,8 @@ struct AskyConfigurationBackup: Codable, Equatable, Sendable {
     var includesContactsFeatureSwitch: Bool? = true
     var includesPluginFeatureSwitch: Bool? = true
     var includesNotepadFeatureSwitch: Bool? = true
-    // Version 1 is the original complete backup. Older builds must reject partial files.
+    // Version 1 is the original complete backup. New exports always list their sections, because they no
+    // longer hold the AI settings that a version 1 file implies.
     var sections: Set<BackupSection>?
     var availableSections: Set<BackupSection> {
         sections ?? (mcpApplications == nil ? BackupSection.all.subtracting([.mcp]) : BackupSection.all)
@@ -344,8 +214,6 @@ struct AskyConfigurationBackup: Codable, Equatable, Sendable {
     var preferences: SettingsPreferences
     var snippets: [Snippet]
     var scriptCommands: [ScriptCommand]?
-    var modelProfiles: BackupModelProfileCatalog
-    var aiCapabilities: AICapabilitySettings?
 
     init(
         schemaVersion: Int = 1,
@@ -354,9 +222,7 @@ struct AskyConfigurationBackup: Codable, Equatable, Sendable {
         appSettings: BackupAppSettings,
         preferences: SettingsPreferences,
         snippets: [Snippet],
-        scriptCommands: [ScriptCommand]? = [],
-        modelProfiles: BackupModelProfileCatalog,
-        aiCapabilities: AICapabilitySettings? = nil
+        scriptCommands: [ScriptCommand]? = []
     ) {
         self.schemaVersion = schemaVersion
         self.exportedAt = exportedAt
@@ -365,8 +231,6 @@ struct AskyConfigurationBackup: Codable, Equatable, Sendable {
         self.preferences = preferences
         self.snippets = snippets
         self.scriptCommands = scriptCommands
-        self.modelProfiles = modelProfiles
-        self.aiCapabilities = aiCapabilities
     }
 
     init(from decoder: Decoder) throws {
@@ -378,9 +242,11 @@ struct AskyConfigurationBackup: Codable, Equatable, Sendable {
         includesNotepadFeatureSwitch = try c.decodeIfPresent(Bool.self, forKey: .includesNotepadFeatureSwitch)
         schemaVersion = try c.decode(Int.self, forKey: .schemaVersion)
         if schemaVersion == 2 {
-            let list = try c.decode([BackupSection].self, forKey: .sections)
+            // Skip the AI sections of older exports. Their contents are ignored, not imported.
+            let names = try c.decode([String].self, forKey: .sections).filter { !Self.retiredSections.contains($0) }
+            let list = names.compactMap(BackupSection.init(rawValue:))
             sections = Set(list)
-            guard !list.isEmpty, sections?.count == list.count else {
+            guard !list.isEmpty, list.count == names.count, sections?.count == list.count else {
                 throw ConfigurationBackupError.invalidValue("sections")
             }
         }
@@ -392,11 +258,6 @@ struct AskyConfigurationBackup: Codable, Equatable, Sendable {
         mcpApplications = try c.decodeIfPresent([BackupMCPApplication].self, forKey: .mcpApplications)
         scriptCommands = try c.decodeIfPresent([ScriptCommand].self, forKey: .scriptCommands)
         snippets = try c.decodeIfPresent([Snippet].self, forKey: .snippets) ?? []
-        enum LegacyKey: String, CodingKey { case capabilities = "ai.capabilities" }
-        let legacy = try decoder.container(keyedBy: LegacyKey.self)
-        aiCapabilities = try c.decodeIfPresent(AICapabilitySettings.self, forKey: .aiCapabilities)
-            ?? legacy.decodeIfPresent(AICapabilitySettings.self, forKey: .capabilities)
-        modelProfiles = try c.decodeIfPresent(BackupModelProfileCatalog.self, forKey: .modelProfiles) ?? BackupModelProfileCatalog()
     }
 }
 
@@ -484,7 +345,6 @@ enum ConfigurationBackupCodec {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         encoder.dateEncodingStrategy = .iso8601
         let data = try encoder.encode(backup)
-        guard sections != BackupSection.all else { return data }
         var root = try object(data)
         root["schemaVersion"] = AskyConfigurationBackup.currentSchemaVersion
         root["sections"] = sections.map(\.rawValue).sorted()
@@ -496,8 +356,6 @@ enum ConfigurationBackupCodec {
         if !sections.contains(.mcp) { root.removeValue(forKey: "mcpApplications") }
         if !sections.contains(.scriptCommands) { root.removeValue(forKey: "scriptCommands") }
         if !sections.contains(.snippets) { root.removeValue(forKey: "snippets") }
-        if !sections.contains(.agent) { root.removeValue(forKey: "aiCapabilities") }
-        if !sections.contains(.models) { root.removeValue(forKey: "modelProfiles") }
         return try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
     }
 
@@ -556,10 +414,6 @@ enum ConfigurationBackupCodec {
         if let snippetsRaw = root["snippets"], !(snippetsRaw is [Any]) {
             throw ConfigurationBackupError.missingRequiredField("snippets")
         }
-        if let modelsRaw = root["modelProfiles"], !(modelsRaw is [String: Any]) {
-            throw ConfigurationBackupError.missingRequiredField("modelProfiles")
-        }
-
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         let backup: AskyConfigurationBackup
@@ -579,7 +433,7 @@ enum ConfigurationBackupCodec {
             let requiredSettings = try object(encoder.encode(BackupAppSettings(from: AppSettings()))).keys
             // Early v2 command exports omitted plugin shortcuts.
             var requiredPrefs = Set(try object(encoder.encode(SettingsPreferences())).keys)
-                .subtracting(["voiceModel", "voiceGlowStyle", "voiceInputEnabled", "voiceInputHotKey", "pluginHotKeys", "pluginsHotKey", "notepadHotKey", "showNotepadMenuBarIcon",
+                .subtracting(["pluginHotKeys", "pluginsHotKey", "notepadHotKey", "showNotepadMenuBarIcon",
                               "showSystemActionsMenuBarIcon", "systemActionsMenuBarItems",
                               "screenshotBeautifySettings", "screenshotEnabled", "screenshotExportFormat", "screenshotSaveDirectoryPath",
                               "screenshotDefaultAction", "screenshotIncludeWindowShadow", "screenshotIncludeCursor",
@@ -600,9 +454,6 @@ enum ConfigurationBackupCodec {
             }
             if sections.contains(.snippets), root["snippets"] == nil {
                 throw ConfigurationBackupError.missingRequiredField("snippets")
-            }
-            if sections.contains(.models), (root["modelProfiles"] as? [String: Any])?["profiles"] as? [Any] == nil {
-                throw ConfigurationBackupError.missingRequiredField("modelProfiles.profiles")
             }
         }
         try validate(backup)
@@ -630,14 +481,6 @@ enum ConfigurationBackupCodec {
             for shortcut in backup.preferences.scriptHotKeys.values {
                 try validateCommandShortcut(shortcut, "preferences.scriptHotKeys")
             }
-        }
-        try validateModelProfiles(backup.modelProfiles)
-        if let skills = backup.aiCapabilities {
-            try validateCollectionCount(skills.skillDirectories.count, field: "aiCapabilities.skillDirectories")
-            for path in skills.skillDirectories {
-                try validateSafePath(path, field: "aiCapabilities.skillDirectories")
-            }
-            try validateStringSet(Set(skills.disabledSkills), field: "aiCapabilities.disabledSkills")
         }
     }
 
@@ -678,9 +521,6 @@ enum ConfigurationBackupCodec {
             }
         }
 
-        if let days = settings.conversationRetentionDays, ConversationRetention(rawValue: days) == nil {
-            throw ConfigurationBackupError.invalidValue("appSettings.conversationRetentionDays")
-        }
         if let days = settings.calculatorHistoryRetentionDays, CalculatorHistoryRetention(rawValue: days) == nil {
             throw ConfigurationBackupError.invalidValue("appSettings.calculatorHistoryRetentionDays")
         }
@@ -689,19 +529,6 @@ enum ConfigurationBackupCodec {
         }
         if let lookback = settings.messagesLookbackDays, !AppSettings.messagesLookbackChoices.contains(lookback) {
             throw ConfigurationBackupError.invalidValue("appSettings.messagesLookbackDays")
-        }
-        if let styleID = settings.agentPromptStyleID, AgentPromptStyle(rawValue: styleID) == nil {
-            throw ConfigurationBackupError.invalidValue("appSettings.agentPromptStyleID")
-        }
-        if let customInstructions = settings.agentCustomInstructions {
-            try validateContentString(customInstructions, field: "appSettings.agentCustomInstructions")
-        }
-        if let legacyPrompt = settings.agentSystemPrompt {
-            try validateContentString(legacyPrompt, field: "appSettings.agentSystemPrompt")
-        }
-        if let outputDir = settings.generatedFilesDirectory,
-           !outputDir.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            try validateSafePath(outputDir, field: "appSettings.generatedFilesDirectory")
         }
     }
 
@@ -712,14 +539,9 @@ enum ConfigurationBackupCodec {
         guard BrandColor(rawValue: preferences.brandColor) != nil else {
             throw ConfigurationBackupError.invalidValue("preferences.brandColor")
         }
-        guard AgentAvatar(rawValue: preferences.agentAvatar) != nil ||
-              (preferences.agentAvatar == AgentAvatarSelection.customID && preferences.customAgentAvatar != nil) else {
-            throw ConfigurationBackupError.invalidValue("preferences.agentAvatar")
-        }
         if let id = preferences.launcherInputSourceID {
             try validateShortString(id, field: "preferences.launcherInputSourceID", allowEmpty: false)
         }
-        try validateShortString(preferences.provider, field: "preferences.provider", allowEmpty: false)
         try validateShortcutPreferences(preferences)
 
         try validateCollectionCount(preferences.aliases.count, field: "preferences.aliases")
@@ -798,27 +620,6 @@ enum ConfigurationBackupCodec {
             try validateShortString(shortcut.label, field: "preferences.windowCommandHotKeys.label", allowEmpty: false)
         }
 
-        let actions = preferences.quickActions.actions
-        try validateCollectionCount(actions.count, field: "preferences.quickActions")
-        let deleted = preferences.quickActions.deletedIDs ?? []
-        try validateStringSet(deleted, field: "preferences.quickActions.deletedIDs")
-        guard Set(actions.map(\.id)).count == actions.count, deleted.isDisjoint(with: actions.map(\.id)) else {
-            throw ConfigurationBackupError.invalidValue("preferences.quickActions.id")
-        }
-        for action in actions {
-            guard action.isValid else { throw ConfigurationBackupError.invalidValue("preferences.quickActions") }
-            try validateShortString(action.id, field: "preferences.quickActions.id", allowEmpty: false)
-            try validateShortString(action.name, field: "preferences.quickActions.name", allowEmpty: true)
-            try validateShortString(action.alias, field: "preferences.quickActions.alias", allowEmpty: true)
-            try validateContentString(action.prompt, field: "preferences.quickActions.prompt")
-            if let shortcut = action.shortcut {
-                guard shortcut.code <= 127, !shortcut.modifierFlags.isEmpty else {
-                    throw ConfigurationBackupError.invalidValue("preferences.quickActions.shortcut")
-                }
-                try validateShortString(shortcut.label, field: "preferences.quickActions.shortcut", allowEmpty: false)
-            }
-        }
-
         try validateCollectionCount(preferences.snippetHotKeys.count, field: "preferences.snippetHotKeys")
         for (key, shortcut) in preferences.snippetHotKeys {
             try validateShortString(key, field: "preferences.snippetHotKeys.key", allowEmpty: false)
@@ -849,39 +650,6 @@ enum ConfigurationBackupCodec {
                     try validateSafePath(appPath, field: "preferences.windowRooms.items.applicationPath")
                 }
             }
-        }
-    }
-
-    private static func validateModelProfiles(_ catalog: BackupModelProfileCatalog) throws {
-        try validateCollectionCount(catalog.profiles.count, field: "modelProfiles.profiles")
-        var seenIDs: Set<String> = []
-        for profile in catalog.profiles {
-            try validateShortString(profile.id, field: "modelProfiles.id", allowEmpty: false)
-            guard seenIDs.insert(profile.id).inserted else {
-                throw ConfigurationBackupError.invalidValue("modelProfiles.id")
-            }
-            try validateShortString(profile.provider, field: "modelProfiles.provider", allowEmpty: false)
-            try validateShortString(profile.modelName, field: "modelProfiles.modelName", allowEmpty: false)
-            if let names = profile.selectedModels {
-                let field = "modelProfiles.selectedModels"
-                try validateCollectionCount(names.count, field: field)
-                for name in names { try validateShortString(name, field: field, allowEmpty: false) }
-                guard names.contains(profile.modelName), names == ModelSelection.unique(names) else {
-                    throw ConfigurationBackupError.invalidValue(field)
-                }
-            }
-            try validateBoundedSingleLine(profile.baseURL, field: "modelProfiles.baseURL", maxLength: maxPathLength, allowEmpty: false)
-            guard let components = URLComponents(string: profile.baseURL),
-                  let scheme = components.scheme?.lowercased(),
-                  scheme == "http" || scheme == "https",
-                  let host = components.host, !host.isEmpty,
-                  components.user == nil, components.password == nil,
-                  URL(string: profile.baseURL) != nil else {
-                throw ConfigurationBackupError.invalidValue("modelProfiles.baseURL")
-            }
-        }
-        if let activeID = catalog.activeID, !seenIDs.contains(activeID) {
-            throw ConfigurationBackupError.invalidValue("modelProfiles.activeID")
         }
     }
 
@@ -969,9 +737,7 @@ enum ConfigurationBackupService {
             appSettings: BackupAppSettings(from: app.settings),
             preferences: app.preferences,
             snippets: app.snippets,
-            scriptCommands: app.scriptCommands,
-            modelProfiles: BackupModelProfileCatalog(from: app.modelProfileCatalog),
-            aiCapabilities: app.store.codableSetting(AICapabilityManager.settingsKey, as: AICapabilitySettings.self)
+            scriptCommands: app.scriptCommands
         )
         backup.webSearchBrowserID = app.webSearchBrowserID
         backup.mcpApplications = MCPInstanceStore(app.store).all().compactMap(BackupMCPApplication.init)
@@ -1058,12 +824,10 @@ enum ConfigurationBackupService {
             case .windows: detail = L10n.format("%d 个场景布局", prefs.windowRooms.count)
             case .mcp: detail = L10n.format("%d 项", backup.mcpApplications?.count ?? 0)
             case .sources: detail = L10n.format("已启用 %d 项", settings.enabledSources.count)
-            case .models: detail = L10n.format("%d 项（不含 API Key）", backup.modelProfiles.profiles.count)
             case .search: detail = L10n.format("%d 个文件夹", settings.fileScopes.count)
             case .calculator: detail = prefs.defaultCurrencyCode + "\n" + prefs.defaultTimeZoneIdentifier
             case .terminal: detail = settings.terminalApplicationID ?? L10n.text("跟随系统")
             case .clipboard: detail = L10n.text(settings.clipboardEnabled ? "已开启" : "已关闭")
-            case .agent: detail = L10n.format("%@：%@", L10n.text("执行权限"), L10n.text(settings.approvalMode == .fullAccess ? "完全访问权限" : "自动审批"))
             }
             return ConfigurationBackupSummaryItem(id: section, detail: detail)
         }
@@ -1088,8 +852,6 @@ enum ConfigurationBackupService {
         let previousSettings = app.settings
         let previousPreferences = app.preferences
         let previousSnippets = app.snippets
-        let previousCatalog = app.modelProfileCatalog
-        let previousActiveModel = app.modelConfiguration
 
         let target = try computeTargetState(
             sections: sections,
@@ -1097,8 +859,7 @@ enum ConfigurationBackupService {
             mode: mode,
             currentSettings: previousSettings,
             currentPreferences: previousPreferences,
-            currentSnippets: previousSnippets,
-            currentCatalog: previousCatalog
+            currentSnippets: previousSnippets
         )
 
         let encoder = JSONEncoder()
@@ -1113,22 +874,6 @@ enum ConfigurationBackupService {
             }
             if !sections.settingsKeys.isEmpty { try write(target.settings, for: AppSettings.key) }
             if !sections.preferenceKeys.isEmpty { try write(target.preferences, for: SettingsPreferences.key) }
-            if sections.contains(.agent), var skills = backup.aiCapabilities {
-                let key = AICapabilityManager.settingsKey
-                if mode == .merge, let current = app.store.codableSetting(key, as: AICapabilitySettings.self) {
-                    skills.skillDirectories = mergeUnique(current.skillDirectories, with: skills.skillDirectories)
-                    skills.disabledSkills = mergeUnique(current.disabledSkills, with: skills.disabledSkills)
-                }
-                try write(skills, for: key)
-            }
-            if sections.contains(.models) {
-                try write(target.modelCatalog, for: ModelSettings.profilesKey)
-                if let config = target.modelCatalog.activeProfile?.configuration {
-                    try write(config, for: ModelSettings.configKey)
-                } else {
-                    updates.append((ModelSettings.configKey, nil))
-                }
-            }
         } catch {
             throw ConfigurationBackupError.persistenceFailed(error.localizedDescription)
         }
@@ -1165,11 +910,9 @@ enum ConfigurationBackupService {
             app.webSearchBrowserID = WebSearchBrowser.selection(in: app.store)
         }
         if sections.contains(.scriptCommands), backup.scriptCommands != nil { app.reloadScriptCommands() }
-        let nextActiveModel = target.modelCatalog.activeProfile?.configuration
         app.applyImportedConfiguration(
             settings: target.settings,
-            preferences: target.preferences,
-            activeModelChanged: previousActiveModel != nextActiveModel
+            preferences: target.preferences
         )
 
         return ConfigurationImportResult(
@@ -1183,7 +926,6 @@ enum ConfigurationBackupService {
         let settings: AppSettings
         let preferences: SettingsPreferences
         let snippets: [Snippet]
-        let modelCatalog: ModelProfileCatalog
     }
 
     private static func computeTargetState(
@@ -1192,8 +934,7 @@ enum ConfigurationBackupService {
         mode: ConfigurationImportMode,
         currentSettings: AppSettings,
         currentPreferences: SettingsPreferences,
-        currentSnippets: [Snippet],
-        currentCatalog: ModelProfileCatalog
+        currentSnippets: [Snippet]
     ) throws -> ResolvedImportState {
         // Always preserve local machine-bound security-scoped bookmark & login-item init flag.
         var targetSettings = backup.appSettings.toAppSettings(
@@ -1227,16 +968,10 @@ enum ConfigurationBackupService {
         targetPreferences.hasInitializedLoginItem = currentPreferences.hasInitializedLoginItem
 
         let targetSnippets: [Snippet]
-        let targetCatalog: ModelProfileCatalog
 
         switch mode {
         case .replace:
             targetSnippets = backup.snippets
-            targetCatalog = materializeModelCatalog(
-                backup.modelProfiles,
-                existingCatalog: currentCatalog,
-                mergeExisting: false
-            )
         case .merge:
             targetSettings.enabledSources = currentSettings.enabledSources.union(targetSettings.enabledSources)
             targetSettings.fileScopes = mergeUnique(currentSettings.fileScopes, with: targetSettings.fileScopes)
@@ -1281,10 +1016,6 @@ enum ConfigurationBackupService {
             targetPreferences.applicationHotKeys = currentPreferences.applicationHotKeys.merging(targetPreferences.applicationHotKeys) { _, new in new }
             targetPreferences.hiddenShortcutNames.formUnion(currentPreferences.hiddenShortcutNames)
             targetPreferences.hiddenApplicationPaths = currentPreferences.hiddenApplicationPaths.union(targetPreferences.hiddenApplicationPaths)
-            targetPreferences.quickActions.actions = mergeByKey(
-                currentPreferences.quickActions.actions, with: targetPreferences.quickActions.actions, key: \.id
-            )
-            targetPreferences.quickActions.applyDeletions(currentPreferences.quickActions.deletedIDs ?? [])
             targetPreferences.quicklinks = mergeByKey(currentPreferences.quicklinks, with: targetPreferences.quicklinks, key: \.id)
             targetPreferences.commandKeywords = currentPreferences.commandKeywords.merging(targetPreferences.commandKeywords) { _, new in new }
             targetPreferences.windowCommandHotKeys = currentPreferences.windowCommandHotKeys.merging(targetPreferences.windowCommandHotKeys) { _, new in new }
@@ -1300,82 +1031,13 @@ enum ConfigurationBackupService {
             targetPreferences.scriptHotKeys = currentPreferences.scriptHotKeys.merging(targetPreferences.scriptHotKeys) { _, new in new }
             targetPreferences.snippetHotKeys = currentPreferences.snippetHotKeys.merging(targetPreferences.snippetHotKeys) { _, new in new }
             targetSnippets = mergeSnippets(currentSnippets, with: backup.snippets)
-            targetCatalog = materializeModelCatalog(
-                backup.modelProfiles,
-                existingCatalog: currentCatalog,
-                mergeExisting: true
-            )
-        }
-
-        if let active = targetCatalog.activeProfile {
-            targetPreferences.provider = active.provider
         }
 
         return ResolvedImportState(
             settings: try ConfigurationBackupCodec.overlay(targetSettings, onto: currentSettings, keys: sections.settingsKeys),
             preferences: try ConfigurationBackupCodec.overlay(targetPreferences, onto: currentPreferences, keys: sections.preferenceKeys),
-            snippets: sections.contains(.snippets) ? targetSnippets : currentSnippets,
-            modelCatalog: sections.contains(.models) ? targetCatalog : currentCatalog
+            snippets: sections.contains(.snippets) ? targetSnippets : currentSnippets
         )
-    }
-
-    private static func materializeModelCatalog(
-        _ backupCatalog: BackupModelProfileCatalog,
-        existingCatalog: ModelProfileCatalog,
-        mergeExisting: Bool
-    ) -> ModelProfileCatalog {
-        let existingByID = Dictionary(uniqueKeysWithValues: existingCatalog.profiles.map { ($0.id, $0) })
-        var remappedActiveID = backupCatalog.activeID
-        let importedProfiles: [ModelProfile] = backupCatalog.profiles.compactMap { item in
-            guard let url = URL(string: item.baseURL), url.scheme != "asky-local",
-                  existingByID[item.id]?.configuration.localProvider == nil else { return nil }
-            let existing = existingByID[item.id]
-            let isLoopbackHost = ["localhost", "127.0.0.1", "::1"].contains(url.host?.lowercased() ?? "")
-            let downgradesHTTPS = existing?.configuration.baseURL.scheme?.lowercased() == "https"
-                && url.scheme?.lowercased() == "http"
-                && !isLoopbackHost
-            // Never re-bind an existing HTTPS Keychain credential to a downgraded plaintext remote HTTP endpoint.
-            let resolvedID = downgradesHTTPS ? UUID().uuidString : item.id
-            if downgradesHTTPS, remappedActiveID == item.id {
-                remappedActiveID = resolvedID
-            }
-            let credentialRef = downgradesHTTPS
-                ? ModelSettings.keyAccount(forProfileID: resolvedID)
-                : (existing?.configuration.credentialRef ?? ModelSettings.keyAccount(forProfileID: resolvedID))
-            let config = ModelConfiguration(
-                baseURL: url,
-                modelName: item.modelName,
-                credentialRef: credentialRef,
-                capabilities: item.capabilities,
-                reasoningEffort: item.reasoningEffort
-            )
-            return ModelProfile(id: resolvedID, provider: item.provider, configuration: config, selectedModels: item.selectedModels)
-        }
-
-        let finalProfiles: [ModelProfile]
-        let finalActiveID: String?
-        if mergeExisting {
-            finalProfiles = mergeByKey(existingCatalog.profiles, with: importedProfiles, key: \.id)
-            if let existingActive = existingCatalog.activeID,
-               finalProfiles.contains(where: { $0.id == existingActive }) {
-                finalActiveID = existingActive
-            } else if let backupActive = remappedActiveID,
-                      finalProfiles.contains(where: { $0.id == backupActive }) {
-                finalActiveID = backupActive
-            } else {
-                finalActiveID = finalProfiles.first?.id
-            }
-        } else {
-            finalProfiles = importedProfiles + existingCatalog.profiles.filter { $0.configuration.localProvider != nil }
-            if let backupActive = remappedActiveID,
-               finalProfiles.contains(where: { $0.id == backupActive }) {
-                finalActiveID = backupActive
-            } else {
-                finalActiveID = finalProfiles.first?.id
-            }
-        }
-
-        return ModelProfileCatalog(profiles: finalProfiles, activeID: finalActiveID)
     }
 
     private static func mergeUnique<T: Hashable>(_ base: [T], with incoming: [T]) -> [T] {

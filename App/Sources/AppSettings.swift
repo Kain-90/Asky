@@ -6,10 +6,7 @@ import LocalStore
 import Search
 import ScreenshotCore
 import ToolService
-import AgentHost
 import Adapters
-import Memory
-import Scheduler
 import MCPGateway
 import MCPLink
 import DirectActions
@@ -17,9 +14,9 @@ import Router
 
 /// Persisted user settings (non-secret). Secrets stay in Keychain.
 struct AppSettings: Codable, Equatable, Sendable {
-    static let defaultBuiltinAISources: Set<DataSourceID> = [
+    static let defaultBuiltinSources: Set<DataSourceID> = [
         .snippets, .quicklinks, .windowManagement, .systemActions, .askySettings,
-        .notepad, .conversations, .launcher
+        .notepad, .launcher
     ]
     static let defaultSafeMCPCapabilities: Set<DataSourceID> = [
         .notepad, .snippets, .quicklinks, .windowManagement, .systemActions, .launcher, .askySettings
@@ -28,12 +25,15 @@ struct AppSettings: Codable, Equatable, Sendable {
     var mcpCapabilities: Set<DataSourceID>?
 
     var isMCPEnabled: Bool { mcpEnabled ?? false }
-    var resolvedMCPCapabilities: Set<DataSourceID> { mcpCapabilities ?? Self.defaultSafeMCPCapabilities }
+    var resolvedMCPCapabilities: Set<DataSourceID> {
+        // Saved selections can still name the removed AI sources.
+        (mcpCapabilities ?? Self.defaultSafeMCPCapabilities).subtracting([.memory, .conversations])
+    }
 
     var enabledSources: Set<DataSourceID> = [
-        .calendar, .reminders, .notes, .contacts, .chrome, .shortcuts, .messages, .memory,
+        .calendar, .reminders, .notes, .contacts, .chrome, .shortcuts, .messages,
         .snippets, .quicklinks, .windowManagement, .systemActions, .askySettings,
-        .notepad, .conversations, .launcher
+        .notepad, .launcher
     ]
     var fileScopes: [String] = [FileManager.default.homeDirectoryForCurrentUser.path]
     static let legacyDefaultExcludedDirectories = ["Library", ".Trash", "node_modules", ".git"]
@@ -59,11 +59,6 @@ struct AppSettings: Codable, Equatable, Sendable {
     var notesFolders: [NotesFolder] = []
     var chromeBookmarkFolderAccess: Data?
     var clipboardEnabled = true
-    var conversationRetentionDays: Int?
-    var conversationRetention: ConversationRetention {
-        get { conversationRetentionDays.flatMap(ConversationRetention.init(rawValue:)) ?? .thirtyDays }
-        set { conversationRetentionDays = newValue.rawValue }
-    }
     var calculatorHistoryRetentionDays: Int?
     var calculatorHistoryRetention: CalculatorHistoryRetention {
         get { calculatorHistoryRetentionDays.flatMap(CalculatorHistoryRetention.init(rawValue:)) ?? .unlimited }
@@ -81,29 +76,13 @@ struct AppSettings: Codable, Equatable, Sendable {
     var terminalWorkingDirectory: String = FileManager.default.homeDirectoryForCurrentUser.path
     /// Token that enters terminal mode; nil (settings saved before this option) means `>`.
     var terminalKeyword: String?
-    var memoryExtractionPaused = false
-    var backgroundAI = false
-    /// Older settings enable public web search without resetting other source choices.
+    /// Lets MCP clients search and read public web pages. Older settings leave it on.
     var webSearchEnabled: Bool?
-    var proactiveReminders = false
-    /// Missing in older settings. Only an explicit opt-in enables reply alerts.
-    var agentReplyNotifications: Bool?
-    /// Lets background AI read recent SMS/iMessage; nil (settings saved before this option) means off.
+    /// Lets MCP clients read recent SMS/iMessage; nil (settings saved before this option) means off.
     /// Optional so older settings still decode. Also needs Full Disk Access.
     var advisorReadsMessages: Bool?
-    /// How many recent days of messages AI may read (3, 7 or 30); nil means the 3-day default.
+    /// How many recent days of messages MCP clients may read (3, 7 or 30); nil means the 3-day default.
     var messagesLookbackDays: Int?
-    /// Global AI-conversation approval mode; nil (settings saved before this option) means auto review.
-    var approvalMode: ApprovalMode?
-    /// Stored raw value of `AgentPromptStyle`; nil or unrecognized values default to `.friendly`.
-    var agentPromptStyleID: String?
-    /// Optional user-written custom instructions layered on top of the selected style.
-    var agentCustomInstructions: String?
-    /// Preserved v0.3.9 custom system prompt for read-only viewing/copying; never auto-applied.
-    var agentSystemPrompt: String?
-    /// Custom folder where AI-generated files are saved; nil defaults to `~/Documents/Asky`.
-    var generatedFilesDirectory: String?
-
     static let key = "app.settings"
     static let messagesLookbackChoices = [3, 7, 30]
 
@@ -116,39 +95,6 @@ struct AppSettings: Codable, Equatable, Sendable {
             ?? LauncherInputState.defaultTerminalKeyword
     }
 
-    var agentPromptStyle: AgentPromptStyle {
-        get { agentPromptStyleID.flatMap(AgentPromptStyle.init(rawValue:)) ?? .friendly }
-        set { agentPromptStyleID = newValue.rawValue }
-    }
-
-    var agentPromptConfiguration: AgentPromptConfiguration {
-        AgentPromptConfiguration(style: agentPromptStyle, customInstructions: agentCustomInstructions)
-    }
-
-    var hasCustomAgentInstructions: Bool {
-        agentPromptConfiguration.hasCustomInstructions
-    }
-
-    /// Non-empty legacy v0.3.9 system prompt retained across setting edits for manual copy only.
-    var preservedLegacySystemPrompt: String? {
-        guard let raw = agentSystemPrompt,
-              !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        return raw
-    }
-
-    var resolvedGeneratedFilesDirectory: URL {
-        guard let raw = generatedFilesDirectory?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !raw.isEmpty else {
-            return FileCreateTool.defaultOutputDirectory
-        }
-        return URL(filePath: (raw as NSString).expandingTildeInPath, directoryHint: .isDirectory).standardizedFileURL
-    }
-
-    var hasCustomGeneratedFilesDirectory: Bool {
-        guard let raw = generatedFilesDirectory?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !raw.isEmpty else { return false }
-        return resolvedGeneratedFilesDirectory.path != FileCreateTool.defaultOutputDirectory.standardizedFileURL.path
-    }
 }
 
 /// Reads settings with a lock-protected revision cache so `@Sendable` policy closures need no main-actor hop or repeated SQLite/JSON work.
@@ -173,15 +119,5 @@ struct SettingsReader: Sendable {
             $0[key] = Entry(store: store, revision: revision, value: decoded)
         }
         return decoded
-    }
-}
-
-enum ModelSettings {
-    static let configKey = "model.config"
-    static let profilesKey = "model.profiles"
-    static let keyAccount = "model-api-key"
-
-    static func keyAccount(forProfileID id: String) -> String {
-        "\(keyAccount).\(id)"
     }
 }

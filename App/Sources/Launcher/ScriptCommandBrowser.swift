@@ -103,7 +103,7 @@ struct ScriptCommandBrowser: View {
                     .padding(.bottom, LauncherLayout.actionBarHeight)
             } else {
                 LauncherListDetail {
-                    PluginList(selection: $model.selection, query: model.inputText, submit: { model.submit(.executeSelection) },
+                    PluginList(selection: $model.selection, query: model.inputText, submit: { model.submit() },
                                rows: rows, iconBox: { _ in ScriptLauncherDomain.listGlyph }) { row in
                         ForEach(model.scriptOperations, id: \.self) { operation in
                             Button {

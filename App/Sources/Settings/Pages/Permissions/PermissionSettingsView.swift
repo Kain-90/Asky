@@ -8,9 +8,7 @@ import ToolService
 @MainActor @Observable
 final class PermissionSettingsModel {
     static let corePermissions: [SystemPermission] = [.accessibility, .screenRecording]
-    static let permissions = corePermissions + SystemPermission.allCases.filter {
-        $0 != .notifications && !corePermissions.contains($0)
-    }
+    static let permissions = corePermissions + SystemPermission.allCases.filter { !corePermissions.contains($0) }
     // Full Disk Access opens chat.db. Skip it during periodic polling.
     static let pollingPermissions = permissions.filter { $0 != .fullDiskAccess }
     // Rows observe only their own slot, including when a background sweep finishes.
@@ -253,15 +251,10 @@ extension LauncherSystemArtwork {
             Self(request: .application(bundleID: "com.apple.reminders"), fallback: .permissionFallback("checklist"))
         case .contacts:
             Self(request: .application(bundleID: "com.apple.AddressBook"), fallback: .permissionFallback("person.crop.circle"))
-        case .microphone:
-            Self(request: .privacyGraphic(.microphone), fallback: .permissionFallback("waveform", asset: "SettingsSidebar-VoiceInput"))
-        case .speechRecognition:
-            Self(request: .privacyGraphic(.waveform), fallback: .permissionFallback("waveform"))
         case .screenRecording: .systemSetting(SystemSettingCatalog.pane(for: .privacyScreenRecording))
         case .accessibility: .systemSetting(SystemSettingCatalog.pane(for: .privacyAccessibility))
         case .automation: .systemSetting(SystemSettingCatalog.pane(for: .privacyAutomation))
         case .fullDiskAccess: .systemSetting(SystemSettingCatalog.pane(for: .privacyFullDiskAccess))
-        case .notifications: .systemSetting(SystemSettingCatalog.pane(for: .notifications))
         }
     }
 }

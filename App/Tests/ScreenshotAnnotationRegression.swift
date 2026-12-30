@@ -48,7 +48,6 @@ private enum ScreenshotAnnotationRegression {
         checkBeautifyTransition()
         checkPinEditing()
         try await checkOverlayConcurrencyAndCleanup()
-        try await checkAskAICommandAndCaptureFlow()
         if !CommandLine.arguments.contains("--skip-clipboard") {
             try await checkScreenshotHUDSilence()
         }
@@ -267,7 +266,7 @@ private enum ScreenshotAnnotationRegression {
         func makePin(_ panel: ScreenshotPinPanel) -> ScreenshotPinWindowController {
             ScreenshotPinWindowController(id: UUID(), image: image.makeImage()!, artwork: nil, label: nil,
                 initialScreenRect: rect, callbacks: ScreenshotPinCallbacks(onEdit: { _, _, _, _, _, _ in },
-                    onCopy: { _ in }, onSave: { _, _ in }, onAskAI: { _, _ in }),
+                    onCopy: { _ in }, onSave: { _, _ in }),
                 makePanel: { _ in panel }, onClose: { _ in }, onCloseAll: {})
         }
         let panel = ScreenshotPinPanel(contentRect: rect)
@@ -405,7 +404,7 @@ private enum ScreenshotAnnotationRegression {
                 precondition(originRect == rect)
                 precondition(panel.orders.last == false, "Hide the pin before opening the editor")
                 finish = completion
-            }, onCopy: { _ in }, onSave: { _, _ in }, onAskAI: { _, _ in })
+            }, onCopy: { _ in }, onSave: { _, _ in })
             let pin = ScreenshotPinWindowController(
                 id: id, image: image, artwork: artwork, label: nil, initialScreenRect: rect,
                 callbacks: callbacks, makePanel: { _ in panel }, onClose: { closed.append($0) }, onCloseAll: {}
@@ -442,7 +441,7 @@ private enum ScreenshotAnnotationRegression {
             callbacks: ScreenshotPinCallbacks(onEdit: { _, _, _, _, originRect, completion in
                 capturedOrigin = originRect
                 completion(.dismiss)
-            }, onCopy: { _ in }, onSave: { _, _ in }, onAskAI: { _, _ in }),
+            }, onCopy: { _ in }, onSave: { _, _ in }),
             makePanel: { _ in beautyPanel }, onClose: { _ in }, onCloseAll: {}
         )
         beautyPin.show()
@@ -524,7 +523,7 @@ private enum ScreenshotAnnotationRegression {
 
         let context = CGContext(data: nil, width: 400, height: 200, bitsPerComponent: 8, bytesPerRow: 0,
                                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-        let expectedTitles = [L10n.text("编辑标注"), L10n.text("美化"), L10n.text("提取文字"), L10n.text("问 Asky"),
+        let expectedTitles = [L10n.text("编辑标注"), L10n.text("美化"), L10n.text("提取文字"),
                               L10n.text("透明度"), L10n.text("缩放比例"), L10n.text("关闭全部贴图")]
         let screenFrame = NSScreen.main!.visibleFrame
         for width: CGFloat in [170, 220, 322, 340, 480] {
@@ -536,7 +535,7 @@ private enum ScreenshotAnnotationRegression {
             let pin = ScreenshotPinWindowController(
                 id: UUID(), image: context.makeImage()!, artwork: nil, label: nil, initialScreenRect: rect,
                 callbacks: ScreenshotPinCallbacks(onEdit: { _, _, _, _, _, _ in }, onCopy: { _ in },
-                                                  onSave: { _, _ in }, onAskAI: { _, _ in }),
+                                                  onSave: { _, _ in }),
                 makePanel: { _ in panel }, onClose: { _ in closedCurrent += 1 }, onCloseAll: { closedAll += 1 }
             )
             defer { pin.dismiss() }
@@ -547,7 +546,7 @@ private enum ScreenshotAnnotationRegression {
             canvas.layoutSubtreeIfNeeded()
             if let contextMenu = canvas.menu(for: NSEvent()) {
                 let titles = contextMenu.items.filter { !$0.isSeparatorItem }.map(\.title)
-                precondition(titles.count == 10 && titles.suffix(2) == [L10n.text("关闭贴图"), L10n.text("关闭全部贴图")])
+                precondition(titles.count == 9 && titles.suffix(2) == [L10n.text("关闭贴图"), L10n.text("关闭全部贴图")])
                 let opacity = contextMenu.item(withTitle: L10n.text("透明度"))!.submenu!
                 let zoom = contextMenu.item(withTitle: L10n.text("缩放比例"))!.submenu!
                 precondition(opacity.items.map(\.title) == ["100%", "80%", "60%", "40%", "20%"])
@@ -704,7 +703,7 @@ private enum ScreenshotAnnotationRegression {
         let borderPin = ScreenshotPinWindowController(
             id: UUID(), image: whiteImage, artwork: nil, label: nil, initialScreenRect: borderRect,
             callbacks: ScreenshotPinCallbacks(onEdit: { _, _, _, _, _, _ in }, onCopy: { _ in },
-                                              onSave: { _, _ in }, onAskAI: { _, _ in }),
+                                              onSave: { _, _ in }),
             makePanel: { _ in borderPanel }, onClose: { _ in }, onCloseAll: {}
         )
         defer { borderPin.dismiss() }
@@ -787,7 +786,7 @@ private enum ScreenshotAnnotationRegression {
             let pin = ScreenshotPinWindowController(
                 id: UUID(), image: whiteImage, artwork: nil, label: nil, initialScreenRect: smallRect,
                 callbacks: ScreenshotPinCallbacks(onEdit: { _, _, _, _, _, _ in }, onCopy: { _ in },
-                                                  onSave: { _, _ in }, onAskAI: { _, _ in }),
+                                                  onSave: { _, _ in }),
                 makePanel: { _ in panel }, onClose: { _ in }, onCloseAll: {}
             )
             defer { pin.dismiss() }
@@ -1120,7 +1119,7 @@ private enum ScreenshotAnnotationRegression {
         session.activate(.rectangle)
         let toolbarView = ScreenshotAnnotationToolbar(
             session: session,
-            onBeautify: {}, onOCR: {}, onPin: {}, onAskAI: {}, onSave: {}, onCancel: {}, onCopy: {}
+            onBeautify: {}, onOCR: {}, onPin: {}, onSave: {}, onCancel: {}, onCopy: {}
         )
         .windowSurfaceBackground(in: Capsule())
         let toolbarProbe = NSHostingView(rootView: toolbarView)
@@ -1363,7 +1362,7 @@ private enum ScreenshotAnnotationRegression {
         panel.contentView!.addSubview(canvas)
         let session = canvas.session
         let toolbar = ScreenshotAnnotationToolbar(session: session, onBeautify: {},
-                                                 onOCR: {}, onPin: {}, onAskAI: {}, onSave: {}, onCancel: {}, onCopy: {})
+                                                 onOCR: {}, onPin: {}, onSave: {}, onCancel: {}, onCopy: {})
         let width = NSHostingView(rootView: toolbar).fittingSize.width
         precondition(width > 0 && width <= 800 - 24, "Toolbar must fit an 800 pt editor")
 
@@ -2061,14 +2060,12 @@ private enum ScreenshotAnnotationRegression {
             .appending(path: "asky-screenshot-concurrency-\(UUID().uuidString)", directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: root) }
         let app = try AppModel(root: root)
-        let agent = AgentWindowController(model: AgentModel(app: app), presentation: WindowPresentation())
         var createdPanels: [OffscreenOverlayPanel] = []
         var captureContinuations: [CheckedContinuation<[CapturedDisplayFrame], Error>] = []
         var lastExcludedIDs: Set<CGWindowID> = []
 
         let coordinator = ScreenshotCoordinator(
             app: app,
-            agentWindow: agent,
             checkScreenRecordingPermission: { true },
             captureDisplays: { _, excludedIDs in
                 lastExcludedIDs = excludedIDs
@@ -2080,8 +2077,7 @@ private enum ScreenshotAnnotationRegression {
                 let panel = OffscreenOverlayPanel(contentRect: rect)
                 createdPanels.append(panel)
                 return panel
-            },
-            hideLauncher: {}
+            }
         )
 
         func pumpMainRunLoop() async {
@@ -2168,206 +2164,6 @@ private enum ScreenshotAnnotationRegression {
         print("PASS screenshot overlay concurrency, cancellation, re-trigger and deinit cleanup")
     }
 
-    private static func checkAskAICommandAndCaptureFlow() async throws {
-        let root = FileManager.default.temporaryDirectory
-            .appending(path: "asky-screenshot-ask-ai-\(UUID().uuidString)", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer {
-            WindowRoomHUD.shared.dismiss()
-            try? FileManager.default.removeItem(at: root)
-        }
-
-        let app = try AppModel(root: root)
-        let askAIID = ScreenshotCommand.askAI.rawValue
-        precondition(AppModel.standaloneCommands.contains { $0.0 == askAIID && $0.1 == "截图问 AI" })
-        precondition(PanelCommand.standalone.contains { $0.id == askAIID })
-
-        // --- Scenario 3: Global shortcut binding, conflict detection, persistence & disable switches ---
-        let panel = PanelCommand.command(id: askAIID, titleKey: ScreenshotCommand.askAI.defaultTitleKey)
-        let sibling = PanelCommand.command(id: ScreenshotCommand.area.rawValue, titleKey: ScreenshotCommand.area.defaultTitleKey)
-        let shortcut = LauncherActionShortcut(code: 18, modifiers: 0x1800, label: "⌘⇧1")
-        app.preferences.searchCommandHotKeys = [askAIID: shortcut]
-        let bindings = HotKeyManager.bindings(in: app.preferences)
-        precondition(bindings[.panel(panel)] == shortcut, "screenshotAskAI shortcut must register in HotKeyManager.bindings")
-
-        let coordinatorTool = ShortcutCoordinator(app: app)
-        precondition(
-            coordinatorTool.conflictMessage(for: .panel(sibling), code: shortcut.code, modifiers: shortcut.modifiers, in: app.preferences) != nil,
-            "Duplicate shortcut on another screenshot command must report a conflict"
-        )
-
-        // Verify persistence across a fresh isolated AppModel reload.
-        let reloadedApp = try AppModel(root: root)
-        precondition(reloadedApp.preferences.searchCommandHotKeys?[askAIID] == shortcut,
-                     "screenshotAskAI shortcut must persist in isolated LocalStore")
-
-        // --- Scenario 2: Launcher search ("截图问 AI" / "capa") & behind-launcher PID preservation ---
-        let launcherModel = LauncherModel(app: app, searchProviders: [])
-        var dispatchedFromLauncher: (ScreenshotCommand, Bool, pid_t?)?
-        launcherModel.onExecuteScreenshot = { command, afterHiding, externalPID in
-            dispatchedFromLauncher = (command, afterHiding, externalPID)
-        }
-        launcherModel.query = "截图问 AI"
-        precondition(launcherModel.results.contains { $0.target.identifier == askAIID },
-                     "Launcher search for '截图问 AI' must match screenshotAskAI")
-        launcherModel.query = "capa"
-        guard let askResult = launcherModel.results.first(where: { $0.target.identifier == askAIID }) else {
-            fatalError("Launcher search for 'capa' must match screenshotAskAI")
-        }
-        launcherModel.recordBehindLauncherTarget(ownWindow: nil, externalPID: 7777)
-        launcherModel.onHide = { [weak launcherModel] in launcherModel?.reset() }
-        launcherModel.executeSearchCommand(askResult)
-        precondition(dispatchedFromLauncher?.0 == .askAI && dispatchedFromLauncher?.1 == true && dispatchedFromLauncher?.2 == 7777,
-                     "Launcher trigger must preserve behindLauncherExternalPID before onHide clears it")
-
-        // Verify disabling screenshotAskAI disables HotKey binding, Launcher search, and command execution.
-        app.preferences.disabledSearchCommands.insert(askAIID)
-        precondition(HotKeyManager.bindings(in: app.preferences)[.panel(panel)] == nil,
-                     "Disabling screenshotAskAI must unregister its global hotkey")
-        launcherModel.query = ""
-        launcherModel.query = "capa"
-        precondition(!launcherModel.results.contains { $0.target.identifier == askAIID },
-                     "Disabled screenshotAskAI must not appear in Launcher search")
-        app.preferences.disabledSearchCommands.remove(askAIID)
-
-        app.preferences.screenshotEnabled = false
-        precondition(HotKeyManager.bindings(in: app.preferences)[.panel(panel)] == nil,
-                     "Disabling Screenshot feature must unregister screenshotAskAI global hotkey")
-        app.preferences.screenshotEnabled = true
-
-        // --- Scenario 1: Cold-start & idle-reclaimed AgentWindowController injection + composer focus ---
-        let agentModel = AgentModel(app: app)
-        let agentWindow = AgentWindowController(model: agentModel, presentation: WindowPresentation())
-        // Simulate cold-start / >60s idle teardown where the window hierarchy has been released.
-        agentWindow.prewarmIfNeeded()
-        agentWindow.releaseIfIdle()
-        precondition(agentWindow.window == nil, "releaseIfIdle must tear down hidden idle window")
-
-        let ctx = CGContext(data: nil, width: 120, height: 80, bitsPerComponent: 8, bytesPerRow: 0,
-                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-        ctx.setFillColor(CGColor(srgbRed: 0.2, green: 0.4, blue: 0.9, alpha: 1))
-        ctx.fill(CGRect(x: 0, y: 0, width: 120, height: 80))
-        let mockImage = ctx.makeImage()!
-
-        @MainActor final class CaptureHarness {
-            var presentedCount = 0
-            var focusAppliedCount = 0
-            var receivedPreferredPID: pid_t?
-            var capturedMetadata: LinkedWindowMetadata?
-            var allowPermission = true
-            var resolvedTargetApp: NSRunningApplication? = NSRunningApplication.current
-            var shouldFailWindowCapture = false
-        }
-        let harness = CaptureHarness()
-        let composerTextView = NSTextView(frame: NSRect(x: 0, y: 0, width: 200, height: 40))
-
-        let screenshotCoordinator = ScreenshotCoordinator(
-            app: app,
-            agentWindow: agentWindow,
-            checkScreenRecordingPermission: { harness.allowPermission },
-            resolveTargetExternalApp: { preferred in
-                harness.receivedPreferredPID = preferred
-                return harness.resolvedTargetApp
-            },
-            captureFrontmostWindow: { pid, _ in
-                if harness.shouldFailWindowCapture {
-                    throw ScreenshotCaptureError.captureFailed
-                }
-                return CapturedWindowSnapshot(
-                    image: mockImage,
-                    ownerPID: pid,
-                    appName: "MockApp",
-                    windowTitle: "Main Window"
-                )
-            },
-            presentAgentWindow: {
-                harness.presentedCount += 1
-                // Exercise the real cold-start window + timeline reload + focus request path headlessly.
-                agentWindow.prewarmIfNeeded()
-                agentWindow.model.reloadConversations()
-                agentWindow.model.resumeTimeline()
-                agentWindow.window?.requestComposerFocus()
-                if composerTextView.superview == nil {
-                    agentWindow.window?.contentView?.addSubview(composerTextView)
-                }
-                agentWindow.window?.registerComposerTextView(composerTextView) {
-                    harness.focusAppliedCount += 1
-                }
-            },
-            hideLauncher: {}
-        )
-        screenshotCoordinator.onLinkedWindowMetadata = { metadata in
-            harness.capturedMetadata = metadata
-            agentModel.handleLinkedWindowMetadata(metadata)
-        }
-
-        let initialFocusRev = agentModel.quoteFocusRevision
-        screenshotCoordinator.execute(.askAI, afterHidingLauncher: false, preferredExternalPID: 4242)
-        for _ in 0..<40 {
-            if !agentModel.attachments.isEmpty && harness.presentedCount > 0 { break }
-            try? await Task.sleep(for: .milliseconds(25))
-        }
-
-        precondition(harness.receivedPreferredPID == 4242, "preferredExternalPID must flow into target app resolution")
-        precondition(harness.presentedCount == 1, "AI window must be presented once after capture")
-        precondition(harness.focusAppliedCount >= 1 && agentModel.quoteFocusRevision > initialFocusRev,
-                     "Cold-start AI window must focus composer after capture injection")
-        precondition(agentModel.attachments.count == 1, "Captured window image must survive cold-start reload/resumeTimeline")
-        precondition(FileManager.default.fileExists(atPath: agentModel.attachments[0].path),
-                     "Attached image must be persisted inside isolated attachments directory")
-        precondition(harness.capturedMetadata?.appName == "MockApp" && harness.capturedMetadata?.windowTitle == "Main Window")
-        precondition(agentModel.linkedAttachmentSources[agentModel.attachments[0].id]?.appName == "MockApp",
-                     "Linked window source metadata must be bound to the attached screenshot")
-
-        // --- Scenario 4: Graceful fallbacks (no window, denied permission, capture error, disabled) ---
-        let attachmentCountBeforeErrors = agentModel.attachments.count
-        let presentedBeforeErrors = harness.presentedCount
-
-        // The prior attachment can be visible before AX enrichment finishes.
-        // End that launch so coalescing cannot swallow the next independent case.
-        screenshotCoordinator.dismissTransientUI()
-
-        // 4a. No eligible external windows (e.g. all minimized/hidden).
-        WindowRoomHUD.shared.dismiss()
-        harness.resolvedTargetApp = nil
-        screenshotCoordinator.execute(.askAI, afterHidingLauncher: false)
-        for _ in 0..<20 where WindowRoomHUD.shared.current == nil {
-            try? await Task.sleep(for: .milliseconds(20))
-        }
-        precondition(WindowRoomHUD.shared.current?.message == ScreenshotCaptureError.windowNotFound.localizedDescription,
-                     "Missing external window must display friendly warning HUD")
-        precondition(agentModel.attachments.count == attachmentCountBeforeErrors && harness.presentedCount == presentedBeforeErrors)
-
-        // 4b. Screen recording permission denied.
-        WindowRoomHUD.shared.dismiss()
-        harness.resolvedTargetApp = NSRunningApplication.current
-        harness.allowPermission = false
-        screenshotCoordinator.execute(.askAI, afterHidingLauncher: false)
-        try? await Task.sleep(for: .milliseconds(60))
-        precondition(agentModel.attachments.count == attachmentCountBeforeErrors && harness.presentedCount == presentedBeforeErrors)
-
-        // 4c. Capture engine failure (e.g. empty/0-size or failed capture).
-        harness.allowPermission = true
-        harness.shouldFailWindowCapture = true
-        WindowRoomHUD.shared.dismiss()
-        screenshotCoordinator.execute(.askAI, afterHidingLauncher: false)
-        for _ in 0..<20 where WindowRoomHUD.shared.current == nil {
-            try? await Task.sleep(for: .milliseconds(20))
-        }
-        precondition(WindowRoomHUD.shared.current?.message == ScreenshotCaptureError.captureFailed.localizedDescription,
-                     "Failed capture must surface warning HUD without attaching bad image")
-        precondition(agentModel.attachments.count == attachmentCountBeforeErrors && harness.presentedCount == presentedBeforeErrors)
-
-        // 4d. Disabled command must be a no-op.
-        harness.shouldFailWindowCapture = false
-        app.preferences.disabledSearchCommands.insert(askAIID)
-        screenshotCoordinator.execute(.askAI, afterHidingLauncher: false)
-        try? await Task.sleep(for: .milliseconds(60))
-        precondition(agentModel.attachments.count == attachmentCountBeforeErrors && harness.presentedCount == presentedBeforeErrors)
-
-        print("PASS screenshotAskAI isolated E2E: cold-start/idle-reclaim focus, Launcher vs hotkey, shortcut lifecycle & error fallbacks")
-    }
-
     private static func checkScreenshotHUDSilence() async throws {
         final class OffscreenPin: ScreenshotPinPanel {
             var orderCount = 0
@@ -2410,14 +2206,12 @@ private enum ScreenshotAnnotationRegression {
         let app = try AppModel(root: root)
         app.preferences.screenshotPreviewPosition = .off
         app.preferences.screenshotSaveDirectoryPath = saveDir.path
-        let agent = AgentWindowController(model: AgentModel(app: app), presentation: WindowPresentation())
 
         var createdPins: [OffscreenPin] = []
         @MainActor final class CaptureState { var shouldFail = false }
         let capture = CaptureState()
         let coordinator = ScreenshotCoordinator(
             app: app,
-            agentWindow: agent,
             checkScreenRecordingPermission: { true },
             captureDisplays: { _, _ in
                 if capture.shouldFail {
@@ -2429,8 +2223,7 @@ private enum ScreenshotAnnotationRegression {
                 let panel = OffscreenPin(contentRect: rect)
                 createdPins.append(panel)
                 return panel
-            },
-            hideLauncher: {}
+            }
         )
 
         let ctx = CGContext(data: nil, width: 64, height: 48, bitsPerComponent: 8, bytesPerRow: 0,

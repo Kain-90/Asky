@@ -8,8 +8,6 @@ enum GlobalHotKeySlot: String, CaseIterable, Identifiable, Hashable, Sendable {
     case launcher
     case windowSearch
     case clipboard
-    case agent
-    case voiceInput
 
     var id: String { rawValue }
 
@@ -18,8 +16,6 @@ enum GlobalHotKeySlot: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .launcher: "唤起启动器"
         case .windowSearch: "搜索窗口"
         case .clipboard: "打开剪贴板历史"
-        case .agent: "打开 AI 对话"
-        case .voiceInput: "语音输入"
         }
     }
 
@@ -37,10 +33,6 @@ enum GlobalHotKeySlot: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .clipboard:
             let d = SettingsPreferences.defaultClipboardHotKey
             return .init(code: d.code, modifiers: d.modifiers, label: d.label)
-        case .voiceInput: return SettingsPreferences.defaultVoiceInputHotKey
-        case .agent:
-            let d = SettingsPreferences.defaultAgentHotKey
-            return .init(code: d.code, modifiers: d.modifiers, label: d.label)
         }
     }
 
@@ -49,8 +41,6 @@ enum GlobalHotKeySlot: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .launcher: preferences.launcherHotKey
         case .windowSearch: preferences.windowSearchHotKey
         case .clipboard: preferences.clipboardHotKey
-        case .agent: preferences.agentHotKey
-        case .voiceInput: preferences.voiceInputHotKey
         }
     }
 
@@ -68,11 +58,6 @@ enum GlobalHotKeySlot: String, CaseIterable, Identifiable, Hashable, Sendable {
             preferences.clipboardHotKeyCode = shortcut.code
             preferences.clipboardHotKeyModifiers = shortcut.modifiers
             preferences.clipboardHotKeyLabel = shortcut.label
-        case .voiceInput: preferences.voiceInputHotKey = shortcut
-        case .agent:
-            preferences.agentHotKeyCode = shortcut.code
-            preferences.agentHotKeyModifiers = shortcut.modifiers
-            preferences.agentHotKeyLabel = shortcut.label
         }
     }
 }
@@ -84,7 +69,6 @@ enum ShortcutBindingID: Hashable, Sendable {
     case panel(PanelCommand)
     case windowCommand(WindowTilingCommandID)
     case windowRoom(UUID)
-    case quickAction(String)
     case pluginCommand(String)
     case snippet(String)
     case applicationHotKey(String)
@@ -365,9 +349,6 @@ struct ShortcutCoordinator {
             }
         }
 
-        for item in preferences.quickActions.actions {
-            if target != .quickAction(item.id), item.shortcut?.hasSameKeys(as: candidate) == true { return item.title }
-        }
         if preferences.pluginsEnabled {
             for (id, shortcut) in preferences.pluginHotKeys {
                 if target != .pluginCommand(id), shortcut.hasSameKeys(as: candidate) { return L10n.text("插件") }
@@ -420,7 +401,6 @@ struct ShortcutCoordinator {
     /// Never write the filtered collections back to the user's settings.
     var activePreferences: SettingsPreferences {
         var result = app.preferences
-        if !result.voiceInputEnabled { result.voiceInputHotKey = .unassignedGlobal }
         for slot in GlobalHotKeySlot.allCases {
             if let command = slot.commandID, !app.isSearchCommandEnabled(command) {
                 slot.write(.unassignedGlobal, into: &result)
@@ -433,9 +413,6 @@ struct ShortcutCoordinator {
         func valid(_ key: LauncherActionShortcut) -> Bool {
             key.code <= 127 && !key.modifierFlags.isEmpty
         }
-        result.quickActions.actions = result.quickActions.enabled ? result.quickActions.actions.filter {
-            $0.isValid && $0.shortcut.map(valid) == true
-        } : []
         result.applicationHotKeys = result.applicationHotKeys.filter {
             valid($0.value) && !app.preferences.isApplicationHidden(path: $0.key)
         }
@@ -474,8 +451,6 @@ struct ShortcutCoordinator {
         case .launcher: app.hotKeyStatus
         case .windowSearch: app.windowSearchHotKeyStatus
         case .clipboard: app.clipboardHotKeyStatus
-        case .agent: app.agentHotKeyStatus
-        case .voiceInput: app.voiceInputHotKeyStatus
         }
     }
 
@@ -494,7 +469,6 @@ struct ShortcutCoordinator {
         case .global(.launcher): return app.onHotKeyChange?(code, modifiers) ?? true
         case .global(.windowSearch): return app.onWindowSearchHotKeyChange?(code, modifiers) ?? true
         case .global(.clipboard): return app.onClipboardHotKeyChange?(code, modifiers) ?? true
-        case .global(.agent): return app.onAgentHotKeyChange?(code, modifiers) ?? true
         case .panel(let panel): return app.onPanelHotKeyChange?(panel, code, modifiers) ?? true
         case .menuSearch: return app.onMenuSearchHotKeyChange?(code, modifiers) ?? true
         case .windowCommand(let command): return app.onWindowCommandHotKeyChange?(command, code, modifiers) ?? true

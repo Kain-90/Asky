@@ -40,7 +40,7 @@ struct OnboardingLauncherPreview: View {
                     .foregroundStyle(ThemeColor.kIconSubtle)
                     .frame(width: LauncherLayout.rowIconSize, height: LauncherLayout.rowIconSize)
                     .accessibilityHidden(true)
-                Text(L10n.text("搜索或输入你的任务"))
+                Text(L10n.text("搜索应用、文件和命令"))
                     .font(.system(size: LauncherLayout.inputFontSize))
                     .foregroundStyle(ThemeColor.kTextSubtle)
                     .lineLimit(1).minimumScaleFactor(0.78)
@@ -55,7 +55,6 @@ struct OnboardingLauncherPreview: View {
             .frame(height: LauncherLayout.inputHeight)
             VStack(spacing: LauncherLayout.rowSpacing) {
                 command("clipboard", L10n.text("剪贴板历史"), prefs.clipboardHotKey, selected: true)
-                command("ai", L10n.text("AI 对话"), prefs.agentHotKey)
                 command("notepad", L10n.text("记事本"), prefs.notepadHotKey)
                 command("windows", L10n.text("搜索窗口"), prefs.windowSearchHotKey)
                 command("systemSettings", L10n.text("系统设置"), prefs.systemSettingsHotKey)

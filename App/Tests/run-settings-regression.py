@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile the actual chat model and window against the products of the documented Debug build."""
+"""Compile the actual settings models and windows against the products of the documented Debug build."""
 import os
 import platform
 from pathlib import Path
@@ -36,8 +36,6 @@ for relative in ["swift-cmark/src/include", "swift-cmark/extensions/include"]:
     command += ["-I", str(derived_data / "SourcePackages/checkouts" / relative)]
 test_source = ("SettingsInteractionRegression.swift" if "--settings-interactions" in sys.argv else
                "ScriptCommandsRegression.swift" if "--script-commands" in sys.argv else
-               "VoiceInputRegression.swift" if "--voice-input" in sys.argv else
-               "MemoryPagesRegression.swift" if "--memory-pages" in sys.argv else
                "SettingsCellRegression.swift" if "--cell-layout" in sys.argv else
                "AboutSettingsRegression.swift" if "--about-page" in sys.argv else
                "PluginSettingsRegression.swift" if "--plugin-tabs" in sys.argv else
@@ -120,7 +118,7 @@ elif "--about-page" in sys.argv or "--hotkey-recorder" in sys.argv:
                                ASKY_ISOLATED_CREDENTIALS="1", SWIFT_BACKTRACE="enable=no")
             subprocess.run([str(executable), *sys.argv[1:], "-AppleLanguages", f"({language})"],
                            env=environment, cwd=home, check=True, timeout=90)
-elif any(flag in sys.argv for flag in ("--model-check-only", "--button-states", "--dialog-surfaces", "--permission-rows", "--cell-layout", "--toast", "--architecture", "--module-title-collapse", "--command-rows")):
+elif any(flag in sys.argv for flag in ("--button-states", "--dialog-surfaces", "--permission-rows", "--cell-layout", "--toast", "--architecture", "--module-title-collapse", "--command-rows")):
     with tempfile.TemporaryDirectory(prefix="asky-settings-rows-") as home:
         environment.update(HOME=home, ASKY_ISOLATED_CREDENTIALS="1", CFFIXED_USER_HOME=home, TMPDIR=home + "/",
                            XDG_CACHE_HOME=home, SWIFT_BACKTRACE="enable=no")

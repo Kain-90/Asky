@@ -2,7 +2,7 @@ import AppKit
 import Contracts
 import ToolService
 
-/// Native confirmation for every write that needs it, regardless of caller (Launcher, Pi, external MCP).
+/// Native confirmation for every write that needs it, regardless of caller (Launcher, plugins, external MCP).
 /// Requests are shown one at a time using the system alert layout.
 @MainActor @Observable
 final class ConfirmationCenter {
@@ -18,30 +18,6 @@ final class ConfirmationCenter {
 
     nonisolated init() {}
 
-    static func isInlineAgentRequest(_ request: ConfirmationRequest) -> Bool {
-        if case .agent = request.origin { return true }
-        return false
-    }
-
-    static func isDeleteTool(_ tool: String) -> Bool {
-        let destructiveTools: Set<String> = [
-            "calendar_delete_event",
-            "memory_forget",
-            "snippets_delete",
-            "system_actions_confirm_run",
-            "notepad_delete",
-            "quicklinks_delete"
-        ]
-        return destructiveTools.contains(tool)
-            || tool.hasSuffix("_delete")
-            || tool.contains("_delete_")
-    }
-
-    static func allowsSessionApproval(for request: ConfirmationRequest) -> Bool {
-        isInlineAgentRequest(request) && request.tool != AskyFeature.enableTool
-            && !ScriptTool.requiresApproval(request.tool) && request.tool != AICapabilityManager.skillRunToolName && !isDeleteTool(request.tool)
-    }
-
     static func title(for request: ConfirmationRequest) -> String {
         let titles = [
             "calendar_create_event": "创建日程",
@@ -53,54 +29,19 @@ final class ConfirmationCenter {
             "messages_prepare_draft": "准备信息草稿",
             "shortcuts_run": "运行快捷指令",
             "chrome_activate_tab": "切换浏览器标签页",
-            "memory_save": "保存这条记忆",
-            "memory_correct": "修改这条记忆",
-            "memory_forget": "删除这条记忆",
             "snippets_delete": "删除文本片段",
             "notepad_delete": "删除笔记",
             "quicklinks_delete": "删除快速链接",
             "system_actions_confirm_run": "执行系统操作"
         ]
-        return ChatCardTitle.normalizePlain(request.title ?? NSLocalizedString(titles[request.tool] ?? "执行这项操作", comment: ""))
+        return Self.normalizedTitle(request.title ?? NSLocalizedString(titles[request.tool] ?? "执行这项操作", comment: ""))
     }
 
-    static func dataSource(for tool: String) -> DataSourceID? {
-        switch tool {
-        case let n where ScriptTool(rawValue: n) != nil: return .launcher
-        case let n where n.hasPrefix("calendar_"): return .calendar
-        case let n where n.hasPrefix("reminders_"): return .reminders
-        case let n where n.hasPrefix("notes_"): return .notes
-        case let n where n.hasPrefix("contacts_"): return .contacts
-        case let n where n.hasPrefix("messages_"): return .messages
-        case let n where n.hasPrefix("chrome_"): return .chrome
-        case let n where n.hasPrefix("shortcuts_"): return .shortcuts
-        case let n where n.hasPrefix("snippets_"): return .snippets
-        case let n where n.hasPrefix("clipboard_"): return .clipboard
-        case let n where n.hasPrefix("quicklinks_"): return .quicklinks
-        case let n where n.hasPrefix("window_"): return .windowManagement
-        case let n where n.hasPrefix("system_actions_"): return .systemActions
-        case let n where n.hasPrefix("notepad_"): return .notepad
-        case let n where n.hasPrefix("memory_"): return .memory
-        case let n where n.hasPrefix("maps_"): return .maps
-        case AICapabilityManager.skillRunToolName: return .terminal
-        case let n where n.hasPrefix("cli_"): return .terminal
-        case let n where n.hasPrefix("mcp_"), let n where n.hasPrefix("plugin_"): return .plugins
-        case "web_search", "web_read_page": return .web
-        case "asky_inspect_settings", "asky_status", "calculator_evaluate": return .askySettings
-        case "asky_open", "asky_search", AskyFeature.enableTool: return .launcher
-        case "asky_open_chat", "history_list": return .conversations
-        default: return nil
-        }
-    }
-
-    func pendingAgentConfirmations(for sessionID: String?) -> [Pending] {
-        queue.filter { pending in
-            guard case .agent(let originSessionID) = pending.request.origin else { return false }
-            if let sessionID {
-                return originSessionID == sessionID
-            }
-            return true
-        }
+    private static func normalizedTitle(_ value: String) -> String {
+        let clean = value.filter { !"?？!！¿¡".contains($0) }
+            .replacingOccurrences(of: #"\s*·\s*"#, with: " ", options: .regularExpression)
+        return clean.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: #"[.。\s]+$"#, with: "", options: .regularExpression)
     }
 
     func present(_ request: ConfirmationRequest) async -> ConfirmationDecision {
@@ -108,41 +49,10 @@ final class ConfirmationCenter {
             await withCheckedContinuation { continuation in
                 guard !Task.isCancelled else { continuation.resume(returning: .rejected); return }
                 queue.append(Pending(request: request, continuation: continuation))
-                if !Self.isInlineAgentRequest(request) {
-                    showNextAlert()
-                }
+                showNextAlert()
             }
         } onCancel: {
             Task { @MainActor [weak self] in self?.cancel(request.id) }
-        }
-    }
-
-    func resolve(_ id: String, decision: ConfirmationDecision) {
-        guard let index = queue.firstIndex(where: { $0.id == id }) else { return }
-        let resolved = queue.remove(at: index)
-        resolved.continuation.resume(returning: decision)
-        if activeAlertRequestID == id, let alert {
-            AppDialog.dismiss(alert)
-        }
-        if decision == .approvedForSession,
-           case .agent(let sessionID) = resolved.request.origin,
-           Self.allowsSessionApproval(for: resolved.request) {
-            var remaining: [Pending] = []
-            var siblingMatches: [Pending] = []
-            for item in queue {
-                if case .agent(let otherSessionID) = item.request.origin,
-                   otherSessionID == sessionID,
-                   item.request.tool == resolved.request.tool,
-                   !Self.isDeleteTool(item.request.tool) {
-                    siblingMatches.append(item)
-                } else {
-                    remaining.append(item)
-                }
-            }
-            if !siblingMatches.isEmpty {
-                queue = remaining
-                siblingMatches.forEach { $0.continuation.resume(returning: .approvedForSession) }
-            }
         }
     }
 
@@ -150,6 +60,13 @@ final class ConfirmationCenter {
         guard let index = queue.firstIndex(where: { $0.id == id }) else { return }
         queue.remove(at: index).continuation.resume(returning: .rejected)
         if activeAlertRequestID == id, let alert { AppDialog.dismiss(alert) }
+    }
+
+    /// Returns a pending system dialog to the front.
+    func showPendingAlert() {
+        guard let alert else { showNextAlert(); return }
+        NSApp.activate()
+        alert.window.makeKeyAndOrderFront(nil)
     }
 
     func rejectAll() {
@@ -256,13 +173,11 @@ final class ConfirmationCenter {
             target = "备忘录文件夹「" + target.dropFirst("Notes「".count)
         } else if request.tool == "calendar_create_event", target.hasPrefix("苹果日历 ·") {
             target = "苹果日历的" + target.dropFirst("苹果日历 ·".count)
-        } else if request.tool == "memory_save", target.hasPrefix("记忆 ") {
-            target = "记忆文件「" + target.dropFirst("记忆 ".count) + "」"
         }
         if !isSimplifiedChinese {
             for (prefix, key) in [("备忘录文件夹「", "备忘录文件夹"), ("备忘录「", "备忘录"),
                                   ("苹果日历的", "日历"), ("日程「", "日程"), ("提醒列表「", "提醒列表"),
-                                  ("记忆文件「", "记忆文件"), ("记忆「", "记忆"), ("快捷指令「", "快捷指令")] {
+                                  ("快捷指令「", "快捷指令")] {
                 if target.hasPrefix(prefix) {
                     let suffix = String(target.dropFirst(prefix.count))
                     let separator = (isJapanese || isTraditionalChinese) ? "" : " "
@@ -274,18 +189,16 @@ final class ConfirmationCenter {
         }
         let operation: String
         switch request.tool {
-        case "calendar_create_event", "reminders_create", "notes_create", "notes_append", "memory_save":
+        case "calendar_create_event", "reminders_create", "notes_create", "notes_append":
             operation = format("将在%@中", target)
         case "calendar_update_event": operation = format("将修改%@，", target)
         case "calendar_delete_event": operation = format("将删除%@，", target)
-        case "memory_correct": operation = format("将把%@的内容", target)
-        case "memory_forget": operation = format("将删除%@", target)
         case "messages_prepare_draft": operation = format("将为%@准备信息草稿，", target)
         case "shortcuts_run": operation = format("将运行%@，", target)
         case "chrome_activate_tab": operation = NSLocalizedString("将在 Chrome 中", comment: "")
         default: operation = target + (request.changes.isEmpty ? "" : usesCJKPunctuation ? (isJapanese ? "、" : "，") : ", ")
         }
-        let changes = request.tool == "memory_forget" ? "" : request.changes.enumerated().map { index, value in
+        let changes = request.changes.enumerated().map { index, value in
             if request.tool == "notes_create" {
                 if index > 0 { return format("内容为「%@」", text(value)) }
                 if value.hasPrefix("新建「") { return format("新建备忘录「%@」", String(value.dropFirst("新建「".count).dropLast())) }
@@ -330,12 +243,12 @@ final class ConfirmationCenter {
 
     private func showNextAlert() {
         guard alert == nil,
-              let pending = queue.first(where: { !Self.isInlineAgentRequest($0.request) }) else { return }
+              let pending = queue.first else { return }
         let request = pending.request
-        let externalRemaining = max(0, queue.filter { !Self.isInlineAgentRequest($0.request) }.count - 1)
+        let remaining = max(0, queue.count - 1)
         let alert = AppDialog.make()
         alert.messageText = Self.title(for: request)
-        alert.informativeText = Self.message(for: request, remaining: externalRemaining)
+        alert.informativeText = Self.message(for: request, remaining: remaining)
         let confirm = alert.addButton(withTitle: NSLocalizedString("确认执行", comment: ""))
         confirm.keyEquivalent = "\r"
         alert.addButton(withTitle: NSLocalizedString("不执行", comment: "")).keyEquivalent = "\u{1b}"

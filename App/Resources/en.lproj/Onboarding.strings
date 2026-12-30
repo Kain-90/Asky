@@ -1,5 +1,4 @@
 "预览欢迎引导" = "Preview Welcome Tour";
-"用一个快捷键搜索文件、查看剪贴板或与 AI 对话" = "Use one shortcut to find files, view your clipboard, or chat with AI";
 "欢迎使用 Asky" = "Welcome to Asky";
 "从备份导入" = "Import from Backup";
 "开始设置" = "Get Started";
@@ -11,9 +10,8 @@
 "按需授权，也可以稍后在设置中开启" = "Grant access as needed, now or later in Settings";
 "自动粘贴、窗口分屏与搜索、片段展开和快速替换" = "Paste automatically, tile and find windows, expand snippets, and replace text";
 "索引桌面、文稿和下载文件夹，方便本地搜索" = "Index Desktop, Documents, and Downloads for local search";
-"连接 AI" = "Connect AI";
-"无需连接 AI，也能使用本地搜索和剪贴板" = "Local search and clipboard work without AI";
 "准备就绪" = "You’re All Set";
 "现在按下 %@，试试快速搜索" = "Press %@ to try Quick Search";
 "快速搜索" = "Quick Search";
 "打开 Asky" = "Open Asky";
+"用一个快捷键搜索文件、查看剪贴板" = "Use one shortcut to find files and view your clipboard";

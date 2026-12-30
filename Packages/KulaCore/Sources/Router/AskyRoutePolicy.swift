@@ -9,7 +9,7 @@ extension AskyURLRoute {
         case .colorPicker: .init(.command, "colorPicker")
         case .windows: .init(.command, "windows")
         case .clipboard: .init(.command, "clipboard")
-        case .search, .chat, .settings: nil
+        case .search, .settings: nil
         }
     }
 
@@ -33,16 +33,14 @@ extension AskyURLRoute {
         case .windowCommand, .windowRoom: return .windowManagement
         case .systemAction: return .systemActions
         case .systemSetting: return .systemSettings
-        case .quickAction: return .quickActions
         case .snippet: return .snippets
         case .contact: return .contacts
         case .plugin: return .plugins
-        case .shortcut, .shortcutID, .application, .quicklink, .quicklinkSelection, .script, .aiExtension, .fileSearch: return nil
+        case .shortcut, .shortcutID, .application, .quicklink, .quicklinkSelection, .script, .fileSearch: return nil
         }
     }
 
     public var targetSource: DataSourceID? {
-        if case .chat = self { return .conversations }
         guard let link = commandLink else { return nil }
         if let source = feature?.source { return source }
         switch link.kind {
@@ -53,7 +51,6 @@ extension AskyURLRoute {
             case "calendar", "calendar-create", "calendar-search": .calendar
             case "quickLinks", "quicklink-create": .quicklinks
             case "shortcuts": .shortcuts
-            case "newChat": .conversations
             case "clipboard": .clipboard
             default: nil
             }

@@ -844,8 +844,9 @@ private func headerValue(_ head: String, _ name: String) -> String? {
                                  as? PublicFetchStamp)
         #expect(stamp.maxBodyBytes == 10 * 1024 * 1024)
         #expect(stamp.policy.allows(url))
-        #expect((stamp.transfer as AnyObject) === (transfer as AnyObject),
-                "the injected transfer travels with the stamp")
+        // Compare outside the macro: Swift 6.4 crashes while lowering an existential `===` inside #expect.
+        let keepsInjectedTransfer = (stamp.transfer as AnyObject) === (transfer as AnyObject)
+        #expect(keepsInjectedTransfer, "the injected transfer travels with the stamp")
     }
 
     @Test func planWebPageImageServiceStampsItsRequestWithTheInjectedTransfer() async throws {
@@ -869,7 +870,8 @@ private func headerValue(_ head: String, _ name: String) -> String? {
                                  as? PublicFetchStamp)
         #expect(stamp.maxBodyBytes == 2 * 1024 * 1024)
         #expect(stamp.policy.allows(page))
-        #expect((stamp.transfer as AnyObject) === (transfer as AnyObject))
+        let keepsInjectedTransfer = (stamp.transfer as AnyObject) === (transfer as AnyObject)
+        #expect(keepsInjectedTransfer)
     }
 
     @Test func planWebPageImageServiceServesItsPageThroughThePinnedTransport() async throws {

@@ -5,9 +5,7 @@ import ToolService
 
 /// Stored by stable action ID; missing IDs retain their defaults on older installations.
 enum LocalShortcutAction: String, CaseIterable, Identifiable {
-    case windowPreviousDisplay, windowNextDisplay, reveal, copyPath, copyFile, copyName, fileInfo, execute, askAI, launcherPreview, launcherMore, launcherUp, launcherDown, enterFolder, back, launcherEscape, settings, paste, clipboardCopy, clipboardPasteKeepingOpen, delete, clipboardPreview, clipboardMore, clipboardUp, clipboardDown, clipboardEscape, send, newline, closeChat, agentEscape
-    case increaseReasoningEffort, decreaseReasoningEffort
-    case quickInsert, quickCopy, quickRetry, quickCompare, quickEscape
+    case windowPreviousDisplay, windowNextDisplay, reveal, copyPath, copyFile, copyName, fileInfo, execute, launcherPreview, launcherMore, launcherUp, launcherDown, enterFolder, back, launcherEscape, settings, paste, clipboardCopy, clipboardPasteKeepingOpen, delete, clipboardPreview, clipboardMore, clipboardUp, clipboardDown, clipboardEscape
     case previewSource, previewCopy, previewSave, previewOpen, previewExpand, previewMore
     case previewZoomIn, previewZoomOut, previewZoomReset
     case copyCommandLink, typeFilter
@@ -19,8 +17,7 @@ enum LocalShortcutAction: String, CaseIterable, Identifiable {
     var isConfigurable: Bool {
         switch self {
         case .execute, .launcherUp, .launcherDown, .enterFolder, .back, .launcherEscape,
-             .paste, .clipboardUp, .clipboardDown, .clipboardEscape,
-             .send, .newline, .agentEscape, .quickEscape: false
+             .paste, .clipboardUp, .clipboardDown, .clipboardEscape: false
         default: true
         }
     }
@@ -37,7 +34,6 @@ enum LocalShortcutAction: String, CaseIterable, Identifiable {
         case .fileInfo: "展示文件信息"
         case .launcherPreview, .clipboardPreview: "快速预览"
         case .execute: "执行选中结果"
-        case .askAI: "询问 AI"
         case .launcherMore: "更多"
         case .launcherUp: "选择上一项"
         case .launcherDown: "选择下一项"
@@ -53,17 +49,6 @@ enum LocalShortcutAction: String, CaseIterable, Identifiable {
         case .clipboardUp: "选择上一项"
         case .clipboardDown: "选择下一项"
         case .clipboardEscape: "关闭菜单或剪贴板"
-        case .send: "发送消息"
-        case .newline: "输入换行"
-        case .increaseReasoningEffort: "提升思考强度"
-        case .decreaseReasoningEffort: "降低思考强度"
-        case .closeChat: "关闭对话窗口"
-        case .agentEscape: "关闭对话窗口"
-        case .quickInsert: L10n.text("置入", table: .quickActions)
-        case .quickCopy: "复制"
-        case .quickRetry: "重试"
-        case .quickCompare: L10n.text("对比改动", table: .quickActions)
-        case .quickEscape: "关闭"
         case .previewSource: "切换源码视图"
         case .previewCopy: "复制内容"
         case .previewSave: "另存为"
@@ -86,7 +71,6 @@ enum LocalShortcutAction: String, CaseIterable, Identifiable {
         case .fileInfo: "launcher"
         case .launcherPreview: "launcher"
         case .execute: "launcher"
-        case .askAI: "launcher"
         case .launcherMore: "launcher"
         case .launcherUp: "launcher"
         case .launcherDown: "launcher"
@@ -103,12 +87,6 @@ enum LocalShortcutAction: String, CaseIterable, Identifiable {
         case .clipboardUp: "clipboard"
         case .clipboardDown: "clipboard"
         case .clipboardEscape: "clipboard"
-        case .send: "agent"
-        case .newline: "agent"
-        case .increaseReasoningEffort, .decreaseReasoningEffort: "agent"
-        case .closeChat: "agent"
-        case .agentEscape: "agent"
-        case .quickInsert, .quickCopy, .quickRetry, .quickCompare, .quickEscape: "quickActions"
         case .previewSource, .previewCopy, .previewSave, .previewOpen, .previewExpand, .previewMore,
              .previewZoomIn, .previewZoomOut, .previewZoomReset: "preview"
         }
@@ -120,13 +98,12 @@ enum LocalShortcutAction: String, CaseIterable, Identifiable {
         case .typeFilter: .init(code: 35, modifiers: 256, label: "⌘ P")
         case .reveal: .revealInFinder
         case .copyPath: .init(code: 8, modifiers: 2304, label: "⌥⌘ C")
-        case .copyFile, .quickCopy: .init(code: 8, modifiers: 256, label: "⌘ C")
+        case .copyFile: .init(code: 8, modifiers: 256, label: "⌘ C")
         case .copyName: .init(code: 47, modifiers: 768, label: "⌘⇧ .")
         case .copyCommandLink: .init(code: 8, modifiers: 768, label: "⇧⌘ C")
         case .fileInfo: .init(code: 34, modifiers: 256, label: "⌘ I")
         case .launcherPreview, .clipboardPreview: .init(code: 16, modifiers: 256, label: "⌘ Y")
-        case .execute, .quickInsert: .init(code: 36, modifiers: 0, label: "↵")
-        case .askAI: .init(code: 36, modifiers: 768, label: "⇧⌘ ↵")
+        case .execute: .init(code: 36, modifiers: 0, label: "↵")
         case .launcherMore, .previewMore: .init(code: 40, modifiers: 256, label: "⌘ K")
         case .launcherUp: .init(code: 126, modifiers: 0, label: "↑")
         case .launcherDown: .init(code: 125, modifiers: 0, label: "↓")
@@ -142,13 +119,6 @@ enum LocalShortcutAction: String, CaseIterable, Identifiable {
         case .clipboardUp: .init(code: 126, modifiers: 0, label: "↑")
         case .clipboardDown: .init(code: 125, modifiers: 0, label: "↓")
         case .clipboardEscape: .init(code: 53, modifiers: 0, label: "Esc")
-        case .send: .init(code: 36, modifiers: 0, label: "↵")
-        case .newline: .init(code: 36, modifiers: 512, label: "⇧ ↵")
-        case .increaseReasoningEffort: .init(code: 126, modifiers: UInt32(controlKey | shiftKey), label: "⌃⇧ ↑")
-        case .decreaseReasoningEffort: .init(code: 125, modifiers: UInt32(controlKey | shiftKey), label: "⌃⇧ ↓")
-        case .closeChat: .init(code: 13, modifiers: 256, label: "⌘ W")
-        case .quickRetry: .init(code: 15, modifiers: 256, label: "⌘ R")
-        case .quickCompare: .init(code: 2, modifiers: 256, label: "⌘ D")
         case .previewSource: .init(code: 32, modifiers: 2304, label: "⌥⌘ U")
         case .previewCopy: .init(code: 8, modifiers: 768, label: "⇧⌘ C")
         case .previewSave: .init(code: 1, modifiers: 256, label: "⌘ S")
@@ -157,7 +127,6 @@ enum LocalShortcutAction: String, CaseIterable, Identifiable {
         case .previewZoomOut: .init(code: 27, modifiers: 256, label: "⌘ -")
         case .previewZoomReset: .init(code: 29, modifiers: 256, label: "⌘ 0")
         case .previewExpand: .init(code: 3, modifiers: 4352, label: "⌃⌘ F")
-        case .agentEscape, .quickEscape: .init(code: 53, modifiers: 0, label: "Esc")
         }
     }
     // Preview accepts the shifted key only while this zoom action uses its default binding.
@@ -190,14 +159,6 @@ extension SettingsPreferences {
     }
 
     func localShortcutConflict(for candidate: LauncherActionShortcut, editing action: LocalShortcutAction? = nil) -> String? {
-        if action == .increaseReasoningEffort || action == .decreaseReasoningEffort,
-           [125, 126].contains(candidate.code),
-           [0, UInt32(shiftKey), UInt32(optionKey), UInt32(cmdKey)].contains(candidate.modifiers) {
-            return NSLocalizedString("AI 对话", comment: "")
-        }
-        if action?.scope == "quickActions", QuickActionKeyboard.isNavigationKey(candidate) {
-            return L10n.text("快速操作", table: .quickActions)
-        }
         if action?.scope == "preview",
            (candidate.modifiers == 0 && [36, 53, 76, 123, 124, 125, 126].contains(candidate.code)
             || candidate.modifiers == UInt32(cmdKey) && candidate.code == UInt32(kVK_ANSI_C)) {

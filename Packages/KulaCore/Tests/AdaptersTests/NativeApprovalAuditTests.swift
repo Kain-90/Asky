@@ -19,7 +19,7 @@ private final class NativeApprovalProbe: ToolAdapter, Sendable {
 }
 
 @Suite(.serialized) struct NativeApprovalAuditTests {
-    private static let definitions = NativeTools(notesFolders: { [] }).adapters(memory: nil).map(\.definition)
+    private static let definitions = NativeTools(notesFolders: { [] }).adapters().map(\.definition)
     private static let routineWrites = [
         "notes_create", "notes_append", "calendar_create_event", "calendar_update_event",
         "reminders_create", "messages_prepare_draft", "chrome_activate_tab"

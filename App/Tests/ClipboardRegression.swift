@@ -1318,9 +1318,6 @@ enum ClipboardRegression {
 
     private static func verifyLocalPasteTarget() async throws {
         NSApp.setActivationPolicy(.regular)
-        func descendants<T: NSView>(_ view: NSView, of type: T.Type) -> [T] {
-            (view as? T).map { [$0] } ?? view.subviews.flatMap { descendants($0, of: type) }
-        }
         let original = NSPasteboard.general.pasteboardItems?.map { item in
             item.types.compactMap { type in item.data(forType: type).map { (type, $0) } }
         } ?? []
@@ -1339,28 +1336,18 @@ enum ClipboardRegression {
                                                          contentHash: "local-paste"))
         var draft = "LeftRight"
         var attachmentPastes = 0
-        let host = NSHostingView(rootView: ComposerTextEditor(
-            height: .constant(80), isFocused: .constant(true), resetRevision: 0,
-            pendingTextInsertions: [], consumeTextInsertions: { _ in },
-            onTextChanged: { text in
-                draft = text
-            }, pasteAttachment: { pasteboard in
-                if pasteboard.availableType(from: [.png, .tiff]) != nil {
-                    attachmentPastes += 1
-                    return true
-                }
-                return false
-            }, pasteLongText: { _ in false },
-            submit: { preconditionFailure("paste must never submit the message") }))
+        let editor = PasteRecordingTextView(frame: NSRect(x: 0, y: 0, width: 500, height: 200))
+        editor.isEditable = true
+        editor.onTextChanged = { draft = $0 }
+        editor.onImagePaste = { attachmentPastes += 1 }
         let window = NSWindow(contentRect: NSRect(x: 200, y: 200, width: 500, height: 200),
                               styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.contentView = host
+        window.contentView = editor
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
         defer { window.close() }
         try await Task.sleep(for: .milliseconds(250))
-        let editor = descendants(host, of: NSTextView.self).first!
         editor.string = draft
         NSApp.activate(ignoringOtherApps: true)
         for _ in 0..<30 {
@@ -1369,21 +1356,21 @@ enum ClipboardRegression {
             try await Task.sleep(for: .milliseconds(50))
         }
         precondition(window.makeFirstResponder(editor) && NSApp.keyWindow === window,
-                     "the composer window must own keyboard focus before capture")
+                     "the editor window must own keyboard focus before capture")
         editor.setSelectedRange(NSRange(location: 4, length: 0))
         let controller = ClipboardController(app: app)
         controller.show()
         try await waitForSearch(controller)
         try await Task.sleep(for: .milliseconds(100))
-        precondition(controller.hasPasteTarget, "our own composer must be a paste target")
+        precondition(controller.hasPasteTarget, "our own editor must be a paste target")
         let textActions: [ClipboardHistoryAction] = [.preview, .copy, .pasteKeepingOpen, .pastePlainText,
-                                                     .askAI, .delete, .clearAll]
+                                                     .delete, .clearAll]
         precondition(controller.actionKinds == textActions,
                      "text items with a paste target offer plain-text paste: \(controller.actionKinds)")
         controller.submitSelection(copyOnly: false)
         try await Task.sleep(for: .milliseconds(500))
         precondition(!controller.isVisible && editor.string == "LeftPASTERight" && draft == editor.string,
-                     "Return must insert at the composer cursor and update its draft binding")
+                     "Return must insert at the editor cursor and update its draft binding")
         editor.setSelectedRange(NSRange(location: 4, length: 0))
         controller.show()
         try await waitForSearch(controller)
@@ -1392,7 +1379,7 @@ enum ClipboardRegression {
         controller.performSelectedAction(controller.actionKinds.firstIndex(of: .pastePlainText)!)
         try await Task.sleep(for: .milliseconds(500))
         precondition(!controller.isVisible && editor.string == "LeftPASTEPASTERight" && draft == editor.string,
-                     "Paste as Plain Text must insert the item text at the composer cursor")
+                     "Paste as Plain Text must insert the item text at the editor cursor")
         editor.string = "LeftPASTERight"
         draft = editor.string
         editor.setSelectedRange(NSRange(location: 4, length: 5))
@@ -1414,7 +1401,7 @@ enum ClipboardRegression {
         precondition(staleResult == .unavailable && attachmentPastes == 0)
         let imageResult = await target.paste(expectedChangeCount: ClipboardAccess.changeCount)
         precondition(imageResult == .posted && attachmentPastes == 1 && draft == "LeftPASTERight",
-                     "local paste must invoke the composer's existing image attachment handler")
+                     "local paste must reach the editor's own image paste handler")
         let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 64, pixelsHigh: 36,
             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
             colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
@@ -1449,7 +1436,7 @@ enum ClipboardRegression {
         let closedResult = await target.paste(expectedChangeCount: ClipboardAccess.changeCount)
         precondition(closedResult == .unavailable && attachmentPastes == delivered,
                      "a hidden target must not be reopened by a stale paste")
-        print("PASS: local composer cursor insertion, binding, selection replacement, keep-open, attachment dispatch, clipboard race, read-only and hidden target")
+        print("PASS: local editor cursor insertion, binding, selection replacement, keep-open, attachment dispatch, clipboard race, read-only and hidden target")
     }
 
     private static func verifyDragPasteTarget() async throws {
@@ -2106,19 +2093,19 @@ enum ClipboardRegression {
         }
 
         reset(0)
-        precondition(controller.actionKinds == [.preview, .copy, .askAI, .delete, .clearAll],
+        precondition(controller.actionKinds == [.preview, .copy, .delete, .clearAll],
                      "plain text keeps the shared actions: \(controller.actionKinds)")
         reset(1)
-        precondition(controller.actionKinds == [.preview, .copy, .askAI, .delete, .clearAll],
+        precondition(controller.actionKinds == [.preview, .copy, .delete, .clearAll],
                      "links are plain text and keep the shared actions: \(controller.actionKinds)")
         reset(2)
         let colorActions: [ClipboardHistoryAction] = [.preview, .copy]
             + ScreenColorFormat.allCases.map { .copyColor($0) }
-            + [.askAI, .delete, .clearAll]
+            + [.delete, .clearAll]
         precondition(controller.actionKinds == colorActions,
                      "colors add a copy action per color format: \(controller.actionKinds)")
         reset(3)
-        precondition(controller.actionKinds == [.preview, .copy, .askAI, .delete, .clearAll],
+        precondition(controller.actionKinds == [.preview, .copy, .delete, .clearAll],
                      "image paste formats require a paste target")
         let destination = NSImage(size: NSSize(width: 16, height: 16))
         for format in ClipboardImageFormat.allCases {
@@ -2295,8 +2282,6 @@ enum ClipboardRegression {
         ogHost.layoutSubtreeIfNeeded()
         try await Task.sleep(for: .milliseconds(400))
         ogHost.layoutSubtreeIfNeeded()
-        precondition(ChatLinkCard.cachedCoverImage(for: coverURL) == nil,
-                     "clipboard link detail must never decode an OG cover image")
         precondition(!containsText(ogHost, "OG Title"),
                      "clipboard link detail must not render OG metadata")
         precondition(containsText(ogHost, ogURL.absoluteString),
@@ -2576,5 +2561,21 @@ final class ClipboardReadProbe: NSObject, NSPasteboardItemDataProvider {
         } else {
             item.setString(text, forType: type)
         }
+    }
+}
+
+/// Stands in for an Asky editor with its own image handling, so local paste still goes through `paste(_:)`.
+private final class PasteRecordingTextView: NSTextView {
+    var onTextChanged: (String) -> Void = { _ in }
+    var onImagePaste: () -> Void = {}
+
+    override func didChangeText() {
+        super.didChangeText()
+        onTextChanged(string)
+    }
+
+    override func paste(_ sender: Any?) {
+        if NSPasteboard.general.availableType(from: [.png, .tiff]) != nil { onImagePaste() }
+        else { pasteAsPlainText(sender) }
     }
 }

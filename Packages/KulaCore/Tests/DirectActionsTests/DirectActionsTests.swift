@@ -171,29 +171,15 @@ import Foundation
         #expect(command.urlTemplate == KeywordCommand.builtIn[0].urlTemplate)
         #expect(query == "swift")
         #expect(KeywordRegistry().commands.map(\.keyword) == [
-            "go", "chat", "ds", "yt", "dy", "tb", "jd", "bl", "gh", "bd", "hb", "zh", "xhs", "wb", "x",
+            "go", "yt", "dy", "tb", "jd", "bl", "gh", "bd", "hb", "zh", "xhs", "wb", "x",
         ])
     }
 
-    @Test func chatGPTCarriesQueryWithoutUserTemplate() throws {
-        let command = KeywordCommand.websitePresets[0]
-        #expect(command.supportsQuery)
-        let url = try #require(command.url(for: "中文 & + # / ?"))
-        let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
-        #expect(components.queryItems?.first { $0.name == "q" }?.value == "中文 & + # / ?")
-        #expect(url.absoluteString.contains("%2B"))
-        #expect(command.url(for: "")?.query == nil)
-        #expect(KeywordCommand.websitePresets.allSatisfy { $0.supportsQuery })
-    }
-
-    @Test func deepSeekCarriesQueryAndPreservesSpecialCharacters() throws {
-        let (command, query) = try #require(KeywordRegistry().match("ds 中文 & + # / ?"))
-        #expect(command.name == "DeepSeek" && command.supportsQuery)
-        let url = try #require(command.url(for: query))
-        let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
-        #expect(url.host == "chat.deepseek.com")
-        #expect(components.queryItems?.first { $0.name == "q" }?.value == query)
-        #expect(url.absoluteString.contains("%2B"))
+    @Test func websiteCommandsNeverOpenAIServices() {
+        let hosts = ["chatgpt", "openai", "deepseek", "claude", "gemini", "perplexity", "kimi"]
+        #expect(KeywordCommand.builtIn.allSatisfy { command in
+            command.urlTemplate.contains("{query}") && !hosts.contains { command.urlTemplate.contains($0) }
+        })
     }
 
     @Test func encodesQuerySafely() throws {

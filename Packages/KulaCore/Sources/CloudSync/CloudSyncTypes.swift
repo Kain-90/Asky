@@ -5,14 +5,12 @@ import Foundation
 public enum CloudSyncDomain: String, CaseIterable, Codable, Hashable, Sendable {
     case notepad
     case snippets
-    case memory
     case settings
 
     public var recordType: String {
         switch self {
         case .notepad: return "AskyNotepadNote"
         case .snippets: return "AskySnippet"
-        case .memory: return "AskyMemoryFile"
         case .settings: return "AskyGeneralSettings"
         }
     }
@@ -21,7 +19,6 @@ public enum CloudSyncDomain: String, CaseIterable, Codable, Hashable, Sendable {
         switch recordType {
         case "AskyNotepadNote": self = .notepad
         case "AskySnippet": self = .snippets
-        case "AskyMemoryFile": self = .memory
         case "AskyGeneralSettings": self = .settings
         default: return nil
         }
@@ -35,20 +32,17 @@ public struct CloudSyncPreferences: Codable, Equatable, Hashable, Sendable {
     public var isEnabled: Bool
     public var syncNotepad: Bool
     public var syncSnippets: Bool
-    public var syncMemory: Bool
     public var syncSettings: Bool
 
     public init(
         isEnabled: Bool = false,
         syncNotepad: Bool = true,
         syncSnippets: Bool = true,
-        syncMemory: Bool = true,
         syncSettings: Bool = true
     ) {
         self.isEnabled = isEnabled
         self.syncNotepad = syncNotepad
         self.syncSnippets = syncSnippets
-        self.syncMemory = syncMemory
         self.syncSettings = syncSettings
     }
 
@@ -57,7 +51,6 @@ public struct CloudSyncPreferences: Codable, Equatable, Hashable, Sendable {
         switch domain {
         case .notepad: return syncNotepad
         case .snippets: return syncSnippets
-        case .memory: return syncMemory
         case .settings: return syncSettings
         }
     }

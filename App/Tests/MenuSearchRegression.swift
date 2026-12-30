@@ -69,7 +69,7 @@ private enum MenuSearchRegression {
         // 2. Custom trigger word, shared keyword, reset, and disable toggle.
         let saveResult = app.commandCoordinator.saveLauncherKeyword("mbar", for: "menuItems")
         try require(saveResult == .success("mbar"), "Custom trigger save must succeed")
-        try require(app.commandCoordinator.launcherKeywordProblem("mbar", excludingCommandID: "ai") == nil,
+        try require(app.commandCoordinator.launcherKeywordProblem("mbar", excludingCommandID: "clipboard") == nil,
                     "Custom menu triggers can be shared")
         model.inputText = "mbar pdf"
         try require(model.filter == .menuItems && model.inputText == "pdf", "Custom trigger must enter menu search")
@@ -122,7 +122,7 @@ private enum MenuSearchRegression {
                     "Missing Accessibility permission must present permission prompt row")
         try require(model.primaryLauncherAction?.title == "前往系统权限",
                     "Permission row primary action must offer opening System Permissions")
-        model.submit(.executeSelection)
+        model.submit()
         try require(hidLauncher && openedSettings && app.settingsRouter.selectedTab == .permissions,
                     "Return on permission row must hide launcher and open Settings > Permissions")
         model.reset()
@@ -208,7 +208,7 @@ private enum MenuSearchRegression {
         try require(model.results[0].subtitle == "显示",
                     "Search mode must show top-level menu name for direct items")
 
-        model.submit(.executeSelection)
+        model.submit()
         try await waitUntil { executedID == "hide-sidebar" }
         try require(hidLauncher, "Executing menu item must hide launcher before invoking AX press")
 

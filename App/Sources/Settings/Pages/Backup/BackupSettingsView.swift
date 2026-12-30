@@ -39,9 +39,6 @@ struct BackupSettingsView: View {
                     BackupExclusion(asset: "Settings-clipboard", title: "剪贴板历史",
                                     detail: "仅备份剪贴板设置，复制过的内容留在本机",
                                     pinnedTitle: $pinnedExclusion)
-                    BackupExclusion(asset: "MingCute-chat_2", title: "对话历史与记忆",
-                                    detail: "对话、附件、人设与记忆文件留在本机",
-                                    pinnedTitle: $pinnedExclusion)
                     BackupExclusion(asset: "Settings-plugins", title: "已安装的插件",
                                     detail: "换机后需重新安装插件",
                                     pinnedTitle: $pinnedExclusion)
@@ -52,7 +49,7 @@ struct BackupSettingsView: View {
                                     detail: "系统权限和文件夹访问授权仅在本机有效",
                                     pinnedTitle: $pinnedExclusion)
                     BackupExclusion(asset: "MingCute-lock", title: "密码与 API 密钥",
-                                    detail: "备份不读取钥匙串。换机后需重新填写模型密钥",
+                                    detail: "备份不读取钥匙串，密钥留在本机",
                                     pinnedTitle: $pinnedExclusion)
                 }
             }

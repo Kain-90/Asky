@@ -69,9 +69,6 @@ enum LocalShortcutsRegression {
         let defaultClipboardPreview = settings.shortcut(.clipboardPreview)
         precondition(defaultLauncherPreview.code == UInt32(kVK_ANSI_Y) && defaultLauncherPreview.modifiers == UInt32(cmdKey) && defaultLauncherPreview.label == "⌘ Y")
         precondition(defaultClipboardPreview.code == UInt32(kVK_ANSI_Y) && defaultClipboardPreview.modifiers == UInt32(cmdKey) && defaultClipboardPreview.label == "⌘ Y")
-        precondition(!ShortcutsSettingsView.LocalGroup.chat.actions.contains {
-            settings.shortcut($0).hasSameKeys(as: defaultLauncherPreview)
-        })
         precondition(!defaultLauncherPreview.requiresSystemPreviewCapture && !defaultClipboardPreview.requiresSystemPreviewCapture)
         precondition(LauncherActionShortcut(code: UInt32(kVK_Space), modifiers: UInt32(controlKey), label: "⌃ Space").requiresSystemPreviewCapture)
         let dummyPanel = NSPanel(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: true)
@@ -161,7 +158,7 @@ enum LocalShortcutsRegression {
             precondition(state.action(for: shiftedEvent) == action)
             for modifiers in [key.modifiers, shifted] {
                 for target in [ShortcutBindingID.global(.launcher), .windowCommand(.leftHalf), .windowRoom(UUID()),
-                               .quickAction("new"), .snippet("new"), .pluginCommand("demo/main"), .menuSearch, .panel(.calculator), .local(.previewOpen)] {
+                               .snippet("new"), .pluginCommand("demo/main"), .menuSearch, .panel(.calculator), .local(.previewOpen)] {
                     precondition(coordinator.conflictMessage(for: target, code: key.code, modifiers: modifiers) == message)
                 }
                 precondition(coordinator.applyWindowCommand(.leftHalf, code: key.code, modifiers: modifiers, label: "key") == .rejected(message))
@@ -205,7 +202,7 @@ enum LocalShortcutsRegression {
         }
         let stale = coordinator.windowPresetPlan(.rectangle)
         precondition(stale.skipped.isEmpty)
-        app.preferences.quickActions.actions[0].shortcut = shortcut(.leftHalf)
+        app.preferences.notepadHotKey = shortcut(.leftHalf)
         let snippet = Snippet(name: "Signature", content: "Regards", keyword: ";sig")
         app.upsertSnippet(snippet)
         app.preferences.snippetHotKeys[snippet.id] = shortcut(.rightHalf)
@@ -215,7 +212,7 @@ enum LocalShortcutsRegression {
         app.preferences.snippetsHotKey = shortcut(.topLeftQuarter)
         app.preferences.windowManagementHotKey = shortcut(.topRightQuarter)
         app.preferences.systemActionsHotKey = shortcut(.bottomLeftQuarter)
-        GlobalHotKeySlot.agent.write(shortcut(.maximize), into: &app.preferences)
+        GlobalHotKeySlot.clipboard.write(shortcut(.maximize), into: &app.preferences)
         precondition(app.preferences.setShortcut(.previewZoomIn, shortcut(.makeLarger)))
         precondition(!coordinator.applyWindowPreset(.rectangle, confirming: stale))
         precondition(app.preferences.windowCommandHotKeys.isEmpty)
@@ -269,7 +266,6 @@ enum LocalShortcutsRegression {
         let bindings = PanelCommand.launcherCommands.map(\.id) + GlobalHotKeySlot.allCases.compactMap(\.commandID) + ["menuItems"]
         precondition(ids.sorted() == bindings.sorted() && Set(ids).count == ids.count)
         precondition(GlobalHotKeySlot.launcher.commandID == nil && !ids.contains("launcher"))
-        precondition(GlobalHotKeySlot.agent.commandID == "newChat")
         app.preferences.disabledBuiltInCommands = []
         app.preferences.notepadEnabled = true
         app.preferences.systemActionsEnabled = true
@@ -291,22 +287,6 @@ enum LocalShortcutsRegression {
             precondition(matches.count == 1 && matches[0].destination == app.searchCommandDestination(panel.id))
         }
         precondition(registrations == PanelCommand.keywordCommands && app.preferences.calculationHotKeys.isEmpty)
-        let ai = PanelCommand.standalone.first { $0.id == "ai" }!
-        let previous = ai.hotKey(in: app.preferences)
-        _ = try app.commandCoordinator.saveLauncherKeyword("ask", for: ai.id).get()
-        precondition(ai.hotKey(in: app.preferences) == previous)
-        let model = LauncherModel(app: app, searchProviders: [])
-        model.setFilter(.all, query: app.commandKeyword(ai.id) + " ")
-        precondition(model.isAIScope && model.inputText.isEmpty)
-        var opened = false
-        model.onOpenNewChat = { opened = true }
-        let chat = model.matchSearchCommands(for: "newchat", pinyinQuery: nil).first!
-        model.executeSearchCommand(chat)
-        precondition(opened)
-        app.preferences.disabledSearchCommands.insert(ai.id)
-        precondition(!ai.isAvailable(in: app) && ai.hotKey(in: app.preferences) == previous)
-        app.preferences.disabledSearchCommands.remove(ai.id)
-        precondition(ai.isAvailable(in: app))
         let link = Quicklink(name: "Docs", template: "https://example.org/{query}", keyword: "docs")
         let alias = LauncherAlias(alias: "daily", kind: "shortcut", target: "Daily")
         app.preferences.quicklinks = [link]
@@ -409,7 +389,7 @@ enum LocalShortcutsRegression {
             precondition(coordinator.applyPanelHotKey(panel, code: code, modifiers: modifiers, label: label) == .accepted)
             precondition(panel.hotKey(in: app.preferences)?.label == label)
             precondition(coordinator.conflictMessage(for: .panel(panel), code: code, modifiers: modifiers) == nil)
-            for other in [ShortcutBindingID.global(.agent), .local(.launcherMore), .panel(.snippets),
+            for other in [ShortcutBindingID.global(.windowSearch), .local(.launcherMore), .panel(.snippets),
                           .panel(panel == .calculator ? .currency : .calculator), .menuSearch, .windowRoom(UUID())] {
                 precondition(coordinator.conflictMessage(for: other, code: code, modifiers: modifiers) != nil)
             }
@@ -468,7 +448,7 @@ enum LocalShortcutsRegression {
         // Rebinding the same page is not a conflict; another page or an app binding the same key is.
         precondition(app.shortcutCoordinator.conflictMessage(for: .settingsPage(SettingsTab.shortcuts.rawValue),
                                                              code: binding.code, modifiers: binding.modifiers) == nil)
-        let pageConflict = app.shortcutCoordinator.conflictMessage(for: .settingsPage(SettingsTab.model.rawValue),
+        let pageConflict = app.shortcutCoordinator.conflictMessage(for: .settingsPage(SettingsTab.snippets.rawValue),
                                                                    code: binding.code, modifiers: binding.modifiers)
         precondition(pageConflict?.contains(SettingsTab.shortcuts.title) == true, "got \(String(describing: pageConflict))")
         precondition(app.shortcutCoordinator.conflictMessage(for: .applicationHotKey("/Applications/Safari.app"),
@@ -479,11 +459,11 @@ enum LocalShortcutsRegression {
         // Aliases are trimmed, reject whitespace and may be shared across pages.
         precondition(app.setSettingsPageAlias("  kbd ", for: .shortcuts) == nil)
         precondition(app.preferences.settingsPageAlias(.shortcuts) == "kbd")
-        precondition(app.setSettingsPageAlias("kbd", for: .model) == nil)
-        precondition(app.setSettingsPageAlias("a b", for: .model) != nil)
+        precondition(app.setSettingsPageAlias("kbd", for: .snippets) == nil)
+        precondition(app.setSettingsPageAlias("a b", for: .snippets) != nil)
         precondition(app.setSettingsPageAlias("", for: .shortcuts) == nil)
-        precondition(app.preferences.settingsPageAlias(.model) == "kbd")
-        precondition(app.setSettingsPageAlias("", for: .model) == nil)
+        precondition(app.preferences.settingsPageAlias(.snippets) == "kbd")
+        precondition(app.setSettingsPageAlias("", for: .snippets) == nil)
         precondition(app.preferences.settingsPageAliases.isEmpty)
 
         // Older saved preferences without the new fields still decode.
@@ -529,7 +509,7 @@ enum LocalShortcutsRegression {
         shortcuts.replaceNames(["askyquick test", "mytrackpad test", "tileleft test", "mydesk test"])
         try await check("askyquick", SettingsPageCommands.resultKind, SettingsTab.shortcuts.rawValue)
         precondition(launcher.results.contains { $0.source == .shortcut })
-        launcher.submit(.executeSelection)
+        launcher.submit()
         precondition(app.settingsRouter.selectedTab == .shortcuts)
         try await check("MYTRACKPAD", SystemSettingsLauncherDomain.resultKind, SystemSettingID.trackpad.rawValue)
         try await check("tileleft", "window-command", WindowTilingCommandID.leftHalf.rawValue)
@@ -537,7 +517,7 @@ enum LocalShortcutsRegression {
         try await check("mydesk", "window-room", room.id.uuidString)
         try await check("capture room", "window-room-capture", "capture")
 
-        // An exact alias must beat a fuzzy built-in command or AI extension.
+        // An exact alias must beat a fuzzy built-in command.
         precondition(app.setSettingsPageAlias("clipb", for: .shortcuts) == nil)
         try await check("CLIPB", SettingsPageCommands.resultKind, SettingsTab.shortcuts.rawValue)
         app.setSettingsPageCommandVisible(.shortcuts, false)
@@ -546,7 +526,9 @@ enum LocalShortcutsRegression {
         let settled = LauncherModel(app: app, searchProviders: [])
         for query in ["mytrackpad", "tileleft", "mydesk", "capture room"] {
             settled.inputText = query
-            precondition(settled.results.first?.source == .askAI)
+            precondition(!settled.results.contains {
+                [SystemSettingsLauncherDomain.resultKind, "window-command", "window-room", "window-room-capture"].contains($0.target.kind)
+            })
         }
         settled.inputText = "clipb"
         precondition(!settled.results.contains {
@@ -642,46 +624,31 @@ enum LocalShortcutsRegression {
                 precondition(legacy.launcherHotKey.modifierFlags == [.option])
                 precondition(legacy.clipboardHotKey.menuKeyEquivalent == "c")
                 precondition(legacy.clipboardHotKey.modifierFlags == [.control, .shift])
-                precondition(legacy.agentHotKeyCode == UInt32(kVK_ANSI_A))
-                precondition(legacy.agentHotKeyModifiers == UInt32(controlKey | shiftKey))
-                precondition(legacy.agentHotKeyLabel == "⌃⇧ A")
-                precondition(legacy.agentHotKey.menuKeyEquivalent == "a")
-                precondition(legacy.agentHotKey.modifierFlags == [.control, .shift])
                 let f5Shortcut = LauncherActionShortcut(code: 96, modifiers: 256, label: "⌘ F5")
                 precondition(f5Shortcut.menuKeyEquivalent == String(UnicodeScalar(NSF5FunctionKey)!))
                 precondition(f5Shortcut.modifierFlags == [.command])
                 let unmappedShortcut = LauncherActionShortcut(code: 999, modifiers: 2048, label: "⌥ Key 999")
                 precondition(unmappedShortcut.menuKeyEquivalent.isEmpty)
-                let oldDefaults = Data(#"{"revealInFinderHotKey":{"code":36,"modifiers":256,"label":"⌘ ↵"},"localShortcuts":{"askAI":{"code":36,"modifiers":256,"label":"⌘ ↵"}}}"#.utf8)
+                let oldDefaults = Data(#"{"revealInFinderHotKey":{"code":36,"modifiers":256,"label":"⌘ ↵"}}"#.utf8)
                 let migrated = try JSONDecoder().decode(SettingsPreferences.self, from: oldDefaults)
                 precondition(migrated.shortcut(.reveal) == .revealInFinder)
                 precondition(migrated.shortcut(.reveal).code == UInt32(kVK_ANSI_F) && migrated.shortcut(.reveal).label == "⌘ F")
-                precondition(migrated.shortcut(.askAI) == LocalShortcutAction.askAI.defaultShortcut)
-                let controlDefault = Data(#"{"localShortcuts":{"askAI":{"code":36,"modifiers":4096,"label":"⌃ ↵"}}}"#.utf8)
-                let controlMigrated = try JSONDecoder().decode(SettingsPreferences.self, from: controlDefault)
-                precondition(controlMigrated.shortcut(.askAI) == LocalShortcutAction.askAI.defaultShortcut)
                 let migratedReloaded = try JSONDecoder().decode(SettingsPreferences.self, from: JSONEncoder().encode(migrated))
                 precondition(migratedReloaded == migrated)
                 var custom = SettingsPreferences()
                 precondition(custom.setShortcut(.reveal, .init(code: 3, modifiers: 768, label: "⌘⇧ F")))
-                precondition(custom.setShortcut(.askAI, .init(code: 38, modifiers: 4096, label: "⌃ J")))
                 let customReloaded = try JSONDecoder().decode(SettingsPreferences.self, from: JSONEncoder().encode(custom))
                 precondition(customReloaded == custom)
                 precondition(migrated.shortcut(.reveal).matches(event(UInt16(kVK_ANSI_F), .command)))
                 precondition(!migrated.shortcut(.reveal).matches(event(UInt16(kVK_ANSI_F), .control)))
                 for code: UInt16 in [36, 76] {
                     precondition(!migrated.shortcut(.reveal).matches(event(code, .command)))
-                    precondition(!migrated.shortcut(.askAI).matches(event(code, .command)))
-                    precondition(!migrated.shortcut(.askAI).matches(event(code, .control)))
-                    precondition(migrated.shortcut(.askAI).matches(event(code, [.shift, .command])))
                     precondition(!migrated.shortcut(.reveal).matches(event(code, .control)))
                 }
                 // Reject conflicts only where actions can run in the same window.
-                precondition(!app.preferences.setShortcut(.execute, app.preferences.shortcut(.askAI)))
                 precondition(!app.preferences.setShortcut(.clipboardCopy, app.preferences.shortcut(.settings)))
                 precondition(!app.preferences.setShortcut(.reveal, app.preferences.shortcut(.clipboardCopy)))
                 precondition(!app.preferences.setShortcut(.clipboardCopy, app.preferences.shortcut(.reveal)))
-                precondition(app.preferences.setShortcut(.closeChat, app.preferences.shortcut(.launcherMore)))
                 app.preferences = SettingsPreferences()
                 // Configurable actions round-trip; two legacy fields retain their existing storage.
                 for (index, action) in LocalShortcutAction.allCases.enumerated() {
@@ -713,8 +680,7 @@ enum LocalShortcutsRegression {
                 guard let recorder = recorders.first(where: { $0.label == "⌘ C" }) else {
                     fatalError("Copy file must have a native editable recorder")
                 }
-                precondition(recorders.filter { $0.label == "↵" }.count == 1,
-                             "Only the Quick Actions insert binding uses editable Return")
+                precondition(!recorders.contains { $0.label == "↵" }, "Return is a fixed operation")
                 precondition(!recorders.contains { ["↑", "↓", "←", "→", "Tab", "⌫", "Esc", "⇧ ↵"].contains($0.label) },
                              "fixed keyboard operations must not appear as editable shortcuts")
                 var recordingStates: [Bool] = []
@@ -722,7 +688,6 @@ enum LocalShortcutsRegression {
                 app.onHotKeyChange = { _, _ in true }
                 app.onWindowSearchHotKeyChange = { _, _ in true }
                 app.onClipboardHotKeyChange = { _, _ in true }
-                app.onAgentHotKeyChange = { _, _ in true }
                 let click = NSEvent.mouseEvent(with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0,
                                                windowNumber: window.windowNumber, context: nil, eventNumber: 1,
                                                clickCount: 1, pressure: 1)!
@@ -806,24 +771,24 @@ enum LocalShortcutsRegression {
                              afterDoubleTap.preferences.hotKeyLabel == "⌥ ⌥")
 
                 // Another global recorder rejects conflicting double-tap Option, but accepts double-tap Shift.
-                guard let agentRecorder = globalRecorders.first(where: { $0.label == "⌃⇧ A" }) else {
-                    fatalError("Agent global hotkey must have a native editable recorder")
+                guard let clipboardRecorder = globalRecorders.first(where: { $0.label == "⌃⇧ C" }) else {
+                    fatalError("Clipboard global hotkey must have a native editable recorder")
                 }
-                agentRecorder.mouseDown(with: click)
-                precondition(agentRecorder.recording)
-                agentRecorder.flagsChanged(with: flagsEvent(UInt16(kVK_Option), .option, timestamp: 3.00, window: window))
-                agentRecorder.flagsChanged(with: flagsEvent(UInt16(kVK_Option), [], timestamp: 3.06, window: window))
-                agentRecorder.flagsChanged(with: flagsEvent(UInt16(kVK_Option), .option, timestamp: 3.16, window: window))
-                agentRecorder.flagsChanged(with: flagsEvent(UInt16(kVK_Option), [], timestamp: 3.22, window: window))
-                precondition(agentRecorder.recording, "conflicting double-tap Option must stay in recording mode")
-                precondition(agentRecorder.rejectedMessage?.contains(NSLocalizedString("唤起启动器", comment: "")) == true,
+                clipboardRecorder.mouseDown(with: click)
+                precondition(clipboardRecorder.recording)
+                clipboardRecorder.flagsChanged(with: flagsEvent(UInt16(kVK_Option), .option, timestamp: 3.00, window: window))
+                clipboardRecorder.flagsChanged(with: flagsEvent(UInt16(kVK_Option), [], timestamp: 3.06, window: window))
+                clipboardRecorder.flagsChanged(with: flagsEvent(UInt16(kVK_Option), .option, timestamp: 3.16, window: window))
+                clipboardRecorder.flagsChanged(with: flagsEvent(UInt16(kVK_Option), [], timestamp: 3.22, window: window))
+                precondition(clipboardRecorder.recording, "conflicting double-tap Option must stay in recording mode")
+                precondition(clipboardRecorder.rejectedMessage?.contains(NSLocalizedString("唤起启动器", comment: "")) == true,
                              "conflict message must name the owning global action")
-                agentRecorder.flagsChanged(with: flagsEvent(UInt16(kVK_Shift), .shift, timestamp: 4.00, window: window))
-                agentRecorder.flagsChanged(with: flagsEvent(UInt16(kVK_Shift), [], timestamp: 4.06, window: window))
-                agentRecorder.flagsChanged(with: flagsEvent(UInt16(kVK_Shift), .shift, timestamp: 4.16, window: window))
-                agentRecorder.flagsChanged(with: flagsEvent(UInt16(kVK_Shift), [], timestamp: 4.22, window: window))
+                clipboardRecorder.flagsChanged(with: flagsEvent(UInt16(kVK_Shift), .shift, timestamp: 4.00, window: window))
+                clipboardRecorder.flagsChanged(with: flagsEvent(UInt16(kVK_Shift), [], timestamp: 4.06, window: window))
+                clipboardRecorder.flagsChanged(with: flagsEvent(UInt16(kVK_Shift), .shift, timestamp: 4.16, window: window))
+                clipboardRecorder.flagsChanged(with: flagsEvent(UInt16(kVK_Shift), [], timestamp: 4.22, window: window))
                 try await Task.sleep(for: .milliseconds(100))
-                precondition(!agentRecorder.recording && app.preferences.agentHotKeyLabel == "⇧ ⇧",
+                precondition(!clipboardRecorder.recording && app.preferences.clipboardHotKeyLabel == "⇧ ⇧",
                              "double-tap Shift must be accepted for global shortcuts")
 
                 for appearance in ["light", "dark"] {
@@ -834,23 +799,11 @@ enum LocalShortcutsRegression {
                     content.cacheDisplay(in: content.bounds, to: bitmap)
                     try bitmap.representation(using: .png, properties: [:])!.write(to: URL(filePath: "build/shortcut-edit-\(appearance).png"))
                 }
-                let launcher = LauncherModel(app: app, searchProviders: [])
-                var prompts: [String] = []
-                launcher.onAskAI = { prompts.append($0) }
-                launcher.query = "hello shortcut"
-                precondition(!launcher.handleActionKey(event(36, .control)))
-                precondition(launcher.handleActionKey(event(36, [.shift, .command])))
-                precondition(prompts == ["hello shortcut"])
-                prompts.removeAll()
                 var reveals = 0
                 let field = CompletionTextField(frame: .zero)
                 field.revealInFinder = { reveals += 1; return true }
                 precondition(field.performKeyEquivalent(with: event(UInt16(kVK_ANSI_F), .command)))
-                precondition(reveals == 1 && prompts.isEmpty)
-                precondition(app.preferences.setShortcut(.askAI, .init(code: 38, modifiers: 4096, label: "⌃ J")))
-                precondition(launcher.handleActionKey(event(38, .control)))
-                precondition(prompts == ["hello shortcut"])
-                precondition(!launcher.handleActionKey(event(36, .command)), "old AI shortcut must stop firing")
+                precondition(reveals == 1)
                 let clipboard = ClipboardController(app: app)
                 precondition(ClipboardHistoryAction.pasteKeepingOpen.shortcut == .clipboardPasteKeepingOpen)
                 precondition(clipboard.handleActionKey(event(36, .option)))
@@ -862,33 +815,9 @@ enum LocalShortcutsRegression {
                 precondition(!clipboard.handleActionKey(event(36, .command)), "old clipboard shortcut must stop firing")
                 precondition(app.preferences.setShortcut(.copyFile, LocalShortcutAction.copyFile.defaultShortcut))
                 precondition(app.preferences.shortcut(.copyFile) == LocalShortcutAction.copyFile.defaultShortcut)
-                var draft = "message"
-                var sends = 0
-                var agentPreferences = SettingsPreferences()
-                precondition(!agentPreferences.setShortcut(.send, .init(code: 38, modifiers: 4096, label: "⌃ J")))
-                precondition(!agentPreferences.setShortcut(.newline, .init(code: 40, modifiers: 4096, label: "⌃ K")))
-                let composer = ComposerTextEditor(
-                    height: .constant(44), isFocused: .constant(false), resetRevision: 0,
-                    onTextChanged: { draft = $0 }, pasteAttachment: { _ in false }, pasteLongText: { _ in false },
-                    submit: { sends += 1 }, shortcuts: agentPreferences)
-                let host = NSHostingView(rootView: composer)
-                host.frame = NSRect(x: 0, y: 0, width: 400, height: 100)
-                let composerWindow = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
-                composerWindow.contentView = host
-                if !offscreen { composerWindow.makeKeyAndOrderFront(nil) }
-                try await Task.sleep(for: .milliseconds(200))
-                host.layoutSubtreeIfNeeded()
-                let editor = views(host).compactMap { $0 as? NSTextView }.first!
-                editor.string = draft
-                precondition(editor.performKeyEquivalent(with: event(36, window: composerWindow)))
-                precondition(sends == 1)
-                precondition(editor.performKeyEquivalent(with: event(36, .shift, window: composerWindow)))
-                precondition(editor.string.contains("\n") && sends == 1)
-                editor.keyDown(with: event(36, window: composerWindow))
-                precondition(sends == 2, "Return must retain the fixed send action")
                 precondition(Keychain.systemOperationCount == 0)
                 if offscreen { precondition(!NSApp.isActive && !NSApp.windows.contains(where: \.isVisible)) }
-                print("Local actions and fixed keyboard operations: migration, conflict scopes, persistence, native recording, reset, launcher, clipboard and AI composer dispatch passed")
+                print("Local actions and fixed keyboard operations: migration, conflict scopes, persistence, native recording, reset, launcher and clipboard dispatch passed")
                 exit(0)
             } catch { fatalError("\(error)") }
         }

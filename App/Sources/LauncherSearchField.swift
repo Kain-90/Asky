@@ -157,7 +157,7 @@ struct LauncherSearchField: View {
                 return true
             case #selector(NSResponder.insertNewline(_:)),
                  #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)):
-                let secondary = matches(clipboard ? .clipboardCopy : .askAI)
+                let secondary = clipboard && matches(.clipboardCopy)
                 guard secondary || matches(clipboard ? .paste : .execute) else { return false }
                 parent.submit(secondary)
                 return true

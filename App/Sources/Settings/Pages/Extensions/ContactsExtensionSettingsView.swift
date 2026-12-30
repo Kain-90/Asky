@@ -17,7 +17,7 @@ struct ContactsExtensionSettingsView: View {
                         PanelShortcutRow(app: app, panel: panel, keywordWidth: 104)
                     }
                 }
-                SettingsSection(L10n.text("快速操作", table: .quickActions)) {
+                SettingsSection(L10n.text("快速操作")) {
                     SettingsListAddRow(L10n.text("新建联系人"), isDisabled: !app.preferences.contactsEnabled) {
                         app.onOpenLauncherForm?(.contact(ContactForm(direct: true)))
                     }

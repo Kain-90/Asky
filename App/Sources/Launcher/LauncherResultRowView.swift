@@ -211,23 +211,6 @@ struct ResultRow: View {
         result.target.kind == "application-menu-permission"
     }
 
-    private var isAIExtensionResult: Bool {
-        result.target.kind == AICapabilitiesLauncherDomain.targetKind
-    }
-
-    private var aiExtensionBundleID: String? {
-        guard isAIExtensionResult else { return nil }
-        switch result.target.identifier {
-        case "source:calendar": return "com.apple.iCal"
-        case "source:reminders": return "com.apple.reminders"
-        case "source:notes": return "com.apple.Notes"
-        case "source:contacts": return "com.apple.AddressBook"
-        case "source:maps": return "com.apple.Maps"
-        case "source:messages": return "com.apple.MobileSMS"
-        default: return nil
-        }
-    }
-
     private struct Loaded {
         let request: LauncherArtworkRequest
         let presentation: LauncherRowPresentation
@@ -235,10 +218,7 @@ struct ResultRow: View {
 
     private var artworkRequest: LauncherArtworkRequest? {
         if category == .browser { return nil }
-        if isAIExtensionResult {
-            return aiExtensionBundleID.map { .application(bundleID: $0) }
-        }
-        if result.target.kind.hasPrefix("plugin-") || result.target.kind == "search-command" || result.target.kind == "window-command" || result.target.kind == "window-room" || result.target.kind == "window-room-capture" || result.target.kind == "snippet" || result.target.kind == "quick-action" || result.target.kind == "system-action" || result.target.kind == SystemSettingsLauncherDomain.resultKind || result.target.kind == SettingsPageCommands.resultKind || result.target.kind == "application-menu-permission" || QuitAskyCommand.isResult(result) { return nil }
+        if result.target.kind.hasPrefix("plugin-") || result.target.kind == "search-command" || result.target.kind == "window-command" || result.target.kind == "window-room" || result.target.kind == "window-room-capture" || result.target.kind == "snippet" || result.target.kind == "system-action" || result.target.kind == SystemSettingsLauncherDomain.resultKind || result.target.kind == SettingsPageCommands.resultKind || result.target.kind == "application-menu-permission" || QuitAskyCommand.isResult(result) { return nil }
         if isQuicklinkResult { return nil }
         if result.target.kind == "application-window", let applicationIconPath, !applicationIconPath.isEmpty {
             return .file(path: applicationIconPath)
@@ -428,7 +408,7 @@ struct ResultRow: View {
     }
 
     private var primaryTitle: String {
-        isQuicklinkResult || isMenuPermissionResult || isAIExtensionResult || keyword == nil || result.target.kind == "snippet"
+        isQuicklinkResult || isMenuPermissionResult || keyword == nil || result.target.kind == "snippet"
             ? result.launcherRowTitle
             : result.title.components(separatedBy: "：").first ?? result.title
     }
@@ -463,7 +443,7 @@ struct ResultRow: View {
         if isQuicklinkResult {
             return quicklink?.targetKind == .localPath ? result.subtitle : nil
         }
-        if isMenuPermissionResult || isAIExtensionResult || result.source == .contact {
+        if isMenuPermissionResult || result.source == .contact {
             return result.subtitle
         }
         switch result.target.kind {
@@ -539,7 +519,7 @@ struct ResultRow: View {
         switch commandID {
         case "clipboard": return L10n.text("剪贴板", table: .launcher)
         case "colorPicker", "colorHistory": return L10n.text("取色")
-        case "screenshotArea", "screenshotFullScreen", "screenshotScroll", "screenshotOCR", "screenshotPin", "screenshotAskAI": return L10n.text("截图")
+        case "screenshotArea", "screenshotFullScreen", "screenshotScroll", "screenshotOCR", "screenshotPin": return L10n.text("截图")
         case "windows", "windowManagement", "windowPreviousDisplay", "windowNextDisplay":
             return L10n.text("窗口", table: .launcher)
         case "tabs": return L10n.text("标签页", table: .launcher)
@@ -555,7 +535,6 @@ struct ResultRow: View {
         case "menuItems": return L10n.text("应用菜单", table: .launcher)
         case "systemActions": return L10n.text("系统动作", table: .launcher)
         case "systemSettings": return L10n.text("系统设置", table: .systemSettings)
-        case "newChat", "ai": return "AI"
         default: return nil
         }
     }
@@ -563,9 +542,6 @@ struct ResultRow: View {
     private var typeLabel: String {
         if QuitAskyCommand.isResult(result) {
             return L10n.text("命令", table: .launcher, comment: "Result type")
-        }
-        if isAIExtensionResult {
-            return L10n.text("AI 扩展", table: .launcher, comment: "Result type")
         }
         if isQuicklinkResult {
             return L10n.text("快速链接", table: .launcher, comment: "Result type")
@@ -580,9 +556,6 @@ struct ResultRow: View {
             return L10n.text("窗口分屏", table: .launcher, comment: "Result type")
         }
         if result.target.kind == "search-command" {
-            if result.target.identifier == "newChat" || result.target.identifier == "ai" {
-                return "AI"
-            }
             return L10n.text("命令", table: .launcher, comment: "Result type")
         }
         if result.target.kind == "script" { return L10n.text("快捷脚本") }
@@ -591,9 +564,6 @@ struct ResultRow: View {
         }
         if result.target.kind == "window-room" || result.target.kind == "window-room-capture" {
             return L10n.text("窗口场景")
-        }
-        if result.target.kind == "quick-action" {
-            return result.subtitle.isEmpty ? L10n.text("快速操作", table: .quickActions) : result.subtitle
         }
         if result.target.kind == SettingsPageCommands.resultKind {
             return SettingsPageCommands.groupTitle
@@ -654,22 +624,16 @@ struct ResultRow: View {
             return L10n.text("终端命令", table: .launcher, comment: "Result type")
         case .shortcut:
             return L10n.text("快捷指令", table: .launcher, comment: "Result type")
-        case .askAI:
-            return "AI"
         }
     }
 
     @ViewBuilder private var icon: some View {
         if category == .browser {
             browserIcon
-        } else if isAIExtensionResult {
-            aiExtensionIcon
         } else if let sample {
             ColorRowSwatch(color: sample.previewColor)
         } else if result.target.kind == "calculator-history" {
             LauncherFunctionIcon(kind: .calculatorHistory)
-        } else if result.target.kind == "quick-action" {
-            LauncherFunctionIcon(kind: .quickAction(QuickAction.Preset(rawValue: result.target.identifier)))
         } else if result.target.kind.hasPrefix("plugin-") {
             LauncherFunctionIcon(kind: pluginIcon ?? .plugin)
         } else if result.target.kind == "window-command",
@@ -738,8 +702,6 @@ struct ResultRow: View {
             LauncherFunctionIcon(kind: .calculator)
         case .conversion:
             LauncherFunctionIcon(kind: .conversion)
-        case .askAI:
-            LauncherFunctionIcon(kind: .ai)
         case .bookmark, .keyword:
             if isQuicklinkResult {
                 if let quicklink {
@@ -762,37 +724,6 @@ struct ResultRow: View {
             LauncherFunctionIcon(kind: .browserHistory)
         case .clipboard:
             LauncherFunctionIcon(kind: .clipboard)
-        }
-    }
-
-    @ViewBuilder private var aiExtensionIcon: some View {
-        if aiExtensionBundleID != nil {
-            systemIcon(fallback: .aiChat)
-        } else {
-            switch result.target.identifier {
-            case "source:snippets":
-                LauncherFunctionIcon(kind: .snippetAsk)
-            case "source:chrome":
-                LauncherFunctionIcon(kind: .bookmark)
-            case "source:clipboard":
-                LauncherFunctionIcon(kind: .clipboard)
-            case "source:quicklinks":
-                LauncherFunctionIcon(kind: .aiChat)
-            case "source:windowManagement":
-                LauncherFunctionIcon(kind: .windowManagement)
-            case "source:systemActions":
-                LauncherFunctionIcon(kind: .systemActions)
-            case "source:askySettings":
-                LauncherFunctionIcon(kind: .calculator)
-            case "source:shortcuts":
-                LauncherFunctionIcon(kind: .shortcuts)
-            default:
-                if result.target.identifier.hasPrefix("plugin:") {
-                    LauncherFunctionIcon(kind: pluginIcon ?? .plugin)
-                } else {
-                    LauncherFunctionIcon(kind: .aiChat)
-                }
-            }
         }
     }
 

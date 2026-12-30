@@ -2,7 +2,6 @@ import AppKit
 import UniformTypeIdentifiers
 import SwiftUI
 import Adapters
-@testable import AgentHost
 import DirectActions
 import LocalStore
 import Router
@@ -22,21 +21,14 @@ private struct TabCommandProvider: SearchProvider {
     }
 }
 
+private final class KeyableWindow: NSWindow {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+}
+
 @main @MainActor
 enum SettingsRegression {
     static func main() {
-        if CommandLine.arguments.contains("--external-mcp-tools") {
-            NSApplication.shared.setActivationPolicy(.prohibited)
-            do {
-                let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-                defer { try? FileManager.default.removeItem(at: root) }
-                try assertExternalMCPTools(AppModel(root: root))
-                print("External MCP tool regressions passed")
-                return
-            } catch {
-                fatalError("External MCP fixture failed: \(error)")
-            }
-        }
         let application = NSApplication.shared
         let preview = CommandLine.arguments.contains("--preview")
         let keywordFocus = CommandLine.arguments.contains("--keyword-focus")
@@ -51,7 +43,7 @@ enum SettingsRegression {
         let offscreen = editorIME || CommandLine.arguments.contains("--usage") || lazyCommands || commandRows || CommandLine.arguments.contains("--command-reset")
             || CommandLine.arguments.contains("--module-title-collapse")
             || keywordFocus || dialogSurfaces || mcpDialogs || buttonStates || cardInsets || permissionRows
-            || CommandLine.arguments.contains("--window-mode") || CommandLine.arguments.contains("--model-check-only")
+            || CommandLine.arguments.contains("--window-mode")
             || CommandLine.arguments.contains("--architecture") || CommandLine.arguments.contains("--toast")
             || CommandLine.arguments.contains("--reopen-anchors")
         application.setActivationPolicy(offscreen ? .prohibited : (preview ? .regular : .accessory))
@@ -131,20 +123,10 @@ enum SettingsRegression {
                     print("Authorization placement, lifecycle and card drag restoration passed")
                     exit(0)
                 }
-                try await assertModelCheckFailures()
-                try await assertModelDiscovery()
                 if buttonStates {
                     try await assertSettingsButtonStates()
                     precondition(Keychain().isIsolated && Keychain.systemOperationCount == 0)
                     print("Settings button state regression passed, system credential operations = 0")
-                    exit(0)
-                }
-                try assertModelProfileCatalog()
-                if CommandLine.arguments.contains("--model-check-only") {
-                    try await assertModelProfileRows()
-                    try await assertModelPicker()
-                    precondition(Keychain().isIsolated && Keychain.systemOperationCount == 0)
-                    print("Model capability, profile catalog and offscreen row checks passed, system Keychain operations=0")
                     exit(0)
                 }
                 if CommandLine.arguments.contains("--toast") {
@@ -240,17 +222,6 @@ enum SettingsRegression {
                     print("Window mode, launcher input source, legacy decode, and General UI layout passed")
                     exit(0)
                 }
-                if CommandLine.arguments.contains("--app-dialogs") {
-                    defer { try? FileManager.default.removeItem(at: root) }
-                    try await assertClearHistoryDialog(model)
-                    try await assertModelProfileDeleteDialog(model)
-                    exit(0)
-                }
-                if CommandLine.arguments.contains("--model-delete-dialog") {
-                    defer { try? FileManager.default.removeItem(at: root) }
-                    try await assertModelProfileDeleteDialog(model)
-                    exit(0)
-                }
                 if CommandLine.arguments.contains("--outside-click") {
                     defer { try? FileManager.default.removeItem(at: root) }
                     try await assertOutsideClickDismissal(model)
@@ -318,44 +289,10 @@ enum SettingsRegression {
                         }
                     }
 
-                    let styleLabels = ["亲和", "严谨"].map { NSLocalizedString($0, comment: "") }
                     let themeLabels = ["跟随系统", "浅色", "深色"].map { NSLocalizedString($0, comment: "") }
 
                     for appearance in ["light", "dark"] {
                         model.preferences.appearance = appearance
-                        model.settingsTab = SettingsPage.data.rawValue
-                        try await Task.sleep(for: .milliseconds(450))
-                        precondition(findPopUp(in: window.contentView!) == nil, "SettingsChoice must not render NSPopUpButton")
-
-                        let styleChoice = findChoice(titles: styleLabels, in: window.contentView!)!
-                        precondition(styleChoice.selectedIndex == 0)
-                        try captureWindow("settings-choice-data-closed-\(appearance)")
-
-                        styleChoice.openMenu()
-                        try await Task.sleep(for: .milliseconds(440))
-                        guard let overlay = SettingsChoicePresenter.shared.activeOverlay else {
-                            fatalError("Opening SettingsChoice must mount SettingsChoiceOverlay")
-                        }
-                        precondition(overlay.superview === window.contentView, "Overlay must mount directly on window.contentView")
-                        precondition(overlay.model.isExpanded, "Overlay must transition to expanded state")
-                        precondition(styleChoice.isMenuOpen, "In-place trigger must report open state")
-                        try captureWindow("settings-choice-data-open-\(appearance)")
-
-                        overlay.model.onSelect(1)
-                        try await Task.sleep(for: .milliseconds(450))
-                        precondition(model.settings.agentPromptStyle == .rigorous)
-                        precondition(SettingsChoicePresenter.shared.activeOverlay == nil, "Selecting an option must tear down overlay after closing morph")
-                        precondition(!styleChoice.isMenuOpen, "In-place trigger must restore after closing morph")
-
-                        // Reset back to friendly via open + dismiss verification
-                        styleChoice.openMenu()
-                        try await Task.sleep(for: .milliseconds(440))
-                        precondition(SettingsChoicePresenter.shared.activeOverlay != nil)
-                        styleChoice.closeMenu()
-                        try await Task.sleep(for: .milliseconds(450))
-                        precondition(SettingsChoicePresenter.shared.activeOverlay == nil, "Closing menu must remove overlay")
-                        model.settings.agentPromptStyle = .friendly
-
                         // General page (Appearance + Language)
                         model.settingsTab = SettingsPage.general.rawValue
                         try await Task.sleep(for: .milliseconds(400))
@@ -509,245 +446,6 @@ enum SettingsRegression {
                     }
 
                     print("Settings choice menu: morphing glass overlay, zero NSPopUpButton, selection, close and light/dark renders passed")
-                    window.close()
-                    exit(0)
-                }
-                if CommandLine.arguments.contains("--agent-prompt") {
-                    defer { try? FileManager.default.removeItem(at: root) }
-                    precondition(SettingsPage.data.title == NSLocalizedString("智能体", comment: ""))
-                    precondition(SettingsPage.model.iconAsset == "Settings-model")
-                    precondition(SettingsPage.data.iconAsset == "Settings-data")
-                    precondition(SettingsPage.sources.iconAsset == "Settings-sources")
-                    precondition(SettingsPage.mcp.iconAsset == "Settings-mcp")
-                    for page in [SettingsPage.model, .data, .sources, .mcp] {
-                        precondition(NSImage(named: page.iconAsset) != nil, "Missing settings icon asset: \(page.iconAsset)")
-                    }
-                    precondition(model.settings.agentPromptStyle == .friendly)
-                    precondition(model.settings.agentCustomInstructions == nil)
-                    precondition(!model.settings.hasCustomAgentInstructions)
-                    precondition(model.settings.agentPromptConfiguration == .default)
-
-                    // Legacy v0.3.9 settings with old agentSystemPrompt preserve the text for manual copy without auto-enabling it.
-                    let legacyPromptText = "旧版虚构自定义提示词：请用简洁要点回复。"
-                    var legacy = try JSONSerialization.jsonObject(with: JSONEncoder().encode(model.settings)) as! [String: Any]
-                    legacy["agentSystemPrompt"] = legacyPromptText
-                    legacy["agentPromptStyleID"] = "unknown-future-style"
-                    legacy["clipboardEnabled"] = false
-                    let legacyData = try JSONSerialization.data(withJSONObject: legacy)
-                    let decodedLegacy = try JSONDecoder().decode(AppSettings.self, from: legacyData)
-                    precondition(decodedLegacy.agentPromptStyle == .friendly)
-                    precondition(decodedLegacy.agentCustomInstructions == nil)
-                    precondition(!decodedLegacy.hasCustomAgentInstructions)
-                    precondition(decodedLegacy.agentPromptConfiguration == .default)
-                    precondition(decodedLegacy.preservedLegacySystemPrompt == legacyPromptText)
-                    precondition(!decodedLegacy.clipboardEnabled)
-
-                    // Simulate upgrade: save v0.3.9 JSON, reload, modify an unrelated setting, and confirm legacy text survives.
-                    let upgradeRoot = FileManager.default.temporaryDirectory.appending(path: "asky-legacy-upgrade-\(UUID().uuidString)")
-                    defer { try? FileManager.default.removeItem(at: upgradeRoot) }
-                    do {
-                        let legacyStore = try LocalStore(root: upgradeRoot)
-                        legacyStore.setSetting(AppSettings.key, String(decoding: legacyData, as: UTF8.self))
-                    }
-                    let upgraded = try AppModel(root: upgradeRoot)
-                    precondition(upgraded.settings.preservedLegacySystemPrompt == legacyPromptText)
-                    precondition(upgraded.settings.agentCustomInstructions == nil)
-                    precondition(upgraded.settings.agentPromptConfiguration == .default)
-                    upgraded.settings.clipboardEnabled = true
-                    upgraded.settings.agentPromptStyle = .rigorous
-                    let afterUnrelatedEdit = try AppModel(root: upgradeRoot)
-                    precondition(afterUnrelatedEdit.settings.clipboardEnabled)
-                    precondition(afterUnrelatedEdit.settings.agentPromptStyle == .rigorous)
-                    precondition(afterUnrelatedEdit.settings.agentCustomInstructions == nil)
-                    precondition(afterUnrelatedEdit.settings.agentPromptConfiguration == AgentPromptConfiguration(style: .rigorous, customInstructions: nil))
-                    precondition(afterUnrelatedEdit.settings.preservedLegacySystemPrompt == legacyPromptText)
-
-                    model.settingsTab = SettingsPage.data.rawValue
-                    let window = SettingsWindow.make(app: model)
-                    let presentation = WindowPresentation()
-                    presentation.show(window)
-                    try await Task.sleep(for: .milliseconds(350))
-
-                    @MainActor func allButtons(in view: NSView) -> [NSButton] {
-                        var result: [NSButton] = []
-                        if let button = view as? NSButton { result.append(button) }
-                        for child in view.subviews { result += allButtons(in: child) }
-                        return result
-                    }
-                    @MainActor func button(titled title: String, in view: NSView) -> NSButton? {
-                        allButtons(in: view).first { $0.title == title }
-                    }
-                    let styleLabels = ["亲和", "严谨"].map { NSLocalizedString($0, comment: "") }
-                    @MainActor func styleChoice(in view: NSView) -> SettingsChoiceAnchorView? {
-                        if let choice = view as? SettingsChoiceAnchorView, choice.itemTitles == styleLabels {
-                            return choice
-                        }
-                        return view.subviews.lazy.compactMap { styleChoice(in: $0) }.first
-                    }
-                    @MainActor func customEditor(in view: NSView) -> NSTextView? {
-                        if let textView = view as? NSTextView,
-                           textView.accessibilityIdentifier() == "agentCustomInstructionsEditor" {
-                            return textView
-                        }
-                        return view.subviews.lazy.compactMap { customEditor(in: $0) }.first
-                    }
-                    @MainActor func capture(_ name: String) throws {
-                        window.contentView?.layoutSubtreeIfNeeded()
-                        let view = window.contentView!
-                        guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { fatalError("capture") }
-                        view.cacheDisplay(in: view.bounds, to: bitmap)
-                        try bitmap.representation(using: .png, properties: [:])!.write(to: URL(filePath: "build/\(name).png"))
-                    }
-
-                    // No raw system prompt edit/collapse button; custom prompt editor starts empty.
-                    precondition(button(titled: NSLocalizedString("编辑", comment: ""), in: window.contentView!) == nil,
-                                 "Legacy raw system prompt edit button must not appear")
-                    let choice = styleChoice(in: window.contentView!)!
-                    precondition(choice.selectedIndex == 0)
-                    let editor = customEditor(in: window.contentView!)!
-                    precondition(editor.string.isEmpty, "Custom prompt editor must start empty and never leak built-in prompt")
-                    if let host = editor.enclosingScrollView {
-                        precondition(!host.hasVerticalScroller, "Custom prompt editor must not show its own scroller")
-                    }
-                    let saveButton = button(titled: NSLocalizedString("保存", comment: ""), in: window.contentView!)!
-                    precondition(!saveButton.isEnabled, "Save must start disabled when unchanged")
-                    precondition(button(titled: NSLocalizedString("清空", comment: ""), in: window.contentView!) == nil,
-                                 "Clear must be hidden when empty")
-
-                    for appearance in ["light", "dark"] {
-                        model.preferences.appearance = appearance
-                        try await Task.sleep(for: .milliseconds(300))
-                        try capture("settings-agent-personalization-\(appearance)")
-                    }
-                    model.preferences.appearance = "light"
-                    try await Task.sleep(for: .milliseconds(250))
-
-                    // Switch style to 严谨 and verify persistence.
-                    choice.selectItem(at: 1)
-                    try await Task.sleep(for: .milliseconds(150))
-                    precondition(model.settings.agentPromptStyle == .rigorous)
-                    let reloadedStyle = try AppModel(root: root)
-                    precondition(reloadedStyle.settings.agentPromptStyle == .rigorous)
-
-                    // Whitespace-only input keeps Save disabled.
-                    editor.string = "   \n  "
-                    editor.didChangeText()
-                    try await Task.sleep(for: .milliseconds(150))
-                    precondition(!button(titled: NSLocalizedString("保存", comment: ""), in: window.contentView!)!.isEnabled)
-
-                    // Save custom instructions and verify persistence alongside rigorous style.
-                    let customPrompt = "叫我 Alex；技术问题优先给 Swift 示例；回答尽量简短。"
-                    editor.string = customPrompt
-                    editor.didChangeText()
-                    try await Task.sleep(for: .milliseconds(150))
-                    let activeSave = button(titled: NSLocalizedString("保存", comment: ""), in: window.contentView!)!
-                    precondition(activeSave.isEnabled)
-                    _ = activeSave.sendAction(activeSave.action, to: activeSave.target)
-                    try await Task.sleep(for: .milliseconds(200))
-                    precondition(model.settings.agentCustomInstructions == customPrompt)
-                    precondition(model.settings.hasCustomAgentInstructions)
-                    let reloaded = try AppModel(root: root)
-                    precondition(reloaded.settings.agentPromptStyle == .rigorous)
-                    precondition(reloaded.settings.agentCustomInstructions == customPrompt)
-                    precondition(reloaded.settings.agentPromptConfiguration == AgentPromptConfiguration(style: .rigorous, customInstructions: customPrompt))
-
-                    try capture("settings-agent-personalization-filled-light")
-
-                    // Clear removes custom instructions and persists.
-                    let clearButton = button(titled: NSLocalizedString("清空", comment: ""), in: window.contentView!)!
-                    _ = clearButton.sendAction(clearButton.action, to: clearButton.target)
-                    try await Task.sleep(for: .milliseconds(150))
-                    precondition(model.settings.agentCustomInstructions == nil)
-                    precondition(!model.settings.hasCustomAgentInstructions)
-                    precondition(editor.string.isEmpty)
-                    let reloadedCleared = try AppModel(root: root)
-                    precondition(reloadedCleared.settings.agentCustomInstructions == nil)
-
-                    // Legacy prompt UI: copy button copies preserved text to pasteboard, and remove clears it.
-                    model.settings.agentSystemPrompt = legacyPromptText
-                    try await Task.sleep(for: .milliseconds(250))
-                    try capture("settings-agent-personalization-legacy-light")
-                    let copyLegacyButton = button(titled: NSLocalizedString("复制旧文本", comment: ""), in: window.contentView!)!
-                    _ = copyLegacyButton.sendAction(copyLegacyButton.action, to: copyLegacyButton.target)
-                    try await Task.sleep(for: .milliseconds(150))
-                    precondition(NSPasteboard.general.string(forType: .string) == legacyPromptText,
-                                 "Copy legacy text button must copy exact v0.3.9 prompt")
-                    let removeLegacyButton = button(titled: NSLocalizedString("移除旧文本", comment: ""), in: window.contentView!)!
-                    _ = removeLegacyButton.sendAction(removeLegacyButton.action, to: removeLegacyButton.target)
-                    try await Task.sleep(for: .milliseconds(150))
-                    precondition(model.settings.preservedLegacySystemPrompt == nil)
-                    let reloadedRemoved = try AppModel(root: root)
-                    precondition(reloadedRemoved.settings.preservedLegacySystemPrompt == nil)
-
-                    print("Agent personalization settings: friendly/rigorous style, empty custom prompt, legacy upgrade preservation/copy/remove, persistence and clear passed")
-                    window.close()
-                    exit(0)
-                }
-                if CommandLine.arguments.contains("--conversation-retention") {
-                    defer { try? FileManager.default.removeItem(at: root) }
-                    precondition(model.settings.conversationRetention == .thirtyDays)
-                    var legacy = try JSONSerialization.jsonObject(with: JSONEncoder().encode(model.settings)) as! [String: Any]
-                    legacy.removeValue(forKey: "conversationRetentionDays")
-                    legacy["clipboardEnabled"] = false
-                    let decoded = try JSONDecoder().decode(AppSettings.self, from: JSONSerialization.data(withJSONObject: legacy))
-                    precondition(decoded.conversationRetention == .thirtyDays && !decoded.clipboardEnabled)
-                    var invalid = decoded
-                    invalid.conversationRetentionDays = 999
-                    precondition(invalid.conversationRetention == .thirtyDays)
-                    try model.memory.ensureExists()
-                    let memoryBefore = try Data(contentsOf: model.memory.indexURL)
-                    let chat = AgentModel(app: model)
-                    model.settingsTab = SettingsPage.data.rawValue
-                    let window = SettingsWindow.make(app: model)
-                    let presentation = WindowPresentation()
-                    presentation.show(window)
-                    let labels = ["7 天", "30 天", "90 天", "永久"].map { NSLocalizedString($0, comment: "") }
-                    @MainActor func choiceControl(in view: NSView) -> SettingsChoiceAnchorView? {
-                        if let control = view as? SettingsChoiceAnchorView, control.itemTitles == labels { return control }
-                        return view.subviews.lazy.compactMap { choiceControl(in: $0) }.first
-                    }
-                    try await Task.sleep(for: .milliseconds(350))
-                    let choice = choiceControl(in: window.contentView!)!
-                    precondition(choice.selectedIndex == 1)
-                    choice.selectItem(at: 2)
-                    try await Task.sleep(for: .milliseconds(100))
-                    precondition(model.settings.conversationRetention == .ninetyDays)
-                    let old = Date().addingTimeInterval(-40 * 86400)
-                    let cid = try ConversationStore(model.store).create(title: "Retained conversation", now: old)
-                    try ConversationStore(model.store).append(conversationID: cid, role: "user", text: "历史正文", now: old)
-                    chat.open(cid)
-                    precondition(!chat.items.isEmpty)
-                    await model.maintainConversationHistory()
-                    precondition(ConversationStore(model.store).list(limit: 10).contains { $0.id == cid })
-                    choice.selectItem(at: 0)
-                    try await Task.sleep(for: .milliseconds(150))
-                    await model.maintainConversationHistory()
-                    precondition(model.settings.conversationRetention == .sevenDays)
-                    precondition(ConversationStore(model.store).list(limit: 10).isEmpty)
-                    precondition(chat.conversationID == nil && chat.items.isEmpty)
-                    let manualID = try ConversationStore(model.store).create(title: "Manual deletion")
-                    chat.open(manualID)
-                    chat.delete(manualID)
-                    try await Task.sleep(for: .milliseconds(150))
-                    precondition(chat.conversationID == nil && ConversationStore(model.store).list(limit: 10).isEmpty)
-                    let memoryAfter = try Data(contentsOf: model.memory.indexURL)
-                    precondition(memoryAfter == memoryBefore)
-                    let reopened = try AppModel(root: root)
-                    precondition(reopened.settings.conversationRetention == .sevenDays)
-                    for appearance in ["light", "dark"] {
-                        model.preferences.appearance = appearance
-                        try await Task.sleep(for: .milliseconds(300))
-                        choice.scrollToVisible(choice.bounds)
-                        window.contentView?.layoutSubtreeIfNeeded()
-                        let view = window.contentView!
-                        guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { fatalError("capture") }
-                        view.cacheDisplay(in: view.bounds, to: bitmap)
-                        try bitmap.representation(using: .png, properties: [:])!.write(to: URL(filePath: "build/settings-conversation-history-\(appearance).png"))
-                    }
-                    choice.selectItem(at: 3)
-                    try await Task.sleep(for: .milliseconds(100))
-                    precondition(model.settings.conversationRetention == .forever)
-                    print("Conversation retention settings: native choices, legacy defaults, persistence, immediate cleanup and unchanged memory passed")
                     window.close()
                     exit(0)
                 }
@@ -950,15 +648,15 @@ enum SettingsRegression {
                     print("Dock visibility: legacy defaults, persistence, live changes with settings open, settings focus, window close and relaunch passed")
                     exit(0)
                 }
-                guard model.keywords.commands.map(\.keyword) == ["go", "chat", "dy", "tb", "jd", "bl", "gh", "x"],
+                guard model.keywords.commands.map(\.keyword) == ["go", "dy", "tb", "jd", "bl", "gh", "x"],
                       model.keywords.match("go hello")?.0.urlTemplate.contains("google.com") == true,
-                      model.keywords.match("chat hello")?.0.url(for: "hello")?.host == "chatgpt.com",
+                      model.keywords.match("chat hello") == nil,
                       SettingsPage.allCases.contains(.keywords),
                       SettingsPage.resolve("keywords") == .keywords else {
                     fatalError("legacy settings changed fixed presets or command settings are missing")
                 }
                 let legacyCommands = try JSONDecoder().decode(SettingsPreferences.self, from: Data("{}".utf8))
-                let defaults: Set<String> = ["ds", "yt", "bd", "hb", "zh", "xhs", "wb"]
+                let defaults: Set<String> = ["yt", "bd", "hb", "zh", "xhs", "wb"]
                 precondition(SettingsPreferences().disabledBuiltInCommands == defaults)
                 precondition(legacyCommands.disabledBuiltInCommands == defaults)
                 precondition(SettingsPreferences().disabledSearchCommands.isEmpty)
@@ -1010,7 +708,7 @@ enum SettingsRegression {
                 precondition(allEnabled.keywords.commands == KeywordCommand.builtIn)
                 print("Built-in command defaults, disable/enable routing, suggestions and persistence passed")
                 precondition(model.commandKeyword("tabs") == "st")
-                precondition(model.commandKeywordProblem("ST", id: "ai") == nil)
+                precondition(model.commandKeywordProblem("ST", id: "link") == nil)
                 let tabLauncher = LauncherModel(app: model, searchProviders: [
                     TabCommandProvider(source: .chromeTab), TabCommandProvider(source: .app, count: 8),
                     TabCommandProvider(source: .shortcut, count: 3)
@@ -1095,11 +793,9 @@ enum SettingsRegression {
                     TabCommandProvider(source: .chromeTab), TabCommandProvider(source: .bookmark),
                     TabCommandProvider(source: .app, count: 8), TabCommandProvider(source: .shortcut, count: 3)
                 ])
-                var unexpectedPrompts: [String] = []
-                searchLauncher.onAskAI = { unexpectedPrompts.append($0) }
                 let searchController = LauncherController(model: searchLauncher)
                 if CommandLine.arguments.contains("--search-commands") { searchController.show() }
-                let oneShotCommands = ["newChat", "notepad", "notepad-create", "colorPicker", "windowPreviousDisplay", "windowNextDisplay", "snippet-create", "snippet-manage"]
+                let oneShotCommands = ["notepad", "notepad-create", "colorPicker", "windowPreviousDisplay", "windowNextDisplay", "snippet-create", "snippet-manage"]
                 for command in model.availableSearchCommands {
                     for customized in [false, true] {
                         let token = customized ? "custom" + command.0 : command.2
@@ -1125,27 +821,25 @@ enum SettingsRegression {
                         }
                         // Only scoped commands accept more input after selection.
                         if command.0 == "script-create" {
-                            searchLauncher.submit(.executeSelection)
+                            searchLauncher.submit()
                             guard case .script(let draft) = searchLauncher.activeForm else {
                                 fatalError("New Script Command must open the Launcher editor")
                             }
                             precondition(draft.original == nil && !draft.direct)
                             searchLauncher.closeForm()
                         } else if command.0 == "quicklink-create" {
-                            searchLauncher.submit(.executeSelection)
+                            searchLauncher.submit()
                             guard case .quicklink(let draft) = searchLauncher.activeForm else {
                                 fatalError("Create Quicklink must open the Launcher editor")
                             }
                             precondition(draft.isNew && !draft.direct)
                             searchLauncher.closeForm()
                         } else if !oneShotCommands.contains(command.0) {
-                            searchLauncher.submit(.executeSelection)
+                            searchLauncher.submit()
                             precondition(searchLauncher.hasScope && searchLauncher.inputText.isEmpty)
                             precondition(searchLauncher.isTabScope == (command.0 == "tabs"))
                             precondition(searchLauncher.isBookmarkScope == (command.0 == "bookmark"))
                             precondition(searchLauncher.isLinkScope == (command.0 == "link"))
-                            precondition(searchLauncher.isAIScope == (command.0 == "ai"))
-                            precondition(unexpectedPrompts.isEmpty)
                             if command.0 == "windows" {
                                 precondition(!searchLauncher.backspaceOnEmptyInput() && searchLauncher.hasScope)
                                 searchLauncher.leaveCommand()
@@ -1160,10 +854,10 @@ enum SettingsRegression {
                     }
                 }
                 searchController.hide()
-                print("All search commands: exact match, priority, custom triggers, Return/Space entry and no premature AI submission passed")
+                print("All search commands: exact match, priority, custom triggers, Return/Space entry passed")
                 precondition(legacyCommands.commandKeywords.isEmpty)
-                precondition(model.commandKeywordProblem("GO", id: "ai") == nil)
-                precondition(model.commandKeywordProblem("X", id: "ai") == nil)
+                precondition(model.commandKeywordProblem("GO", id: "link") == nil)
+                precondition(model.commandKeywordProblem("X", id: "link") == nil)
                 model.preferences.commandKeywords["x"] = "twitter"
                 let savedX = try AppModel(root: root)
                 precondition(savedX.keywords.matchInput("x ") == nil)
@@ -1174,23 +868,12 @@ enum SettingsRegression {
                 launcher.leaveCommand()
                 model.preferences.commandKeywords.removeValue(forKey: "x")
                 precondition(model.commandKeywordProblem(">", id: "link") == nil)
-                precondition(model.commandKeywordProblem("a b", id: "ai") != nil)
-                model.preferences.commandKeywords = ["ai": "ask", "link": "url", "bookmark": "saved", "go": "web"]
+                precondition(model.commandKeywordProblem("a b", id: "link") != nil)
+                model.preferences.commandKeywords = ["files": "ask", "link": "url", "bookmark": "saved", "go": "web"]
                 let savedCommands = try AppModel(root: root)
-                precondition(savedCommands.commandKeyword("ai") == "ask")
+                precondition(savedCommands.commandKeyword("files") == "ask")
                 precondition(savedCommands.keywords.match("web hello")?.0.name == "Google 搜索")
                 precondition(savedCommands.keywords.match("go hello") == nil)
-                var aiPrompts: [String] = []
-                launcher.onAskAI = { aiPrompts.append($0) }
-                launcher.query = "ask 1 + 2"
-                precondition(launcher.isAIScope && launcher.inputText == "1 + 2")
-                precondition(launcher.results.count == 1 && launcher.results[0].primaryAction == .askAI(prompt: "1 + 2"))
-                precondition(aiPrompts.isEmpty)
-                launcher.submit(.executeSelection)
-                launcher.submit(.submitToAI)
-                precondition(aiPrompts == ["1 + 2", "1 + 2"])
-                launcher.leaveCommand()
-                precondition(!launcher.hasScope)
                 launcher.query = "url example.com"
                 precondition(launcher.isLinkScope && launcher.results.count == 1)
                 precondition(launcher.results[0].primaryAction == .openURL(URL(string: "https://example.com")!))
@@ -1201,10 +884,8 @@ enum SettingsRegression {
                 precondition(launcher.commandInput?.command.keyword == "web")
                 precondition(launcher.keyword(for: launcher.results[0]) == "go")
                 model.preferences.commandKeywords = [:]
-                launcher.query = "ai hello"
-                precondition(launcher.isAIScope && launcher.results.count == 1)
                 launcher.query = ""
-                print("Custom search commands: migration, collision validation, persistence, AI/link routing, exit and brand identity passed")
+                print("Custom search commands: migration, collision validation, persistence, link routing, exit and brand identity passed")
                 try await assertCommandReset(model, root: root)
                 if CommandLine.arguments.contains("--website-commands") { exit(0) }
                 if CommandLine.arguments.contains("--search-commands") {
@@ -1248,25 +929,9 @@ enum SettingsRegression {
                 let legacy = Data(#"{"appearance":"dark","hotKeyCode":49,"hotKeyModifiers":6144,"hotKeyLabel":"⌃⌥ Space","clipboardHotKeyLabel":"custom clipboard"}"#.utf8)
                 let migrated = try JSONDecoder().decode(SettingsPreferences.self, from: legacy)
                 guard migrated.appearance == "dark", migrated.hotKeyLabel == "⌃⌥ Space",
-                      migrated.clipboardHotKeyLabel == "custom clipboard",
-                      migrated.agentHotKeyCode == SettingsPreferences.defaultAgentHotKey.code,
-                      migrated.agentHotKeyModifiers == SettingsPreferences.defaultAgentHotKey.modifiers,
-                      migrated.agentHotKeyLabel == SettingsPreferences.defaultAgentHotKey.label else {
-                    fatalError("AI hotkey migration lost existing preferences or default binding")
+                      migrated.clipboardHotKeyLabel == "custom clipboard" else {
+                    fatalError("Preference migration lost existing values")
                 }
-                model.preferences.agentHotKeyCode = 17
-                model.preferences.agentHotKeyModifiers = 6144
-                model.preferences.agentHotKeyLabel = "⌃⌥ T"
-                let reloaded = try AppModel(root: root)
-                guard reloaded.preferences.agentHotKeyCode == 17,
-                      reloaded.preferences.agentHotKeyModifiers == 6144,
-                      reloaded.preferences.agentHotKeyLabel == "⌃⌥ T" else {
-                    fatalError("custom AI hotkey did not survive preference reload")
-                }
-                let defaultAgent = SettingsPreferences.defaultAgentHotKey
-                model.preferences.agentHotKeyCode = defaultAgent.code
-                model.preferences.agentHotKeyModifiers = defaultAgent.modifiers
-                model.preferences.agentHotKeyLabel = defaultAgent.label
                 if CommandLine.arguments.contains("--dark") { model.preferences.appearance = "dark" }
                 var hotKey: HotKey?
                 model.onHotKeyChange = { code, modifiers in
@@ -1340,7 +1005,7 @@ enum SettingsRegression {
                     model.preferences.appearance = appearance
                     let pages: [SettingsPage] = CommandLine.arguments.contains("--hotkeys-only")
                         ? [.hotkey] : CommandLine.arguments.contains("--sources-only")
-                        ? [.sources] : CommandLine.arguments.contains("--navigation-settings")
+                        ? [.mcp] : CommandLine.arguments.contains("--navigation-settings")
                         ? [.general, .search, .clipboard] : SettingsPage.allCases
                     for page in pages {
                         let tab = page.rawValue
@@ -1377,20 +1042,15 @@ enum SettingsRegression {
                         }
                         if page == .mcp {
                             let router = model.settingsRouter
-                            precondition(router.dataAndMCPPath.isEmpty)
-                            router.dataAndMCPPath.append(.askyMCP)
-                            try await Task.sleep(for: .milliseconds(300))
-                            precondition(router.activePageTitle == L10n.text("Asky MCP"))
+                            precondition(router.mcpPath.isEmpty && router.activePageTitle == SettingsTab.mcp.title)
                             try await assertMCPCapabilityLayout(in: split.splitViewItems[1].viewController.view, chrome: model.chromeEnabled)
-                            router.dataAndMCPPath.removeAll()
-                            try await Task.sleep(for: .milliseconds(300))
                         }
                         guard let view = window.contentView,
                               let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { fatalError("missing settings view") }
                         view.cacheDisplay(in: view.bounds, to: bitmap)
                         guard let png = bitmap.representation(using: .png, properties: [:]) else { fatalError("missing settings snapshot") }
                         try png.write(to: URL(filePath: "build/settings-\(appearance)-\(tab).png"))
-                        if page == .sources || page == .hotkey {
+                        if page == .mcp || page == .hotkey {
                             guard let scroll = findScrollView(in: split.splitViewItems[1].viewController.view),
                                   let document = scroll.documentView else {
                                 fatalError("missing settings scroll view")
@@ -1444,236 +1104,6 @@ enum SettingsRegression {
         application.run()
     }
 
-    private static func assertModelCheckFailures() async throws {
-        let base = URL(string: "https://api.minimax.cn/v1")!
-        let secret = "fixture-secret-never-display"
-        for (code, body, expected) in [
-            (402, "{\"type\":\"insufficient_balance_error\",\"message\":\"insufficient balance (1008)\"}", "1008"),
-            (401, "{\"error\":{\"message\":\"invalid key fixture-secret-never-display\"}}", "[redacted]"),
-            (403, "{\"error\":{\"message\":\"permission denied\"}}", "permission denied"),
-            (400, "{\"error\":{\"message\":\"unknown model\"}}", "unknown model"),
-            (503, "<html>fixture-secret-never-display</html>", "HTTP 503"),
-        ] {
-            let report = await ModelCapabilityCheck.run(baseURL: base, model: "MiniMax-M3", apiKey: secret) { req in
-                guard req.url?.absoluteString == "https://api.minimax.cn/v1/chat/completions",
-                      req.value(forHTTPHeaderField: "Authorization") == "Bearer \(secret)" else {
-                    fatalError("capability probe changed endpoint or authentication")
-                }
-                return (Data(body.utf8), HTTPURLResponse(url: req.url!, statusCode: code, httpVersion: nil, headerFields: nil)!)
-            }
-            guard report.capabilities.text == .unknown, report.capabilities.tools == .unknown,
-                  report.capabilities.image == .unknown, report.failures.count == 3,
-                  report.failures.allSatisfy({ $0.contains("HTTP \(code)") && $0.contains(expected) && !$0.contains(secret) }) else {
-                fatalError("HTTP \(code) was hidden, leaked a credential, or marked a capability unsupported")
-            }
-        }
-        let timedOut = await ModelCapabilityCheck.run(baseURL: base, model: "MiniMax-M3", apiKey: secret) { _ in
-            throw URLError(.timedOut)
-        }
-        guard timedOut.capabilities.text == .unknown, timedOut.failures.count == 3 else {
-            fatalError("network error was mistaken for unsupported model capabilities")
-        }
-        let mixed = await ModelCapabilityCheck.run(baseURL: base, model: "MiniMax-M3", apiKey: secret) { req in
-            let json = try JSONSerialization.jsonObject(with: req.httpBody!) as! [String: Any]
-            let code = json["tools"] == nil ? 200 : 400
-            return (Data("{\"error\":{\"message\":\"tools rejected\"}}".utf8),
-                    HTTPURLResponse(url: req.url!, statusCode: code, httpVersion: nil, headerFields: nil)!)
-        }
-        guard mixed.capabilities.text == .available, mixed.capabilities.image == .available,
-              mixed.capabilities.tools == .unknown, mixed.failures.count == 1 else {
-            fatalError("one rejected probe changed the other capability results")
-        }
-    }
-
-    private static func assertModelDiscovery() async throws {
-        let key = "test-key"
-        for address in ["https://example.com/v1/", "https://example.com/v1/chat/completions"] {
-            let names = try await ModelDiscovery.fetch(address: address, apiKey: key) { request in
-                precondition(request.url?.absoluteString == "https://example.com/v1/models")
-                precondition(request.httpMethod == "GET" && request.value(forHTTPHeaderField: "Authorization") == "Bearer " + key)
-                let json = #"{"data":[{"id":"z"},{"id":" a "},{"id":"a"},{},{"id":1},{"id":""},{"id":"test-key"}]}"#
-                return (Data(json.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
-            }
-            precondition(names == ["a", "z"])
-        }
-        for address in ["http://example.com", "https://user@example.com", "https://example.com/v1?token=unsafe"] {
-            do {
-                _ = try await ModelDiscovery.fetch(address: address, apiKey: key) { _ in fatalError("unsafe request") }
-                fatalError("invalid address accepted")
-            } catch ModelDiscovery.Failure.invalidAddress {}
-        }
-        do {
-            _ = try await ModelDiscovery.fetch(address: "https://example.com", apiKey: " ") { _ in fatalError("key required") }
-            fatalError("empty credential accepted")
-        } catch ModelDiscovery.Failure.missingKey {}
-        let failures: [(Int, String, ModelDiscovery.Failure)] = [
-            (401, key, .http(401)), (302, key, .http(302)), (200, "{}", .invalidResponse), (200, #"{"data":[]}"#, .empty)
-        ]
-        for (code, body, expected) in failures {
-            do {
-                _ = try await ModelDiscovery.fetch(address: "http://localhost:8080", apiKey: key) { request in
-                    precondition(request.url?.absoluteString == "http://localhost:8080/models")
-                    return (Data(body.utf8), HTTPURLResponse(url: request.url!, statusCode: code, httpVersion: nil, headerFields: nil)!)
-                }
-                fatalError("invalid response accepted")
-            } catch let failure as ModelDiscovery.Failure {
-                precondition(failure == expected && !failure.localizedDescription.contains(key))
-            }
-        }
-    }
-
-    private static func assertModelProfileCatalog() throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: "Asky-model-profiles-\(UUID())")
-        defer { try? FileManager.default.removeItem(at: root) }
-        let seedStore = try LocalStore(root: root)
-        let legacyConfig = ModelConfiguration(
-            baseURL: URL(string: "https://api.minimax.cn/v1")!,
-            modelName: "MiniMax-M4",
-            credentialRef: "regression-" + UUID().uuidString,
-            reasoningEffort: .high
-        )
-        seedStore.setCodableSetting(ModelSettings.configKey, legacyConfig)
-
-        let model = try AppModel(root: root)
-        model.preferences.provider = "minimax"
-
-        // 1. Legacy single model.config migrates cleanly into a 1-item catalog.
-        let migrated = model.modelProfileCatalog
-        guard migrated.profiles.count == 1,
-              let first = migrated.profiles.first,
-              migrated.activeID == first.id,
-              first.provider == "minimax",
-              first.configuration == legacyConfig else {
-            fatalError("legacy model.config must migrate into active ModelProfile")
-        }
-
-        // 2. Adding a second profile keeps the existing active profile selected.
-        let secondID = UUID().uuidString
-        let second = ModelProfile(
-            id: secondID,
-            provider: "deepseek",
-            configuration: ModelConfiguration(
-                baseURL: URL(string: "https://api.deepseek.com")!,
-                modelName: "deepseek-flash",
-                credentialRef: ModelSettings.keyAccount(forProfileID: secondID)
-            )
-        )
-        model.upsertModelProfile(second, activateIfNone: true)
-        guard model.modelProfileCatalog.profiles.count == 2,
-              model.modelProfileCatalog.activeID == first.id,
-              model.modelConfiguration?.modelName == "MiniMax-M4" else {
-            fatalError("adding a second profile must preserve active selection")
-        }
-
-        // Switching an inactive API row also activates it, retaining its endpoint and credential.
-        var catalog = model.modelProfileCatalog
-        catalog.profiles[1].configuration.capabilities = .init(text: .available, checkedAt: Date())
-        guard catalog.modelNames(for: second, localModels: []) == ModelProviderPreset.find("deepseek")?.models,
-              catalog.switchModel(in: second, to: "unlisted", localModels: []) == nil,
-              let switched = catalog.switchModel(in: second, to: "deepseek-v4-pro", localModels: []),
-              switched.id == secondID, switched.configuration.baseURL == second.configuration.baseURL,
-              switched.configuration.credentialRef == second.configuration.credentialRef,
-              switched.configuration.capabilities == .init(),
-              switched.configuration.reasoningEffort == switched.configuration.resolvedEffort(nil),
-              !switched.matchesModel(of: second),
-              catalog.switchModel(in: second, to: "deepseek-flash", localModels: []) == nil else {
-            fatalError("inline switching must preserve identity, reject stale choices and reset capabilities")
-        }
-        model.modelProfileCatalog = catalog
-        let reloaded = try AppModel(root: root)
-        guard reloaded.modelProfileCatalog.activeID == secondID,
-              reloaded.modelConfiguration == switched.configuration,
-              reloaded.modelProfileCatalog.profiles.count == 2 else {
-            fatalError("inline model selection must persist across launches")
-        }
-        var discovered = second
-        discovered.selectedModels = ["deepseek-flash", "future-model"]
-        var fetched = ModelProfileCatalog(profiles: [discovered], activeID: discovered.id)
-        precondition(fetched.modelNames(for: discovered, localModels: []) == discovered.selectedModels)
-        precondition(fetched.switchModel(in: discovered, to: "deepseek-v4-pro", localModels: []) == nil)
-        let chosen = fetched.switchModel(in: discovered, to: "future-model", localModels: [])
-        precondition(chosen?.id == second.id && chosen?.resolvedProviderID == "deepseek")
-        precondition(chosen?.configuration.credentialRef == second.configuration.credentialRef)
-        let restored = try JSONDecoder().decode(ModelProfileCatalog.self, from: JSONEncoder().encode(fetched))
-        precondition(restored == fetched && restored.profiles.count == 1)
-        precondition(restored.modelChoices(localCatalogs: [:]).map(\.configuration.modelName) == discovered.selectedModels)
-        var custom = second
-        custom.configuration.baseURL = URL(string: "https://proxy.example/v1")!
-        var customCatalog = ModelProfileCatalog(profiles: [custom])
-        guard customCatalog.modelNames(for: custom, localModels: []).isEmpty,
-              customCatalog.switchModel(in: custom, to: "  ", localModels: []) == nil,
-              let renamed = customCatalog.switchModel(in: custom, to: "  team/model  ", localModels: []),
-              renamed.configuration.modelName == "team/model",
-              renamed.configuration.baseURL == custom.configuration.baseURL,
-              renamed.configuration.credentialRef == custom.configuration.credentialRef else {
-            fatalError("custom endpoints must allow inline model names without inheriting preset choices")
-        }
-        // A local provider exposes its catalog through one row, even when another provider is active.
-        let models = [LocalAIModel("first", efforts: ["high"]), LocalAIModel("second", efforts: ["medium"], images: true)]
-        let codex = ModelProfile.local(.codex, model: models[0])
-        var local = ModelProfileCatalog(profiles: [first, codex], activeID: first.id)
-        let localCatalogs = [LocalAIProvider.codex: try LocalAICatalog(models)]
-        let options = local.modelChoices(localCatalogs: localCatalogs)
-        precondition(options.filter { $0.id == codex.id }.map(\.configuration.modelName) == ["first", "second"])
-        var snapshot = local
-        precondition(snapshot.select(options.last!.choiceID, localCatalogs: [:]) == nil)
-        precondition(snapshot.select(options.last!.choiceID, localCatalogs: localCatalogs)?.currentEffort == .medium)
-        guard local.modelNames(for: codex, localModels: models) == ["first", "second"],
-              let selected = local.switchModel(in: codex, to: "second", localModels: models),
-              local.profiles.map(\.id) == [first.id, codex.id],
-              local.activeProfile == selected, selected.configuration.modelName == "second",
-              selected.configuration.reasoningEffort == .medium,
-              selected.configuration.capabilities.image == .available,
-              local.switchModel(in: selected, to: "first", localModels: []) == nil else {
-            fatalError("choosing a local model must activate its provider in place and use the current catalog")
-        }
-        model.upsertModelProfile(second)
-        model.selectModelProfile(id: first.id)
-
-        // 3. Single-selecting the second profile switches modelConfiguration and provider.
-        model.selectModelProfile(id: secondID)
-        guard model.modelProfileCatalog.activeID == secondID,
-              model.modelConfiguration?.modelName == "deepseek-flash",
-              model.preferences.provider == "deepseek" else {
-            fatalError("selecting a profile must update active configuration")
-        }
-
-        // 4. Direct modelConfiguration mutation (e.g. reasoning effort change) syncs into active profile.
-        var updatedConfig = model.modelConfiguration!
-        updatedConfig.reasoningEffort = .medium
-        model.modelConfiguration = updatedConfig
-        guard model.modelProfileCatalog.activeProfile?.configuration.reasoningEffort == .medium else {
-            fatalError("updating modelConfiguration must sync back to active profile")
-        }
-
-        // 5. Editing the active profile updates it in place.
-        var editedSecond = second
-        editedSecond.configuration.modelName = "deepseek-v4-pro"
-        model.upsertModelProfile(editedSecond, activateIfNone: false)
-        guard model.modelProfileCatalog.profiles.count == 2,
-              model.modelConfiguration?.modelName == "deepseek-v4-pro" else {
-            fatalError("editing active profile must update catalog and active modelConfiguration")
-        }
-
-        // 6. Deleting the active profile falls back to the remaining profile.
-        let deleteActive = model.deleteModelProfile(id: secondID)
-        guard deleteActive.wasActive,
-              model.modelProfileCatalog.profiles.count == 1,
-              model.modelProfileCatalog.activeID == first.id,
-              model.modelConfiguration?.modelName == "MiniMax-M4" else {
-            fatalError("deleting active profile must fall back to remaining profile")
-        }
-
-        // 7. Deleting the last remaining profile clears activeID and modelConfiguration.
-        let deleteLast = model.deleteModelProfile(id: first.id)
-        guard deleteLast.wasActive,
-              model.modelProfileCatalog.profiles.isEmpty,
-              model.modelProfileCatalog.activeID == nil,
-              model.modelConfiguration == nil else {
-            fatalError("deleting last profile must clear active selection and modelConfiguration")
-        }
-    }
-
     private static func assertNativeCardDrag(parent: NSWindow) async throws {
         var started = 0
         var accepted: [Bool] = []
@@ -1707,8 +1137,6 @@ enum SettingsRegression {
             .calendar: .application(bundleID: "com.apple.iCal"),
             .reminders: .application(bundleID: "com.apple.reminders"),
             .contacts: .application(bundleID: "com.apple.AddressBook"),
-            .microphone: .privacyGraphic(.microphone),
-            .speechRecognition: .privacyGraphic(.waveform),
             .screenRecording: .systemSetting(.privacyScreenRecording),
             .accessibility: .systemSetting(.privacyAccessibility),
             .automation: .systemSetting(.privacyAutomation),
@@ -2066,7 +1494,7 @@ enum SettingsRegression {
             case "category": model.preferences.commandKeywords["calculator"] = "cb"
             case "alias": model.preferences.aliases = [LauncherAlias(alias: "CB", kind: "shortcut", target: "Daily")]
             case "terminal": model.settings.terminalKeyword = "cb"
-            case "search-command": model.preferences.commandKeywords["ai"] = "cb"
+            case "search-command": model.preferences.commandKeywords["link"] = "cb"
             default: break
             }
             let before = model.preferences.commandKeywords
@@ -2515,7 +1943,7 @@ enum SettingsRegression {
         precondition(!launcher.isTabScope)
         launcher.enterBrowserSearch("tabs", query: "example")
         precondition(launcher.isTabScope && launcher.inputText == "example")
-        for slot in [GlobalHotKeySlot.windowSearch, .clipboard, .agent] {
+        for slot in [GlobalHotKeySlot.windowSearch, .clipboard] {
             let id = slot.commandID!
             let previous = slot.shortcut(in: app.preferences)
             let saved = try app.commandCoordinator.saveLauncherKeyword(" ", for: id).get()
@@ -2711,13 +2139,13 @@ enum SettingsRegression {
         ]
         let pages: [(SettingsTab, [String])] = [
             (.general, []), (.clipboard, ["cb"]), (.windows, ["wm", "sw"]), (.systemActions, ["sa"]),
-            (.commands, ["prev", "next", "link", "ai", "menu", "cal", "caln", "cals"]),
+            (.commands, ["prev", "next", "link", "menu", "cal", "caln", "cals"]),
             (.calendar, ["cal", "caln", "cals"]),
             (.colorPicker, ["co", "coh"]), (.chrome, ["bm", "st", LauncherInputState.browserHistoryKeyword]), (.snippets, ["sn", "snc", "snm"]),
             (.notepad, ["note", "nc", "ns"]), (.quicklinks, ["ql", "qlc", "gm", "ex"]),
             (.contacts, ["contact", "newcontact", "contacts"]),
             (.calculator, ["math", "unit", "fx", "calc"]),
-            (.shortcuts, ["sw", "cb", "newchat", "menu", "math", "unit", "fx", "calc", "co", "coh", "bm", "st", LauncherInputState.browserHistoryKeyword]
+            (.shortcuts, ["sw", "cb", "menu", "math", "unit", "fx", "calc", "co", "coh", "bm", "st", LauncherInputState.browserHistoryKeyword]
                 + BuiltInSearchFeature.screenshot.commandIDs.map { app.commandKeyword($0) }
                 + ([PanelCommand.systemSettings] + PanelCommand.featurePanels + PanelCommand.calendarCommands).map { app.commandKeyword($0.id) })
         ]
@@ -2752,7 +2180,7 @@ enum SettingsRegression {
                 let actionAliases = fields.filter {
                     tab == .systemActions && $0.stringValue.isEmpty && $0.bounds.width <= SettingsMetrics.aliasInputWidth
                 }
-                let standalone = tab == .shortcuts ? 2 : (tab == .general ? 1 : 0)
+                let standalone = tab == .shortcuts ? 1 : (tab == .general ? 1 : 0)
                 let expected = keywords.count + standalone + actionAliases.count
                 precondition(recorders.count == expected,
                              "Expected \(expected) recorders on \(name), found \(recorders.count)")
@@ -2764,8 +2192,6 @@ enum SettingsRegression {
                                  "General should start with the startup section")
                 }
                 if tab == .shortcuts {
-                    let voice = recorders.filter { $0.label == app.preferences.voiceInputHotKey.label }
-                    precondition(voice.count == 1 && voice[0].onClear != nil && voice[0].allowsDoubleTapModifier)
                     guard let scope = views.compactMap({ $0 as? SettingsSolidSegmentedControlView }).first,
                           let scroll = scope.enclosingScrollView else {
                         preconditionFailure("The shortcut scope must scroll with the list")
@@ -2797,7 +2223,7 @@ enum SettingsRegression {
                     let menu = views.compactMap { $0 as? SettingsMoreMenuAnchorView }.first(where: aligned)
                     precondition(recorder.bounds.width > 0 && recorder.allowsDoubleTapModifier && !recorder.allowsPlainKey)
                     precondition(rect.maxX < recorder.convert(recorder.bounds, to: host).minX)
-                    let hasDefault = ["cb", "sw", "newchat"].contains(keyword)
+                    let hasDefault = ["cb", "sw"].contains(keyword)
                     let action = hasDefault ? L10n.text("恢复默认快捷键") : L10n.text("清除快捷键", table: .windowManagement)
                     if tab == .quicklinks && ["gm", "ex"].contains(keyword) {
                         guard let menu else { fatalError("Missing Quicklink menu for \(keyword)") }
@@ -2841,7 +2267,7 @@ enum SettingsRegression {
                             precondition(app.preferences.clipboardHotKey == GlobalHotKeySlot.clipboard.defaultShortcut)
                         }
                     }
-                    if ["co", "prev", "next", "st", "bm", "link", "ai", "go", "ql", "qlc"].contains(keyword) {
+                    if ["co", "prev", "next", "st", "bm", "link", "go", "ql", "qlc"].contains(keyword) {
                         let id = AppModel.searchCommands.first { $0.2 == keyword }?.0 ?? keyword
                         app.onPanelHotKeyChange = { panel, _, _ in panel.id == id }
                         precondition(recorder.apply(20, 6656, "⌃⌥⇧ 3") == .accepted)
@@ -3262,11 +2688,6 @@ enum SettingsRegression {
     private static func assertSolidButtons(in window: NSWindow, scheme: ColorScheme) async throws {
         let original = BrandTheme.shared.color
         defer { BrandTheme.shared.color = original }
-        let form = """
-        ```asky-form
-        {"id":"days","type":"multi","label":"日期","options":["周一","周二"]}
-        ```
-        """
         for brand in [BrandColor.purple, .yellow] {
             BrandTheme.shared.color = brand
             let content = VStack(spacing: 18) {
@@ -3279,7 +2700,6 @@ enum SettingsRegression {
                     SettingsButton("保存", isProminent: true) {}
                         .background(ChatFormControlMarker(id: "settings-save"))
                 }
-                ChatReplyView(text: form, values: .constant(["days": ["周一"]]), active: true)
             }
             .padding(20)
             .frame(width: 340)
@@ -3312,7 +2732,7 @@ enum SettingsRegression {
                          abs(checked.blueComponent - surface.blueComponent) < 0.03,
                          "Checked boxes must retain their neutral background for every brand")
             let expected = NSColor(SolidWindowPalette.actionFill(scheme)).usingColorSpace(bitmap.colorSpace)!
-            for (id, height) in [("settings-save", CGFloat(32)), ("chat-form-submit", ChatCardTokens.buttonHeight)] {
+            for (id, height) in [("settings-save", CGFloat(32))] {
                 guard let view = marker(id, in: host) else { fatalError("Missing \(id)") }
                 let rect = host.convert(view.bounds, from: view)
                 precondition(rect.height == height)
@@ -3464,7 +2884,7 @@ enum SettingsRegression {
         precondition(moved?.icon != nil && unavailable?.icon == nil)
 
         // Register against the isolated store without starting an MCP server or writing client files.
-        let settings = DataAndMCPSettingsView(app: model)
+        let settings = MCPSettingsView(app: model)
         let (first, oldCredential) = try settings.registerClient(draft.instance(allowWrite: false, sources: []), replacing: [])
         let (_, credential) = try settings.registerClient(first, replacing: [first])
         precondition(model.gateway.authenticate(oldCredential) == nil)
@@ -3499,7 +2919,7 @@ enum SettingsRegression {
         func snapshot(_ view: NSView, _ name: String) throws {
             guard CommandLine.arguments.contains("--snapshots") else { return }
             try render(view).representation(using: .png, properties: [:])!.write(
-                to: URL(filePath: "build/external-mcp-\(name)-\(scheme).png"))
+                to: URL(filePath: "build/mcp-\(name)-\(scheme).png"))
         }
         func checkTabs(_ content: some View, sequence: [Int], customSnapshot: String? = nil) async throws {
             let host = try await mount(content)
@@ -3513,82 +2933,6 @@ enum SettingsRegression {
                 host.layoutSubtreeIfNeeded()
                 precondition(tabs.selectedIndex == index && host.fittingSize == size, "MCP dialog resized on tab change")
                 if index == 1, let customSnapshot { try snapshot(host, customSnapshot) }
-            }
-        }
-
-        let desktop = ExternalMCPServerConfig(name: "Figma Desktop", kind: .remote, url: "http://127.0.0.1:3845/mcp")
-        let local = ExternalMCPServerConfig(name: "Local", kind: .local, command: "npx", args: Array(repeating: "arg", count: 20))
-        for server in [desktop, local] {
-            var closed = false
-            let host = try await mount(Color.clear.frame(width: 800, height: 580).settingsDialog(isPresented: true) {
-                ExternalMCPEditor(app: model, server: .init(config: server)) { closed = true }
-            }.environment(\.colorScheme, scheme))
-            let overlays = host.subviews.compactMap { $0 as? SettingsDialogOverlay }
-            precondition(overlays.count == 1 && !window.isKeyWindow)
-            let card = overlays[0].card
-            precondition(card.bounds.width == SettingsMetrics.dialogWidthStandard && card.bounds.height < 580)
-            let fields = descendants(card).compactMap { $0 as? NSTextField }
-            precondition(fields.contains { $0.stringValue == server.name })
-            if server.kind == .remote {
-                precondition(fields.contains { $0.stringValue == desktop.url })
-                try snapshot(card, "configuration")
-            } else {
-                precondition(descendants(card).compactMap { $0 as? NSScrollView }.contains {
-                    ($0.documentView?.bounds.height ?? 0) > $0.contentSize.height
-                })
-            }
-            let buttons = descendants(card).compactMap { $0 as? LegacyCompatibleButton }
-            precondition(buttons.contains { $0.keyEquivalent == "\r" && $0.isEnabled })
-            let cancel = buttons.first { $0.keyEquivalent == "\u{1b}" }!
-            _ = cancel.sendAction(cancel.action, to: cancel.target)
-            precondition(closed)
-        }
-
-        if CommandLine.arguments.contains("--snapshots") {
-            for oauth in [false, true] {
-                let state = MCPServerState(server: desktop, status: oauth ? .needsAuthorization("") : .connected(tools: [], connectedAt: Date()),
-                                           challenged: oauth, hasCredential: false, authorizing: false)
-                let page = try await mount(ExternalMCPDetail(app: model, id: desktop.id, state: state, back: {})
-                    .toggleStyle(.settingsSwitch)
-                    .frame(width: SettingsMetrics.detailMinimumWidth, height: 360)
-                    .background(SolidWindowPalette.settingsWindowBackground(scheme))
-                    .environment(\.colorScheme, scheme))
-                try snapshot(page, oauth ? "oauth" : "detail")
-            }
-        }
-
-        let mixed = #"{"mcpServers":{"local":{"command":"npx"},"remote":{"url":"https://example.com/mcp"}}}"#
-        for editing in [false, true] {
-            var saved: [ParsedExternalMCPServer] = []
-            var closed = false
-            let host = try await mount(Color.clear.frame(width: 800, height: 580).settingsDialog(isPresented: true) {
-                ExternalMCPJSONDialog(text: editing ? mixed : "", kind: .local, editing: editing,
-                                      save: { saved = $0 }, close: { closed = true })
-            })
-            guard let overlay = host.subviews.compactMap({ $0 as? SettingsDialogOverlay }).first,
-                  let editor = overlay.initialFocusControl as? NSTextView,
-                  window.firstResponder === editor else { fatalError("MCP JSON editor must receive focus") }
-            let buttons = descendants(overlay).compactMap { $0 as? LegacyCompatibleButton }
-            let submit = buttons.first { $0.keyEquivalent == "\r" }!
-            let cancel = buttons.first { $0.keyEquivalent == "\u{1b}" }!
-            precondition(submit.isEnabled == editing)
-            func tryJSON(_ json: String) async throws {
-                editor.string = json
-                editor.didChangeText()
-                try await Task.sleep(for: .milliseconds(80))
-                precondition(submit.isEnabled)
-                _ = submit.sendAction(submit.action, to: submit.target)
-                try await Task.sleep(for: .milliseconds(80))
-                precondition(editor.string == json && !closed && !window.isVisible)
-            }
-            try await tryJSON(editing ? mixed : "{")
-            precondition(saved.isEmpty)
-            if editing {
-                _ = cancel.sendAction(cancel.action, to: cancel.target)
-                precondition(closed && saved.isEmpty)
-            } else {
-                try await tryJSON(mixed)
-                precondition(saved.map(\.config.kind) == [.local, .remote])
             }
         }
 
@@ -3673,13 +3017,14 @@ enum SettingsRegression {
         defer { try? FileManager.default.removeItem(at: root) }
         let model = try AppModel(root: root)
         let window = SettingsEditingWindow(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: false)
-        let editor = ModelProfileEditorDialog(app: model, initialProfileID: nil, onSaved: { _ in }, close: {})
+        let preview = try ConfigurationBackupService.previewImport(
+            from: ConfigurationBackupService.exportData(from: model), sourceFileName: "Asky-Settings.json", currentApp: model)
+        let editor = ConfigurationImportConfirmDialog(preview: preview, mode: .constant(.replace),
+                                                      selection: .constant(BackupSection.all), onConfirm: {}, close: {})
         let alerts = OffscreenAlerts()
         let previous = AppDialog.presenter
         AppDialog.presenter = alerts
         defer { AppDialog.presenter = previous }
-        let conversations = ConversationStore(model.store)
-        _ = try conversations.create(title: "待清空对话")
 
         for scheme in [ColorScheme.light, .dark] {
             window.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
@@ -3702,7 +3047,7 @@ enum SettingsRegression {
             host.layoutSubtreeIfNeeded()
             precondition(!window.isVisible)
             func actions(in view: NSView) -> [LegacyCompatibleButton] {
-                if let button = view as? LegacyCompatibleButton, button.legacyRole != .closeCircle {
+                if let button = view as? LegacyCompatibleButton, button.legacyRole != .closeCircle, !button.keyEquivalent.isEmpty {
                     return [button]
                 }
                 return view.subviews.flatMap { actions(in: $0) }
@@ -3728,11 +3073,8 @@ enum SettingsRegression {
                          abs(pixel.blueComponent - expected.blueComponent) < 0.01,
                          "Unexpected \(scheme) editor background: \(pixel)")
 
-            alerts.response = scheme == .light ? .alertSecondButtonReturn : .alertFirstButtonReturn
-            let outcome = await model.clearConversationHistory()
-            precondition(outcome == (scheme == .light ? .cancelled : .cleared))
-            precondition(conversations.list(limit: 10).isEmpty == (scheme == .dark))
-            guard let alert = alerts.alert else { fatalError("Missing history confirmation") }
+            _ = await AppDialog.present(ClipboardController.makeClearAllAlert(), for: window)
+            guard let alert = alerts.alert else { fatalError("Missing clipboard confirmation") }
             alert.window.appearance = window.appearance
             alert.layout()
             precondition(!alert.window.isVisible && alert.buttons.count == 2)
@@ -3744,321 +3086,7 @@ enum SettingsRegression {
             try image.representation(using: .png, properties: [:])!.write(
                 to: URL(filePath: "build/settings-confirmation-\(scheme).png"))
         }
-        print("Offscreen settings and chat buttons, editor and native history alerts passed in light and dark")
-    }
-
-    private static func waitForConfirmationSheet(in window: NSWindow) async throws -> (confirm: NSButton, cancel: NSButton) {
-        func buttons(in view: NSView) -> [NSButton] {
-            if let button = view as? NSButton { return [button] }
-            return view.subviews.flatMap { buttons(in: $0) }
-        }
-        for _ in 0..<50 {
-            if let sheet = window.attachedSheet, let content = sheet.contentView {
-                let actions = buttons(in: content)
-                if let confirm = actions.first(where: { $0.tag == NSApplication.ModalResponse.alertFirstButtonReturn.rawValue }),
-                   let cancel = actions.first(where: { $0.keyEquivalent == "\u{1b}" }) {
-                    precondition(AppDialogPresenter.shared.activeOverlay(in: window) == nil)
-                    checkNeutralAlert(confirm, cancel)
-                    return (confirm, cancel)
-                }
-            }
-            try await Task.sleep(for: .milliseconds(30))
-        }
-        fatalError("Missing native Settings confirmation sheet")
-    }
-
-    private static func assertClearHistoryDialog(_ model: AppModel) async throws {
-        let conversations = ConversationStore(model.store)
-        let cid = try conversations.create(title: "待清空对话")
-        try conversations.append(conversationID: cid, role: "user", text: "测试消息")
-        precondition(!conversations.list(limit: 10).isEmpty)
-
-        model.settingsTab = SettingsPage.data.rawValue
-        let window = SettingsWindow.make(app: model)
-        let presentation = WindowPresentation()
-        presentation.show(window)
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
-        try await Task.sleep(for: .milliseconds(350))
-
-        func capture(_ name: String) throws {
-            let path = "build/settings-clear-history-\(name).png"
-            let capture = Process()
-            capture.executableURL = URL(filePath: "/usr/sbin/screencapture")
-            capture.arguments = ["-x", "-o", "-l", String(window.windowNumber), path]
-            try capture.run()
-            capture.waitUntilExit()
-            precondition(capture.terminationStatus == 0, "screencapture failed for \(path)")
-        }
-
-        // Open dialog, verify geometry & appearance in both light and dark modes, then cancel.
-        let cancelTask = Task { await model.clearConversationHistory() }
-        let sheet = try await waitForConfirmationSheet(in: window)
-        for (name, appearance) in [("light", "light"), ("dark", "dark")] {
-            model.preferences.appearance = appearance
-            window.appearance = NSAppearance(named: appearance == "dark" ? .darkAqua : .aqua)
-            try await Task.sleep(for: .milliseconds(450))
-            let confirmFrame = sheet.confirm.convert(sheet.confirm.bounds, to: nil)
-            let cancelFrame = sheet.cancel.convert(sheet.cancel.bounds, to: nil)
-            precondition(cancelFrame.maxX < confirmFrame.minX,
-                         "Cancel must sit to the left of Clear for short button labels")
-            try capture(name)
-        }
-        sheet.cancel.performClick(nil)
-        let cancelOutcome = await cancelTask.value
-        precondition(cancelOutcome == .cancelled, "Cancel must report .cancelled outcome")
-        precondition(!conversations.list(limit: 10).isEmpty, "Cancel must preserve conversation history")
-
-        // Re-open and confirm clears conversation history.
-        let confirmTask = Task { await model.clearConversationHistory() }
-        let secondSheet = try await waitForConfirmationSheet(in: window)
-        try await Task.sleep(for: .milliseconds(250))
-        secondSheet.confirm.performClick(nil)
-        let confirmOutcome = await confirmTask.value
-        precondition(confirmOutcome == .cleared, "Confirming must report .cleared outcome")
-        precondition(conversations.list(limit: 10).isEmpty, "Confirming must clear conversation history")
-        window.close()
-        print("Settings clear-history system alert regression passed in light and dark")
-    }
-
-    private static func invokeModelAction(_ title: String, from anchor: SettingsMoreMenuAnchorView) {
-        anchor.openMenu()
-        guard let menu = SettingsMoreMenuPresenter.shared.activeOverlay?.model,
-              let entry = menu.entries.first(where: { $0.title == title && $0.isSelectable }),
-              case .action = entry.kind else {
-            fatalError("Missing model profile action: \(title)")
-        }
-        menu.onInvoke(entry.id)
-    }
-
-    private static func assertModelPicker() async throws {
-        var selected = ["saved"]
-        var calls = 0
-        let picker = ModelPicker(title: L10n.text("模型名"),
-                                 names: Binding(get: { selected }, set: { selected = $0 }), preset: nil) {
-            calls += 1
-            return ["recent-a", "recent-b", "other"]
-        }
-        let host = NSHostingView(rootView: picker.frame(width: 540, height: 560))
-        let window = NSWindow(contentRect: NSRect(origin: .zero, size: host.fittingSize),
-                              styleMask: .borderless, backing: .buffered, defer: false)
-        window.contentView = host
-        func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
-        func settle() async throws {
-            host.layoutSubtreeIfNeeded()
-            try await Task.sleep(for: .milliseconds(400))
-            host.layoutSubtreeIfNeeded()
-            precondition(!window.isVisible && !NSApp.isActive)
-        }
-        func close(_ trigger: SettingsChoiceAnchorView) async throws {
-            trigger.closeMenu()
-            // The session stays mounted through the last frame of its closing animation.
-            for _ in 0..<120 {
-                host.layoutSubtreeIfNeeded()
-                if !trigger.isMenuOpen && !descendants(host).contains(where: { $0 is NSHostingView<ModelPickerOverlay> }) {
-                    precondition(!window.isVisible && !NSApp.isActive)
-                    return
-                }
-                try await Task.sleep(for: .milliseconds(12))
-            }
-            preconditionFailure("Model menu failed to unmount")
-        }
-        try await settle()
-        guard let anchor = descendants(host).compactMap({ $0 as? SettingsChoiceAnchorView }).first else {
-            fatalError("Missing model select")
-        }
-        precondition(calls == 0 && anchor.bounds.width == 260)
-        anchor.openMenu()
-        try await settle()
-        guard let overlay = descendants(host).compactMap({ $0 as? NSHostingView<ModelPickerOverlay> }).first else {
-            fatalError("Missing model menu")
-        }
-        let menu = overlay.rootView.menu
-        precondition(calls == 1 && menu.results == ["saved", "recent-a", "recent-b", "other"])
-        guard let search = descendants(overlay).compactMap({ $0 as? NSTextField }).first else {
-            fatalError("Missing model search field")
-        }
-        let searchPoint = search.convert(CGPoint(x: search.bounds.midX, y: search.bounds.midY), to: nil)
-        precondition(ActionArrowCursor.CursorView.cursor(at: searchPoint, in: window) == .iBeam)
-        let rect = overlay.rootView.geometry.menuRect
-        let expectedHeight = SettingsChoiceMenuPlacement.contentHeight(
-            optionCount: menu.results.count, searchable: true, menuRows: AgentMenuLayout.rows
-        )
-        precondition(rect.height == ceil(expectedHeight) && rect.width == anchor.bounds.width)
-        let rowY = rect.minY + SettingsChoiceLayout.searchHeaderTotalHeight + 4 + SettingsChoiceLayout.rowHeight / 2
-        let rowPoint = overlay.convert(CGPoint(x: rect.midX, y: rowY), to: nil)
-        let blankPoint = overlay.convert(CGPoint(x: rect.midX, y: rect.maxY - 12), to: nil)
-        precondition(ActionArrowCursor.CursorView.cursor(at: rowPoint, in: window) == .arrow)
-        precondition(ActionArrowCursor.CursorView.cursor(at: blankPoint, in: window) == .arrow)
-        menu.query = "RECENT"
-        precondition(menu.highlighted == "recent-a")
-        menu.move(1)
-        precondition(menu.highlighted == "recent-b")
-        menu.choose("recent-b")
-        menu.choose("recent-a")
-        precondition(selected == ["saved", "recent-b", "recent-a"] && menu.expanded && calls == 1)
-        menu.query = " team/manual "
-        menu.choose("team/manual")
-        precondition(menu.query.isEmpty && selected.last == "team/manual")
-        menu.choose("saved")
-        try await close(anchor)
-        precondition(ActionArrowCursor.CursorView.cursor(at: blankPoint, in: window) == nil)
-        precondition(!anchor.isMenuOpen && selected == ["recent-b", "recent-a", "team/manual"])
-        anchor.openMenu()
-        try await settle()
-        precondition(calls == 2)
-        try await close(anchor)
-        for failure in [ModelDiscovery.Failure.missingKey, .http(404)] {
-            let preset = ModelPickerMenu(selected: [], preset: ModelProviderPreset.find("openai"), apply: { _ in })
-            await preset.refresh { throw failure }
-            precondition(!preset.loading && !preset.results.isEmpty)
-            preset.query = "not-a-preset"
-            precondition(preset.results.isEmpty)
-        }
-
-        let flash = "MiniMax-M3.1-Flash"
-        selected = [flash]
-        let dialog = SettingsDialogOverlay(content: AnyView(VStack(spacing: 16) {
-            SecureField("API Key", text: .constant("")).frame(width: 260)
-            ModelPicker(title: L10n.text("模型"), names: Binding(get: { selected }, set: { selected = $0 }),
-                        preset: ModelProviderPreset.find("minimax")) { throw ModelDiscovery.Failure.http(401) }
-        }))
-        dialog.frame = host.bounds
-        host.addSubview(dialog)
-        try await settle()
-        guard let field = descendants(dialog).compactMap({ $0 as? NSTextField }).first,
-              let trigger = descendants(dialog).compactMap({ $0 as? SettingsChoiceAnchorView }).first else {
-            fatalError("Missing provider dialog controls")
-        }
-        let keyPoint = field.convert(CGPoint(x: field.bounds.midX, y: field.bounds.midY), to: nil)
-        precondition(dialog.cursor(at: keyPoint) == .iBeam)
-        trigger.openMenu()
-        try await settle()
-        guard let popup = descendants(host).compactMap({ $0 as? NSHostingView<ModelPickerOverlay> }).first,
-              let input = descendants(popup).compactMap({ $0 as? NSTextField }).first else {
-            fatalError("Missing provider model menu")
-        }
-        let fallback = popup.rootView.menu
-        precondition(!fallback.loading && fallback.results == [flash, "MiniMax-M4"])
-        precondition(!popup.containsSettingsMenuWindowPoint(keyPoint, menuRect: popup.rootView.geometry.menuRect))
-        let inputPoint = input.convert(CGPoint(x: input.bounds.midX, y: input.bounds.midY), to: nil)
-        precondition(dialog.cursor(at: inputPoint) == .iBeam)
-        precondition(dialog.cursor(at: keyPoint) == .arrow)
-        precondition(dialog.cursor(at: CGPoint(x: 12, y: 12)) == .arrow)
-        fallback.choose("MiniMax-M4")
-        precondition(selected == [flash, "MiniMax-M4"])
-        try await close(trigger)
-        precondition(dialog.cursor(at: keyPoint) == .iBeam)
-    }
-
-    private static func assertModelProfileRows() async throws {
-        let api = ModelProfile(provider: "deepseek", configuration: ModelConfiguration(
-            baseURL: URL(string: "https://api.deepseek.com")!, modelName: "deepseek-flash", credentialRef: "test"))
-        let local = ModelProfile.local(.codex, model: LocalAIModel("local-model"))
-        let edit = L10n.text("编辑"), check = L10n.text("检查模型能力"), delete = L10n.text("删除")
-        let name = "glm-5.3-flash"
-        let success = ModelSettingsView.capabilityToast(for: name, capabilities: .init(
-            text: .available, image: .available, tools: .available))
-        precondition(success.kind == .success && success.message.contains(name))
-        precondition(!success.message.contains("✓") && !success.message.contains("\n"))
-        let partial = ModelSettingsView.capabilityToast(for: name, capabilities: .init(
-            text: .available, image: .unavailable, tools: .available))
-        precondition(partial.kind == .warning && partial.message.contains(L10n.text("图像输入")))
-        precondition(!partial.message.contains(L10n.text("工具调用")))
-        let unknown = ModelSettingsView.capabilityToast(for: name, capabilities: .init())
-        precondition(unknown.kind == .warning && unknown.message.contains(L10n.text("未检查")))
-        func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
-
-        var custom = api
-        custom.provider = "custom"
-        custom.configuration.baseURL = URL(string: "https://proxy.example/v1")!
-        precondition(api.providerTitle == "DeepSeek" && local.providerTitle == LocalAIProvider.codex.title)
-        precondition(custom.providerTitle == "proxy.example")
-        for profile in [api, custom, local] {
-            var actions: [String] = []
-            let row = ModelProfileRow(
-                profile: profile, checking: false, onCheck: { actions.append(check) },
-                onEdit: { actions.append(edit) }, onDelete: { actions.append(delete) }
-            )
-            let host = NSHostingView(rootView: row.settingsCardRow().frame(width: 519, height: 200))
-            let window = NSWindow(contentRect: NSRect(origin: .zero, size: host.fittingSize),
-                                  styleMask: .borderless, backing: .buffered, defer: false)
-            window.contentView = host
-            try await Task.sleep(for: .milliseconds(150))
-            host.layoutSubtreeIfNeeded()
-            let views = descendants(host)
-            let anchors = views.compactMap { $0 as? SettingsMoreMenuAnchorView }
-            let expected = profile == local ? [check, delete] : [edit, check, delete]
-            precondition(anchors.count == 1 && anchors[0].itemTitles == expected)
-            precondition(!views.contains { $0 is SettingsChoiceAnchorView })
-            for title in expected {
-                invokeModelAction(title, from: anchors[0])
-                try await Task.sleep(for: .milliseconds(250))
-            }
-            precondition(actions == expected && !window.isVisible && !NSApp.isActive)
-        }
-    }
-
-    private static func assertModelProfileDeleteDialog(_ model: AppModel) async throws {
-        AppDialogPresenter.installIfNeeded()
-        let first = ModelProfile(
-            provider: "deepseek",
-            configuration: ModelConfiguration(
-                baseURL: URL(string: "https://api.deepseek.com")!,
-                modelName: "deepseek-flash",
-                credentialRef: "test-delete-dialog-1"
-            )
-        )
-        let second = ModelProfile(
-            provider: "glm",
-            configuration: ModelConfiguration(
-                baseURL: URL(string: "https://open.bigmodel.cn/api/paas/v4")!,
-                modelName: "glm-5.3-flash",
-                credentialRef: "test-delete-dialog-2"
-            )
-        )
-        model.modelProfileCatalog = ModelProfileCatalog(profiles: [first, second], activeID: first.id)
-        model.settingsTab = SettingsPage.model.rawValue
-
-        let window = SettingsWindow.make(app: model)
-        window.isReleasedWhenClosed = false
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
-        defer { window.close() }
-        try await Task.sleep(for: .milliseconds(350))
-
-        func requestDelete() {
-            func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
-            guard let content = window.contentView else { fatalError("Missing settings window contentView") }
-            content.layoutSubtreeIfNeeded()
-            let views = descendants(content)
-            let anchors = views.compactMap { $0 as? SettingsMoreMenuAnchorView }
-                .filter { $0.itemTitles.contains(L10n.text("删除")) }
-                .sorted { $0.convert($0.bounds, to: content).midY < $1.convert($1.bounds, to: content).midY }
-            guard anchors.count == 2, let anchor = content.isFlipped ? anchors.last : anchors.first else {
-                fatalError("Missing target provider actions")
-            }
-            invokeModelAction(L10n.text("删除"), from: anchor)
-        }
-
-        // 1. Clicking Cancel keeps both profiles.
-        requestDelete()
-        let cancelSheet = try await waitForConfirmationSheet(in: window)
-        cancelSheet.cancel.performClick(nil)
-        try await Task.sleep(for: .milliseconds(250))
-        precondition(model.modelProfileCatalog.profiles.count == 2,
-                     "Cancelling delete confirmation must keep both model profiles")
-
-        // 2. Clicking Delete removes the targeted profile via appDialog's derived Binding.
-        requestDelete()
-        let confirmSheet = try await waitForConfirmationSheet(in: window)
-        confirmSheet.confirm.performClick(nil)
-        for _ in 0..<50 where model.modelProfileCatalog.profiles.count != 1 {
-            try await Task.sleep(for: .milliseconds(30))
-        }
-        precondition(model.modelProfileCatalog.profiles.map(\.id) == [first.id],
-                     "Confirming delete dialog must remove the targeted model profile (remaining: \(model.modelProfileCatalog.profiles.map(\.configuration.modelName)))")
-        print("Settings model profile delete confirmation dialog regression passed")
+        print("Offscreen settings buttons, dialog and native clipboard alerts passed in light and dark")
     }
 
     private static func assertOutsideClickDismissal(_ model: AppModel) async throws {
@@ -4120,7 +3148,7 @@ enum SettingsRegression {
                      "Opening Clipboard while Settings is open must keep Settings open and show Clipboard (settingsVisible=\(controller.isVisible), clipboardVisible=\(clipboard.isVisible), key=\(String(describing: NSApp.keyWindow)))")
         clipboard.hide()
 
-        let agent = AgentWindow(contentRect: NSRect(x: 460, y: 220, width: 420, height: 320),
+        let agent = KeyableWindow(contentRect: NSRect(x: 460, y: 220, width: 420, height: 320),
                                 styleMask: [.borderless, .miniaturizable, .fullSizeContentView],
                                 backing: .buffered, defer: false)
         agent.isReleasedWhenClosed = false
@@ -4128,7 +3156,7 @@ enum SettingsRegression {
         presentation.show(agent)
         try await Task.sleep(for: .milliseconds(250))
         precondition(controller.isVisible && agent.isVisible && agent.alphaValue == 1 && agent.isKeyWindow,
-                     "Opening AI window while Settings is open must keep Settings open and make AI window key (settingsVisible=\(controller.isVisible), agentVisible=\(agent.isVisible), key=\(agent.isKeyWindow))")
+                     "Opening another window while Settings is open must keep Settings open and make it key (settingsVisible=\(controller.isVisible), agentVisible=\(agent.isVisible), key=\(agent.isKeyWindow))")
 
         // When Settings is tucked behind an external app's window, activating for AI must anchor
         // Settings below that external window rather than pulling it up behind AI; when Settings
@@ -4270,7 +3298,7 @@ enum SettingsRegression {
 
     private static func assertReopenBackgroundAnchorsOffscreen() {
         let presentation = WindowPresentation()
-        let agent = AgentWindow(
+        let agent = KeyableWindow(
             contentRect: NSRect(x: -10_000, y: -10_000, width: 320, height: 240),
             styleMask: [.borderless, .miniaturizable, .fullSizeContentView],
             backing: .buffered,
@@ -4369,10 +3397,8 @@ enum SettingsRegression {
     }
 
     private static func assertSubpageStackTransitions(_ model: AppModel) async throws {
-        try model.memory.ensureExists()
-        try model.memory.add("Asky 设置多级导航验证")
         model.preferences.appearance = "dark"
-        model.settingsTab = SettingsPage.data.rawValue
+        model.settingsTab = SettingsPage.windows.rawValue
         let window = SettingsWindow.make(app: model)
         let presentation = WindowPresentation()
         presentation.show(window)
@@ -4408,22 +3434,20 @@ enum SettingsRegression {
         }
 
         let suffix = " — \(NSLocalizedString("Asky 设置", comment: ""))"
-        precondition(window.title == "\(SettingsPage.data.title)\(suffix)",
+        precondition(window.title == "\(SettingsPage.windows.title)\(suffix)",
                      "Level 1 title mismatch: \(window.title)")
 
-        // Level 1 -> Level 2 (记忆 card is the second card of AgentIdentityCardsRow)
         let detailOriginX: CGFloat = SettingsMetrics.sidebarWidth
-        let detailWidth = window.contentLayoutRect.width - detailOriginX
-        clickWindowPoint(x: detailOriginX + detailWidth * 0.75, yFromTop: 150)
+        model.settingsRouter.extensionPath = [.windowRooms]
         try await Task.sleep(for: .milliseconds(350))
-        precondition(window.title == "\(NSLocalizedString("记忆", comment: ""))\(suffix)",
+        precondition(window.title == "\(NSLocalizedString("多窗口场景", comment: ""))\(suffix)",
                      "Level 2 title mismatch: \(window.title)")
         try capture("l2-settled")
 
         // Level 2 -> Level 1 (back button)
         clickWindowPoint(x: detailOriginX + 29, yFromTop: 26)
         try await Task.sleep(for: .milliseconds(350))
-        precondition(window.title == "\(SettingsPage.data.title)\(suffix)",
+        precondition(window.title == "\(SettingsPage.windows.title)\(suffix)",
                      "Pop to Level 1 title mismatch: \(window.title)")
 
         print("Settings multi-level subpage stack transitions regression passed")
@@ -4442,8 +3466,6 @@ enum SettingsRegression {
         p.windowManagementEnabled = true
         p.pluginHotKeys["missing/main"] = key
         p.snippetHotKeys["missing"] = key
-        p.quickActions.actions[0].shortcut = key
-        p.quickActions.enabled = false
         p.hiddenApplicationPaths.insert(path)
         p.applicationHotKeys[path] = key
         p.systemSettingHotKeys[pane] = key
@@ -4480,16 +3502,6 @@ enum SettingsRegression {
         model.preferences.menuSearchHotKey = .init(code: spec.code, modifiers: spec.modifiers, label: spec.label)
         precondition(!coordinator.applyWindowPreset(.rectangle, confirming: plan))
         precondition(coordinator.windowPresetPlan(.rectangle).skipped.contains(.leftHalf))
-
-        let writes = model.capabilitySettingsWrites
-        var order: [Int] = []
-        writes.enqueue {
-            try? await Task.sleep(for: .milliseconds(20))
-            order.append(1)
-        }
-        writes.enqueue { order.append(2) }
-        await writes.pending?.value
-        precondition(order == [1, 2] && writes.pending == nil)
     }
 
     private static func assertSharedKeywords(_ model: AppModel) throws {
@@ -4497,7 +3509,7 @@ enum SettingsRegression {
         defer { model.preferences = saved }
         model.preferences.disabledBuiltInCommands = []
         let commands = model.commandCoordinator
-        for id in ["go", "yt", "files", "applications", "link", "ai"] {
+        for id in ["go", "yt", "files", "applications", "link"] {
             _ = try commands.saveLauncherKeyword("Same", for: id).get()
         }
         let link = Quicklink(name: "Example", template: "https://example.org/{query}", keyword: "same")
@@ -4505,15 +3517,15 @@ enum SettingsRegression {
         model.preferences.aliases = ["A", "B"].map { LauncherAlias(alias: "same", kind: "shortcut", target: $0) }
         let launcher = LauncherModel(app: model, searchProviders: [])
         launcher.inputText = "SAME"
-        let matches = launcher.results.prefix(9)
+        let matches = launcher.results.prefix(8)
         precondition(matches.filter { $0.target.kind == "launcher-alias" }.count == 2)
         precondition(matches.filter { $0.target.kind == "keyword-match" }.count == 2)
-        precondition(matches.filter { $0.target.kind == "search-command" }.count == 4)
+        precondition(matches.filter { $0.target.kind == "search-command" }.count == 3)
         precondition(matches.contains { $0.target.identifier == link.id.uuidString })
-        for id in ["yt", "go", "files", "applications", "ai", "link", link.id.uuidString] {
+        for id in ["yt", "go", "files", "applications", "link", link.id.uuidString] {
             launcher.setFilter(.all, query: "")
             launcher.inputText = "same demo"
-            precondition(!launcher.hasScope && launcher.results.count == 9)
+            precondition(!launcher.hasScope && launcher.results.count == 8)
             guard let row = launcher.results.first(where: {
                 $0.target.identifier == id || launcher.builtInCommandIDs[$0.id] == id
             }) else { preconditionFailure("Missing choice for \(id)") }
@@ -4523,7 +3535,6 @@ enum SettingsRegression {
             case "yt", "go":
                 precondition(launcher.commandInput?.command.urlTemplate == KeywordCommand.builtIn.first { $0.keyword == id }?.urlTemplate)
             case "files", "applications": precondition(launcher.filter.rawValue == id)
-            case "ai": precondition(launcher.isAIScope)
             case "link": precondition(launcher.isLinkScope)
             default: precondition(launcher.quicklinkScope?.id == link.id)
             }
@@ -4536,9 +3547,9 @@ enum SettingsRegression {
         let commands = model.commandCoordinator
         let owners: [KeywordOwner] = [
             .windowCommand(WindowTilingCommandID.leftHalf.rawValue), .systemAction(SystemActionID.darkMode.rawValue),
-            .systemSetting(SystemSettingID.trackpad.rawValue), .settingsPage(SettingsTab.model.rawValue)
+            .systemSetting(SystemSettingID.trackpad.rawValue), .settingsPage(SettingsTab.general.rawValue)
         ]
-        let others: [KeywordOwner] = [.launcher("ai"), .terminal, .room(UUID()), .quickAction("test"), .alias(UUID()),
+        let others: [KeywordOwner] = [.launcher("link"), .terminal, .room(UUID()), .alias(UUID()),
                                       .quicklink(UUID()), .plugin("demo/main"), .snippet(nil)]
         for owner in owners {
             precondition(commands.saveAlias("UniqueTest", for: owner) == .success("UniqueTest"))
@@ -4556,8 +3567,8 @@ enum SettingsRegression {
         precondition(SettingsSearchIndex.search("clipboard", app: model).filter {
             $0.destination == model.searchCommandDestination("clipboard")
         }.count == 1)
-        let labels = Set(DataAndMCPSettingsView.sourceLabels.map { $0.0 })
-        precondition(labels.isSuperset(of: DataAndMCPSettingsView.exposableSources))
+        let labels = Set(MCPSettingsView.sourceLabels.map { $0.0 })
+        precondition(labels.isSuperset(of: MCPSettingsView.exposableSources))
     }
 
     private static func assertModuleTitleCollapse(_ model: AppModel) async throws {
@@ -4720,7 +3731,7 @@ enum SettingsRegression {
         let root = FileManager.default.temporaryDirectory.appending(path: "Asky-usage-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }
         let model = try AppModel(root: root)
-        precondition(SettingsSidebarGroup.system.tabs == [.extensions, .usage, .backup, .about])
+        precondition(SettingsSidebarGroup.system.tabs == [.mcp, .extensions, .usage, .backup, .about])
         precondition(SettingsSearchIndex.search("usage", app: model).contains { $0.destination == .tab(.usage) })
         precondition(SettingsPageCommands.allTabs.contains(.usage))
         assertModuleHeader(.usage)
@@ -4733,42 +3744,42 @@ enum SettingsRegression {
         func date(_ offset: Int) -> Date { calendar.date(byAdding: .day, value: offset, to: now)! }
         var records = [UsageDay(date: date(-160), launcher: 1),
                        UsageDay(date: date(-7), launcher: 4),
-                       UsageDay(date: date(-6), questions: 3),
-                       UsageDay(date: now, launcher: 10, questions: 2)]
+                       UsageDay(date: date(-6), launcher: 3),
+                       UsageDay(date: now, launcher: 10)]
         let leap = calendar.date(from: DateComponents(year: 2024, month: 2, day: 29, hour: 12))!
         let extreme = UsageSnapshot(records: [
-            UsageDay(date: leap, launcher: .max, questions: .min),
-            UsageDay(date: calendar.startOfDay(for: leap), launcher: 1, questions: .max),
-            UsageDay(date: leap.addingTimeInterval(-86400), launcher: 1, questions: 2),
+            UsageDay(date: leap, launcher: .max),
+            UsageDay(date: calendar.startOfDay(for: leap), launcher: 1),
+            UsageDay(date: leap.addingTimeInterval(-86400), launcher: 1),
             UsageDay(date: leap.addingTimeInterval(-172800), launcher: -1),
             UsageDay(date: leap.addingTimeInterval(86400), launcher: 10)
         ], period: .year, page: 0, now: leap, calendar: calendar)
         precondition(UsageCount(.min).display == UsageCount(0).display)
-        precondition(extreme.activeDays == 2 && extreme.launches == .max && extreme.questions == .max)
-        precondition(extreme.days[136].total == .max && extreme.level(extreme.days[136]) == 4)
-        precondition(extreme.days[137].total == 0 && extreme.days[134].launcher == 0)
+        precondition(extreme.activeDays == 2 && extreme.launches == .max)
+        precondition(extreme.days[136].launcher == .max && extreme.level(extreme.days[136]) == 4)
+        precondition(extreme.days[137].launcher == 0 && extreme.days[134].launcher == 0)
         precondition(ChatShareCardRenderer.renderPNG(usage: extreme, appearance: ShareCardAppearance.allCases[0]) != nil)
         let week = UsageSnapshot(records: records, period: .week, page: 0, now: now, calendar: calendar)
-        precondition(week.launches == 10 && week.questions == 5 && week.activeDays == 2)
+        precondition(week.launches == 13 && week.activeDays == 2)
         precondition(week.days.count == 140 && calendar.component(.weekday, from: week.days[0].date) == 2)
         precondition(week.days.filter { $0.date > week.today }.count == 3)
         precondition(week.canGoBack)
         let day = week.days[136]
-        precondition(day.total == 12 && week.level(day) == 2)
-        precondition(day.usageMetrics.map(\.label) == [L10n.text("总数"), "Launcher", "AI"])
-        precondition(day.usageMetrics.map(\.value) == [12, 10, 2].map { $0.formatted() })
+        precondition(day.launcher == 10 && week.level(day) == 2)
+        precondition(day.usageMetrics.map(\.label) == [L10n.text("启动器呼出次数")])
+        precondition(day.usageMetrics.map(\.value) == [10.formatted()])
         let idle = week.days[135]
         precondition(week.level(idle) == 0)
         let zero = 0.formatted()
-        precondition(idle.usageMetrics.map(\.value) == [zero, zero, zero])
-        precondition(week.level(UsageDay(date: now, launcher: 4, questions: 1)) == 2)
+        precondition(idle.usageMetrics.map(\.value) == [zero])
+        precondition(week.level(UsageDay(date: now, launcher: 5)) == 2)
         let past = UsageSnapshot(records: records, period: .all, page: 1, now: now, calendar: calendar)
-        precondition(!past.canGoBack && past.launches == 15 && past.questions == 5 && past.activeDays == 4)
+        precondition(!past.canGoBack && past.launches == 18 && past.activeDays == 4)
         precondition(calendar.date(byAdding: .day, value: 1, to: past.days.last!.date) == week.days.first!.date)
         let empty = UsageSnapshot(records: [], period: .today, page: 0)
         precondition(empty.activeDays == 0 && empty.launches == 0 && !empty.canGoBack)
         records.removeAll()
-        precondition(week.questions == 5)
+        precondition(week.launches == 13)
         let month = UsageSnapshot(records: [UsageDay(date: date(-30), launcher: 2),
                                             UsageDay(date: date(-29), launcher: 1)],
                                   period: .month, page: 0, now: now, calendar: calendar)
@@ -4776,25 +3787,18 @@ enum SettingsRegression {
         let usage = UsageStore(model.store.db)
         let today = Date()
         try model.store.db.transaction {
-            let conversations = ConversationStore(model.store)
-            let conversation = try conversations.create(title: "Usage")
             for day in 0..<140 {
                 let when = Calendar.current.date(byAdding: .day, value: -day, to: today)!
                 for _ in 0..<((day * 17) % 41) { try usage.recordLauncherOpen(at: when) }
-                if day % 2 == 0 {
-                    try conversations.append(conversationID: conversation, role: "user", text: "Test", now: when)
-                }
             }
         }
         let report = UsageSnapshot(records: try usage.days(), period: .all, page: 0, now: today)
-        precondition(report.questions == 70 && report.launches == 2804 && report.activeDays == 138)
+        precondition(report.launches == 2804 && report.activeDays == 136)
         for appearance in ShareCardAppearance.allCases {
             guard let data = ChatShareCardRenderer.renderPNG(usage: report, appearance: appearance),
                   let image = NSBitmapImageRep(data: data) else { fatalError("Missing usage PNG") }
             precondition(image.pixelsWide == 1200 && image.pixelsHigh > 800)
             try data.write(to: URL(filePath: "build/usage-share-\(appearance.rawValue).png"))
-            guard let reply = ChatShareCardRenderer.renderPNG(text: "Hello", appearance: appearance),
-                  NSBitmapImageRep(data: reply)?.pixelsWide == 1200 else { fatalError("Missing chat PNG") }
         }
 
         let window = SettingsWindow.make(app: model)
@@ -4942,113 +3946,6 @@ enum SettingsRegression {
         precondition(stateModel.syncRevision(for: .darkMode) == darkRev)
     }
 
-    private static func assertMCPServiceIcons() {
-        let figma = "/Applications/Figma.app"
-        let paths = ["figma": figma, "visual studio code": "/Applications/Visual Studio Code.app"]
-        let desktop = ExternalMCPServerConfig(name: "Figma Desktop", kind: .remote)
-        precondition(desktop.applicationPath(in: paths) == figma)
-        precondition(desktop.applicationPath(in: ["figma": figma, "figma desktop": "exact"]) == "exact")
-        let local = ExternalMCPServerConfig(name: "mcp-server-Visual_Studio_Code", kind: .local)
-        precondition(local.applicationPath(in: paths) == paths["visual studio code"])
-        let bundled = ExternalMCPServerConfig(name: "Design", kind: .local, command: figma + "/Contents/MacOS/server")
-        precondition(bundled.applicationPath(in: paths) == figma)
-        precondition(bundled.applicationPath(in: [:]) == nil)
-        precondition(ExternalMCPServerConfig(name: "Figma Files", kind: .remote).applicationPath(in: paths) == nil)
-        precondition(NSImage(named: SettingsTab.mcp.iconAsset) != nil && NSImage(named: "AskyLogo") != nil)
-    }
-
-    private static func assertExternalMCPTools(_ model: AppModel) throws {
-        func tool(_ name: String, read: Bool? = nil, destructive: Bool? = nil,
-                  description: String = "") throws -> ExternalMCPTool {
-            var fields: [String: JSONValue] = [
-                "serverID": "fixture", "serverName": "Design", "remoteName": .string(name),
-                "exposedToolName": .string("mcp_design__" + name), "description": .string(description),
-                "inputSchema": [:]
-            ]
-            fields["readOnlyHint"] = read.map(JSONValue.bool)
-            fields["destructiveHint"] = destructive.map(JSONValue.bool)
-            return try JSONDecoder().decode(ExternalMCPTool.self, from: JSONValue.object(fields).canonicalData())
-        }
-
-        let required = ExternalMCPServerStatus.needsAuthorization("fixture")
-        let label = ExternalMCPStatusLabel(status: required).presentation
-        precondition(label.title == L10n.text("需授权") && label.tone == .warning)
-        let authorizingLabel = ExternalMCPStatusLabel(status: required, authorizing: true).presentation
-        precondition(authorizingLabel.title == L10n.text("授权中") && authorizingLabel.tone == .warning)
-        precondition(mcpServerSummary(enabled: true, status: required, authorizing: false) == L10n.text("需授权"))
-        precondition(mcpServerSummary(enabled: true, status: required, authorizing: true) == L10n.text("授权中"))
-        precondition(mcpServerSummary(enabled: true, status: .failed("err"), authorizing: false) == L10n.text("连接失败"))
-        precondition(mcpServerSummary(enabled: true, status: .connecting, authorizing: false) == L10n.text("连接中"))
-        precondition(mcpServerSummary(enabled: true, status: .connected(tools: [], connectedAt: Date()), authorizing: false) == L10n.text("已启用"))
-        precondition(mcpServerSummary(enabled: false, status: required, authorizing: false) == L10n.text("未启用"))
-        var server = ExternalMCPServerConfig(name: "Remote", kind: .remote)
-        func state(_ status: ExternalMCPServerStatus, challenged: Bool = false, credential: Bool = false,
-                   authorizing: Bool = false) -> MCPServerState {
-            MCPServerState(server: server, status: status, challenged: challenged,
-                           hasCredential: credential, authorizing: authorizing)
-        }
-        let connected = ExternalMCPServerStatus.connected(tools: [], connectedAt: Date())
-        precondition(!state(connected).supportsOAuth && state(connected).showsTools)
-        precondition(!state(.failed("err")).supportsOAuth)
-        precondition(state(required).supportsOAuth && !state(required).showsTools)
-        precondition(state(required, credential: true).authorizationSummary == L10n.text("需授权"))
-        precondition(state(.disconnected, challenged: true).supportsOAuth)
-        precondition(state(connected, credential: true).authorizationSummary == L10n.text("已授权"))
-        precondition(state(connected, authorizing: true).showsTools)
-        precondition(state(required, authorizing: true).authorizationSummary == L10n.text("授权中"))
-        server.oauth = .init(clientID: "test")
-        precondition(state(.disabled).supportsOAuth)
-        server.headerKeys = ["aUtHoRiZaTiOn"]
-        precondition(!state(required, challenged: true).supportsOAuth)
-        server = .init(name: "Local", kind: .local)
-        precondition(!state(.disconnected).supportsOAuth && state(.disconnected).showsTools)
-        precondition(required.authorizationDetail == "fixture")
-        precondition(ExternalMCPServerStatus.disconnected.authorizationDetail == nil)
-        let json = #"{"name":"mock","url":"https://example.com/mcp","oauth":{"clientId":"client","scopes":["read","write"],"clientSecret":"private-value"}}"#
-        let entry = try ExternalMCPConfigJSON.parse(json)[0]
-        var draft = MCPDraft(entry)
-        let serialized = try ExternalMCPConfigJSON.serialize([draft.server()])
-        let restored = try ExternalMCPConfigJSON.parse(serialized)[0]
-        precondition(restored.config.oauth == entry.config.oauth && !serialized.contains("private-value"))
-        draft.clientID = ""
-        draft.scopes = ""
-        let reset = try draft.server()
-        precondition(reset.config.oauth == .init())
-        draft.kind = .local
-        let local = try draft.server()
-        precondition(local.config.oauth == nil)
-
-        let hints: [Bool?] = [nil, false, true]
-        for readHint in hints {
-            for destructive in hints {
-                let sample = try tool("sample", read: readHint, destructive: destructive)
-                let expected: MCPToolPermission = destructive == true ? .destructive : (readHint == true ? .readOnly : .write)
-                precondition(sample.permission == expected)
-            }
-        }
-
-        let prompt = String(repeating: "Read the design document.\n", count: 70)
-        let many = try (0..<500).map { try tool("tool_\($0)", read: $0.isMultiple(of: 2), description: prompt) }
-
-        func headerSize(_ count: Int) -> CGSize {
-            let state = MCPServerState(status: .connected(tools: Array(many.prefix(count)), connectedAt: Date()))
-            let header = ExternalMCPToolsHeader(app: model, state: state, id: "fixture")
-            return NSHostingView(rootView: header.fixedSize()).fittingSize
-        }
-        precondition(headerSize(1) == headerSize(500), "The tools header must stay the same for long lists")
-
-        func listHeight(_ count: Int) -> CGFloat {
-            let list = MCPToolList(tools: Array(many.prefix(count)), disabled: []) { _, _ in }
-            let host = NSHostingView(rootView: list.frame(width: 480))
-            return host.fittingSize.height
-        }
-        let eight = listHeight(8), nine = listHeight(9), ten = listHeight(10)
-        precondition(abs((nine - eight) - (ten - nine)) <= 1,
-                     "Each additional tool must add exactly one row to the card")
-        precondition(listHeight(20) - ten >= 10 * SettingsMetrics.rowMinHeight,
-                     "Additional tools must extend the settings page without a separate scrolling area")
-    }
-
     private static func assertSettingsZoom(_ window: NSWindow) {
         let available = NSRect(x: 0, y: 109, width: 1470, height: 814)
         let initialFrame = NSRect(x: 335, y: 169, width: 800, height: 720)
@@ -5087,8 +3984,6 @@ enum SettingsRegression {
     }
 
     private static func assertSettingsArchitecture(_ model: AppModel) async throws {
-        assertMCPServiceIcons()
-        try assertExternalMCPTools(model)
         // 1. Sidebar ownership and declarative extension registry parity
         let allGroupedTabs = SettingsSidebarGroup.allCases.flatMap(\.tabs)
         precondition(allGroupedTabs.count == Set(allGroupedTabs).count,
@@ -5305,7 +4200,7 @@ enum SettingsRegression {
         model.settingsTab = "windows"
         precondition(router.selectedTab == .windows && router.extensionPath.isEmpty)
         model.settingsTab = "mcp"
-        precondition(router.selectedTab == .mcp && router.dataAndMCPSection == .mcp,
+        precondition(router.selectedTab == .mcp && router.mcpPath.isEmpty,
                      "Legacy 'mcp' links must open the MCP page")
         model.settingsTab = "aliases"
         precondition(router.selectedTab == .apps && router.extensionPath.isEmpty && router.commandsTab == .app,
@@ -5313,14 +4208,11 @@ enum SettingsRegression {
         model.editCommand("go")
         precondition(router.selectedTab == .chrome && router.extensionPath == [.builtInWebSearch] && router.highlightTargetID == "command-go",
                      "editCommand('go') must reveal Google in Browser Search")
-        model.openSettings(.data, agentRoute: .soul)
-        precondition(router.selectedTab == .agent && router.pendingAgentRoute == .soul,
-                     "openSettings(.data, agentRoute: .soul) must route to Agent + Soul")
         router.selectTab(.extensions)
         precondition(router.selectedTab == .extensions && router.extensionPath.isEmpty,
                      "Selecting Extensions must show the plugin catalog")
 
-        precondition(SettingsSidebarGroup.allCases.count == 5)
+        precondition(SettingsSidebarGroup.allCases.count == 4)
         let navigation = SettingsRouter()
         for feature in BuiltInSearchFeature.allCases {
             navigation.navigate(to: .extensionModule(feature.module))
@@ -5363,15 +4255,11 @@ enum SettingsRegression {
         precondition(pinyinResults.contains(where: { $0.id == "ext-windows" || $0.id == "windows-options" }),
                      "Pinyin search 'chuangkou' must match Window Management")
         let englishResults = SettingsSearchIndex.search("mcp", app: model)
-        precondition(englishResults.contains(where: { $0.id == "mcp-instances" }),
-                     "English search 'mcp' must surface External MCP")
-        precondition(englishResults.contains { $0.destination == .dataAndMCP(.mcp, route: .askyMCP) })
-        router.navigate(to: .dataAndMCP(.mcp, route: .addExternalMCP))
-        precondition(router.activePageTitle == L10n.text("添加 MCP 服务"))
-        router.navigate(to: .dataAndMCP(.mcp, route: .editExternalMCP(id: "fixture")))
-        precondition(router.activePageTitle == L10n.text("编辑 MCP 服务"))
-        router.navigate(to: .dataAndMCP(.mcp))
-        precondition(router.dataAndMCPPath.isEmpty)
+        precondition(englishResults.contains(where: { $0.id == "asky-mcp" }), "English search 'mcp' must surface Asky MCP")
+        router.navigate(to: .mcp(route: .notesFolders))
+        precondition(router.selectedTab == .mcp && router.mcpPath == [.notesFolders])
+        router.navigate(to: .mcp())
+        precondition(router.mcpPath.isEmpty)
         let authorResults = SettingsSearchIndex.search("Niall", app: model)
         precondition(authorResults.contains(where: { $0.id == "about-author" }),
                      "Search 'Niall' must find merged About Author section")
@@ -5390,7 +4278,7 @@ enum SettingsRegression {
                      "Window command shortcut must detect conflict with local shortcuts (got \(String(describing: windowVsLocal)))")
         let globalVsLauncher = ShortcutCoordinator.conflictingTitle(
             in: model.preferences,
-            for: .global(.agent),
+            for: .global(.clipboard),
             code: model.preferences.hotKeyCode,
             modifiers: model.preferences.hotKeyModifiers
         )
@@ -5399,9 +4287,9 @@ enum SettingsRegression {
 
         // 5. Unified CommandCoordinator validation
         let cmdCoord = model.commandCoordinator
-        precondition(cmdCoord.launcherKeywordProblem("", excludingCommandID: "ai") != nil)
-        precondition(cmdCoord.launcherKeywordProblem("a b", excludingCommandID: "ai") != nil)
-        precondition(cmdCoord.launcherKeywordProblem(model.settings.terminalCommandKeyword, excludingCommandID: "ai") == nil)
+        precondition(cmdCoord.launcherKeywordProblem("", excludingCommandID: "link") != nil)
+        precondition(cmdCoord.launcherKeywordProblem("a b", excludingCommandID: "link") != nil)
+        precondition(cmdCoord.launcherKeywordProblem(model.settings.terminalCommandKeyword, excludingCommandID: "link") == nil)
 
         try await assertBindingAvailability(model)
         assertKeywordOwners(model)

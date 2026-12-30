@@ -90,31 +90,6 @@ enum SettingsCellRegression {
         let row = Int(SettingsMetrics.singleLineRowHeight * 2)
         precondition(heights.allSatisfy { $0 == row }, "Unexpected row heights: \(heights)")
 
-        // Measure the production toggle and the heading immediately below it.
-        let quick = try await snapshot("quick-actions", scheme, QuickActionsSettingsView(app: app)
-            .toggleStyle(.settingsSwitch)
-            .frame(width: SettingsMetrics.detailMinimumWidth, height: 520))
-        let canvasRed = quick.colorAt(x: 0, y: 10)!.redComponent
-        let edges = (0..<quick.pixelsHigh).filter {
-            abs(quick.colorAt(x: inset, y: $0)!.redComponent - canvasRed) > 0.015
-        }
-        guard let start = edges.first, edges.count > row else { fatalError("Missing Quick Actions cards") }
-        precondition(edges[row - 1] == start + row - 1 && edges[row] > start + row,
-                     "Enable Quick Actions must occupy one 56 pt row")
-        func headingInk(_ image: NSBitmapImageRep, _ range: Range<Int>) -> CGFloat {
-            range.map { y in
-                ((inset + 2)..<(inset + 202)).map { x in
-                    abs(image.colorAt(x: x, y: y)!.redComponent - canvasRed)
-                }.max()!
-            }.max()!
-        }
-        let headerInk = headingInk(quick, (start + row)..<edges[row])
-        let disabledInk = headingInk(bitmap, cards[3].upperBound..<commands.lowerBound)
-        let expected = (scheme == .dark ? 1 - canvasRed : canvasRed) * (scheme == .dark ? 0.42 : 0.40)
-        precondition(abs(headerInk - expected) < 0.05, "Unexpected section header contrast \(headerInk)")
-        precondition(abs(headerInk - disabledInk) < 0.02, "Disabled rows dimmed the heading")
-        print("\(scheme) Enable Quick Actions \(row) px, heading ink \(headerInk)")
-
         let export = try await snapshot("backup-export", scheme, BackupExportHeader(
             selection: .constant(BackupSection.all), export: {})
             .settingsCardRow().frame(width: SettingsMetrics.detailMinimumWidth))
@@ -234,7 +209,7 @@ enum SettingsCellRegression {
             app.panelHotKeyStatuses[.windowManagement] = app.hotKeyStatus
             permission.states[.accessibility] = failed ? .denied : .authorized
             let sync = iCloudSyncViewState(isEnabled: true, syncNotepad: false, syncSnippets: false,
-                syncMemory: false, syncSettings: false, displayState: state, backendKind: .iCloudDrive,
+                syncSettings: false, displayState: state, backendKind: .iCloudDrive,
                 canEnable: available, lastSyncedAt: nil, pendingCount: failed ? 3 : 0)
             let page = SettingsForm {
                 Section {
@@ -242,8 +217,6 @@ enum SettingsCellRegression {
                     GlobalShortcutRow(app: app, slot: .windowSearch)
                     PanelShortcutRow(app: app, panel: .windowManagement)
                     PermissionSettingsRow(permission: .accessibility, model: permission, toast: toast)
-                    ExternalMCPToolsSection(app: app, state: MCPServerState(status: failed ? .failed("offline") : .disconnected),
-                                            id: "offline")
                 }
                 iCloudSyncSettingsView(state: sync, actions: actions, router: app.settingsRouter)
             }
@@ -281,25 +254,12 @@ enum SettingsCellRegression {
 
     /// Compose native rows without starting a provider probe or opening a folder.
     private static func buttonSamples(_ app: AppModel, scheme: ColorScheme, compact: Bool) -> some View {
-        func provider(_ id: LocalAIProvider, installed: Bool) -> some View {
-            LocalAIProviderRow(app: app, provider: id, result: .constant(nil))
-                .settingsRow(installed: installed).settingsCardRow()
-        }
         return VStack(spacing: SettingsMetrics.sectionSpacing) {
             HStack {
                 Text(L10n.text("已保存笔记", table: .notepad))
                 Spacer()
                 SettingsButton(L10n.text("清空")) {}
             }.settingsCardRow().settingsCardSurface()
-            VStack(spacing: 0) {
-                provider(.codex, installed: true)
-                SettingsCardDivider()
-                provider(.claude, installed: true)
-                SettingsCardDivider()
-                provider(.cursor, installed: false)
-                SettingsCardDivider()
-                provider(.opencode, installed: false)
-            }.settingsCardSurface()
             VStack(spacing: 0) {
                 HStack {
                     Text(L10n.text("保存位置"))
@@ -313,7 +273,7 @@ enum SettingsCellRegression {
                 }.settingsCardRow()
                 if !compact {
                     SettingsCardDivider()
-                    SettingsNavigationRow("Asky MCP", value: mcpEnabledSummary(false), statusTone: .neutral) {}
+                    SettingsNavigationRow("Asky MCP", value: L10n.text("未启用"), statusTone: .neutral) {}
                         .settingsCardRow()
                 }
             }.settingsCardSurface()
@@ -339,27 +299,6 @@ enum SettingsCellRegression {
             let badge = SettingsStatusBadge(title: L10n.text("未安装"))
             let size = NSHostingView(rootView: badge.environment(\.colorScheme, scheme)).fittingSize
             precondition(size.height == 26)
-            let row = LocalAIProviderRow(app: app, provider: .cursor, result: .constant(nil))
-                .settingsRow(installed: false).settingsCardRow().settingsCardSurface().frame(width: 344)
-            let image = try await snapshot(nil, scheme, row)
-            let mid = image.pixelsHigh / 2
-            let refreshLeft = image.pixelsWide - Int(2 * (SettingsMetrics.rowHorizontalPadding +
-                (SettingsMetrics.rowActionSize + SettingsMetrics.rowActionGlyphSize) / 2))
-            let base = image.colorAt(x: refreshLeft, y: mid)!.redComponent
-            let right = (0..<refreshLeft).last { abs(image.colorAt(x: $0, y: mid)!.redComponent - base) > 0.025 }!
-            let edges = (0..<image.pixelsHigh).filter {
-                abs(image.colorAt(x: right - 1, y: $0)!.redComponent - base) > 0.025
-            }
-            // Measure the gap to the button hit area, and compare both painted centers.
-            let refreshInk = (0..<image.pixelsHigh).filter { y in
-                (refreshLeft..<(refreshLeft + Int(SettingsMetrics.rowActionSize * 2))).contains { x in
-                    abs(image.colorAt(x: x, y: y)!.redComponent - base) > 0.1
-                }
-            }
-            let gap = CGFloat(refreshLeft - right - 1) / 2
-            let offset = CGFloat(edges.first! + edges.last! - refreshInk.first! - refreshInk.last!) / 4
-            print("\(scheme) badge \(size) gap \(gap) pt, midY delta \(offset) pt")
-            precondition(gap == SettingsMetrics.listIconSpacing && offset == 0)
         }
         for compact in [true, false] {
             let name = compact ? "buttons-closeup-1to1" : "clear-and-link-buttons-light-dark"

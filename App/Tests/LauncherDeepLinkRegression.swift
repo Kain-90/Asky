@@ -49,7 +49,6 @@ private enum LauncherDeepLinkRegression {
         app.preferences.notepadEnabled = true
         app.preferences.snippetsEnabled = true
         app.preferences.pluginsEnabled = true
-        app.preferences.quickActions.enabled = true
         app.preferences.disabledWindowCommands = []
         app.preferences.disabledSystemActions = []
         app.preferences.disabledSystemSettings = []
@@ -110,7 +109,7 @@ private enum LauncherDeepLinkRegression {
     }
 
     static func featureGate(_ app: AppModel) async throws {
-        await app.native.register(into: app.tools, memory: nil)
+        await app.native.register(into: app.tools)
         let model = LauncherModel(app: app, searchProviders: [])
         let controller = LauncherController(model: model)
         let window = NotepadWindowController(app: app)
@@ -157,25 +156,9 @@ private enum LauncherDeepLinkRegression {
         }
         try check(await call("asky_search", ["query": "private-marker"]).output?["results"] == .array([]), "filtered default")
         try check(await call("asky_search", ["query": "private-marker", "scopes": ["notepad"]]).error?.code == .sourceDisabled, "explicit scope")
-        let approval: JSONValue = ["feature": "notepad", "thenOpenTarget": "notepad"]
-        for decision in [ConfirmationDecision.rejected, .approved] {
-            let task = Task { await call(AskyFeature.enableTool, approval) }
-            defer { task.cancel() }
-            for _ in 0..<200 where app.confirmations.queue.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
-            guard let pending = app.confirmations.queue.first else { throw CocoaError(.coderValueNotFound) }
-            try check(!app.preferences.notepadEnabled && presented == 0, "no mutation before consent")
-            try check(!ConfirmationCenter.allowsSessionApproval(for: pending.request), "one-shot approval")
-            try check(pending.request.changes == ["asky://command/notepad"], "approval target")
-            app.confirmations.resolve(pending.id, decision: decision)
-            let result = await task.value
-            let saved = app.store.codableSetting(SettingsPreferences.key, as: SettingsPreferences.self)
-            try check(saved?.notepadEnabled == (decision == .approved), "persistence")
-            if decision == .approved {
-                try check(result.output?["opened"] == true && presented == 1 && window.isVisible, "offscreen notepad")
-            } else {
-                try check(result.error?.code == .userRejected && presented == 0, "rejection")
-            }
-        }
+        app.preferences.notepadEnabled = true
+        try check(await call("asky_open", ["target": "notepad"]).output?["opened"] == true && presented == 1 && window.isVisible,
+                  "offscreen notepad")
         try check(await call("asky_open", ["url": .string(url)]).output?["opened"] == true, "open exact note")
         try check(window.model.selectedNoteID == note.id && presented == 2, "selected note")
         window.preparePanelForTesting().orderOut(nil)
@@ -225,7 +208,7 @@ private enum LauncherDeepLinkRegression {
             try check(await dispatcher.resolve(.init(.command, id, query: "ignored")) == nil, id)
         }
         try check(presented == 2 && !window.isVisible && Keychain.systemOperationCount == 0, "isolation")
-        print("PASS feature gates, inline approval, persistence, offscreen presentation and zero system Keychain operations")
+        print("PASS feature gates, offscreen presentation and zero system Keychain operations")
     }
 
     static func catalog(_ app: AppModel) async throws {
@@ -241,9 +224,8 @@ private enum LauncherDeepLinkRegression {
         model.contactsPermission = { .authorized }
         let grants = CommandLinkGrants(defaults: UserDefaults(suiteName: UUID().uuidString)!)
         var delivered: String?
-        model.onOpenNewChat = { delivered = "newChat" }
         model.onOpenNotepad = { delivered = $0.rawValue }
-        model.onExecuteScreenshot = { command, _, _ in delivered = command.rawValue }
+        model.onExecuteScreenshot = { command, _ in delivered = command.rawValue }
         let dispatcher = CommandLinkDispatcher(app: app, model: model, launcher: controller,
             contactLookup: { id in
                 var result = SearchResult(source: .contact, target: .init(kind: "contact", identifier: id),
@@ -324,7 +306,7 @@ private enum LauncherDeepLinkRegression {
                 }
                 // Only execute injected callbacks. Never activate a panel or run a system command.
                 if link.kind == .windowCommand || (link.kind == .command && (
-                    ["newChat", "notepad", "notepad-create"].contains(link.id) || ScreenshotCommand(rawValue: link.id) != nil
+                    ["notepad", "notepad-create"].contains(link.id) || ScreenshotCommand(rawValue: link.id) != nil
                 )) {
                     delivered = nil
                     let approved = try await dispatcher.authorizedCommand(link, grants: grants) { _, _, _ in .alertSecondButtonReturn }
@@ -404,14 +386,6 @@ private enum LauncherDeepLinkRegression {
         let locate = await dispatcher.resolve(morning)
         try check(locate != nil && enabled?.revision != locate?.revision, "shortcut grant escalation")
         app.settings.enabledSources.insert(.shortcuts)
-        for item in QuickActionsLauncherDomain().rootSearchResults(for: "quick actions", pinyinQuery: nil, in: model) {
-            try await verify(item)
-        }
-        let extensions = AICapabilitiesLauncherDomain().rootSearchResults(for: "@", pinyinQuery: nil, in: model)
-        try check(!extensions.isEmpty, "no AI extensions")
-        for item in extensions {
-            try await verify(item)
-        }
         let plugins = await app.tools.plugins.launcherCommands()
         for item in plugins { try await verify(model.pluginEntry(item, kind: "plugin-command")) }
         if let item = plugins.first(where: { $0.command.mode == .view }) {
@@ -479,8 +453,6 @@ private enum LauncherDeepLinkRegression {
             }
         }
         model.setFilter(.quickLinks, query: "")
-        let ask = row("scoped-ask-ai", "ask", .askAI, .askAI(prompt: argument))
-        try check(try await verify(ask) == .command(.init(.aiExtension, "source:quicklinks", query: argument)), "scoped AI")
         model.leaveCommand()
         model.query = "set volume 57%"
         try check(try await verify(row("system-action", "set-volume")) == .command(.init(.systemAction, "set-volume", query: "57")), "volume")
@@ -498,14 +470,13 @@ private enum LauncherDeepLinkRegression {
             }
             model.leaveCommand()
         }
-        try await verify(row("ai", "ask", .askAI, .askAI(prompt: argument)))
         try await verify(row("url", "https://example.org", .link))
         try await verify(row("bookmark.chrome", "https://example.org/bookmark", .bookmark))
         for (kind, source) in [("file-search", SearchSource.file), ("bookmark-search", .bookmark),
                                ("tab-search", .chromeTab), ("browser-history-search", .browserHistory)] {
             try await verify(row(kind, argument, source))
         }
-        let stale = row("search-command", "ai")
+        let stale = row("search-command", "files")
         model.results = [stale]
         panel.sendEvent(event(kVK_ANSI_K, .command))
         guard let copy = model.filteredSecondaryActions.first(where: {
@@ -691,7 +662,7 @@ extension LauncherDeepLinkRegression {
             let code = UInt32(index.isMultiple(of: 2) ? kVK_F16 : kVK_F17)
             let mask = UInt32(cmdKey | optionKey | controlKey | shiftKey)
             try check(coordinator.applyGlobal(.launcher, code: code, modifiers: mask, label: "Test") == .accepted, "register")
-            try check(coordinator.applyGlobal(.agent, code: code, modifiers: mask, label: "Test") != .accepted, "conflict")
+            try check(coordinator.applyGlobal(.windowSearch, code: code, modifiers: mask, label: "Test") != .accepted, "conflict")
             coordinator.clearGlobal(.launcher)
         }
         try check(probes == 100, "registration probes")

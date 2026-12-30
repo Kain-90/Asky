@@ -40,64 +40,6 @@ struct AlmaSysSecurityTests {
         return dir
     }
 
-    // MARK: - 2. External MCP Prompt-Cache Stability, Monotonic Order & Direct Activation
-
-    @Test func externalMCPGuidanceStaysStableAcrossConnectionStateFlaps() throws {
-        let server = ExternalMCPServerConfig(id: "srv-1", name: "GitHub", enabled: true, kind: .remote, url: "https://example.com/mcp")
-        let disabled = ExternalMCPServerConfig(id: "srv-2", name: "Disabled", enabled: false, kind: .local, command: "echo")
-        let entries: [JSONValue] = (0..<30).map { ["name": .string("tool_\($0)")] }
-        let tools = try ExternalMCPManager.tools(entries, server: server, secrets: .init())
-
-        var catalog = ExternalMCPToolCatalog(directExposureLimit: 24)
-        catalog.install(tools, server: server)
-
-        var snapshot = ExternalMCPSnapshot()
-        snapshot.servers = [server, disabled]
-        snapshot.statuses[server.id] = .connected(tools: tools, connectedAt: Date())
-        let whenConnected = catalog.guidance(snapshot)
-
-        snapshot.statuses[server.id] = .disconnected
-        let whenDisconnected = catalog.guidance(snapshot)
-
-        snapshot.statuses[server.id] = .connecting
-        let whenConnecting = catalog.guidance(snapshot)
-
-        snapshot.statuses[server.id] = .failed("transient timeout")
-        let whenFailed = catalog.guidance(snapshot)
-
-        #expect(whenConnected == whenDisconnected)
-        #expect(whenConnected == whenConnecting)
-        #expect(whenConnected == whenFailed)
-        #expect(whenConnected.joined().contains("GitHub"))
-        #expect(!whenConnected.joined().contains("Disabled"))
-    }
-
-    @Test func externalMCPActivationIsMonotonicAndSupportsDirectActivation() throws {
-        let server = ExternalMCPServerConfig(id: "srv-m", name: "Mono", enabled: true, kind: .local)
-        let entries: [JSONValue] = (0..<30).map { ["name": .string("op_\($0)")] }
-        let tools = try ExternalMCPManager.tools(entries, server: server, secrets: .init())
-
-        var catalog = ExternalMCPToolCatalog(directExposureLimit: 24)
-        catalog.install(tools, server: server)
-
-        _ = try catalog.search(["query": "op_1"], servers: [server])
-        _ = try catalog.search(["query": "op_2"], servers: [server])
-        let orderBeforeResearch = catalog.definitions.map(\.name)
-        let idx1 = try #require(orderBeforeResearch.firstIndex(of: "mcp_Mono__op_1"))
-        let idx2 = try #require(orderBeforeResearch.firstIndex(of: "mcp_Mono__op_2"))
-        #expect(idx1 < idx2)
-
-        // Searching an already-active tool must NOT reorder the active prefix.
-        _ = try catalog.search(["query": "op_1"], servers: [server])
-        #expect(catalog.definitions.map(\.name) == orderBeforeResearch)
-
-        // Direct call activation appends a never-searched enabled tool at the tail.
-        let activated = catalog.activateToolIfEnabled("mcp_Mono__op_29")
-        #expect(activated?.name == "mcp_Mono__op_29")
-        #expect(catalog.definitions.last?.name == "mcp_Mono__op_29")
-        #expect(catalog.activateToolIfEnabled("mcp_Mono__does_not_exist") == nil)
-    }
-
     // MARK: - 3. ToolService.authorize Timeout & SystemPermissions.pending Cleanup
 
     @Test func authorizeTimeoutCleansUpSystemPermissionsPendingAndReturnsTimeoutError() async throws {

@@ -661,7 +661,7 @@ public struct AskySearchTool: ToolAdapter {
             guard let block = denial(scope) else { return true }
             guard !requested.isEmpty else { return false }
             if case .featureDisabled(let feature) = block {
-                throw ToolError(.sourceDisabled, feature.disabledMessage(inChat: ToolAccess.inChat))
+                throw ToolError(.sourceDisabled, feature.disabledMessage)
             }
             throw ToolError(.sourceDisabled, CoreLocalization.format("数据源未启用：%@", scope))
         }
@@ -771,7 +771,7 @@ public struct AskyOpenTool: ToolAdapter {
             inputSchema: Args.schema([
                 "target": [
                     "type": "string",
-                    "enum": ["launcher", "clipboard", "windows", "chat", "notepad", "settings", "color-picker"],
+                    "enum": ["launcher", "clipboard", "windows", "notepad", "settings", "color-picker"],
                 ],
                 "url": Args.stringProp,
                 "query": Args.stringProp,
@@ -815,9 +815,6 @@ public struct AskyOpenTool: ToolAdapter {
         case "windows":
             components.host = "windows"
             if let query { components.queryItems = [URLQueryItem(name: "q", value: query)] }
-        case "chat":
-            components.host = "chat"
-            if let query { components.queryItems = [URLQueryItem(name: "prompt", value: query)] }
         case "notepad":
             if let noteID {
                 guard let url = AskyURLRoute.noteURL(id: noteID) else {
@@ -881,10 +878,9 @@ public struct AskyStatusTool: ToolAdapter {
     public var definition: ToolDefinition {
         ToolDefinition(
             name: "asky_status",
-            summary: CoreLocalization.text("查询 Asky 运行状态、各模块计数、近期使用统计与待触发提醒计划"),
+            summary: CoreLocalization.text("查询 Asky 运行状态、各模块计数与近期使用统计"),
             inputSchema: Args.schema([
                 "includeUsage": ["type": "boolean"],
-                "includeReminders": ["type": "boolean"],
             ], required: []),
             source: .askySettings,
             effect: .read,
@@ -895,7 +891,6 @@ public struct AskyStatusTool: ToolAdapter {
 
     public func execute(_ a: JSONValue) async throws -> AdapterOutput {
         let includeUsage = a["includeUsage"]?.boolValue ?? true
-        let includeReminders = a["includeReminders"]?.boolValue ?? true
 
         var counts: [String: JSONValue] = [:]
         if ToolAccess.denial(for: .notepad) == nil {
@@ -906,9 +901,6 @@ public struct AskyStatusTool: ToolAdapter {
         }
         if ToolAccess.denial(for: .quicklinks) == nil { counts["quicklinks"] = .number(Double(config.quicklinks().count)) }
         if ToolAccess.denial(for: .windowManagement) == nil { counts["windowRooms"] = .number(Double(config.windowRooms().count)) }
-        if ToolAccess.denial(for: .conversations) == nil {
-            counts["conversations"] = .number(Double(ConversationStore(config.store).list(limit: 500).count))
-        }
         var out: [String: JSONValue] = ["counts": .object(counts)]
         if let runtimeStatus = config.runtimeStatus, case .object(let extra) = await runtimeStatus() {
             for (k, v) in extra { out[k] = v }
@@ -919,113 +911,15 @@ public struct AskyStatusTool: ToolAdapter {
                 [
                     "date": .string(Args.iso(day.date)),
                     "launcherOpens": .number(Double(day.launcher)),
-                    "questions": .number(Double(day.questions)),
                 ]
             }
             out["recentUsage"] = .array(recent)
-        }
-        if includeReminders {
-            let plans = ReminderStore(config.store).plans(status: [.scheduled, .snoozed], limit: 20)
-            out["pendingReminders"] = .array(plans.map { plan in
-                [
-                    "id": .string(plan.id),
-                    "reason": .string(plan.reason.rawValue),
-                    "title": .string(plan.title),
-                    "body": .string(plan.body),
-                    "fireDate": .string(Args.iso(plan.fireDate)),
-                    "status": .string(plan.status.rawValue),
-                ]
-            })
         }
         return AdapterOutput(output: .object(out), targets: [TargetRef(kind: "asky-status", identifier: "runtime")])
     }
 }
 
-// MARK: - Conversations & Chat Tools
-
-public struct HistoryListTool: ToolAdapter {
-    private let config: AskyBuiltinToolsConfig
-
-    public init(_ config: AskyBuiltinToolsConfig) {
-        self.config = config
-    }
-
-    public var definition: ToolDefinition {
-        ToolDefinition(
-            name: "history_list",
-            summary: CoreLocalization.text("列出 Asky 中近期保存的 AI 对话会话列表"),
-            inputSchema: Args.schema(["limit": Args.intProp], required: []),
-            source: .conversations,
-            effect: .read,
-            confirmation: .never,
-            externallyExposable: true
-        )
-    }
-
-    public func execute(_ a: JSONValue) async throws -> AdapterOutput {
-        let limit = Args.int(a["limit"], default: 20, max: 100)
-        let list = ConversationStore(config.store).list(limit: limit)
-        let rows: [JSONValue] = list.map { conv in
-            [
-                "id": .string(conv.id),
-                "title": .string(conv.title),
-                "updatedAt": .string(Args.iso(conv.updatedAt)),
-            ]
-        }
-        return AdapterOutput(
-            output: ["conversations": .array(rows), "historicalData": true],
-            targets: list.map { TargetRef(kind: "conversation", identifier: $0.id) }
-        )
-    }
-}
-
-public struct AskyOpenChatTool: ToolAdapter {
-    private let config: AskyBuiltinToolsConfig
-
-    public init(_ config: AskyBuiltinToolsConfig) {
-        self.config = config
-    }
-
-    public var definition: ToolDefinition {
-        ToolDefinition(
-            name: "asky_open_chat",
-            summary: CoreLocalization.text("打开 Asky AI 对话窗口，可指定新对话、已有会话或预填提问内容"),
-            inputSchema: Args.schema([
-                "prompt": Args.stringProp,
-                "conversationID": Args.stringProp,
-                "newConversation": ["type": "boolean"],
-            ], required: []),
-            source: .conversations,
-            effect: .write,
-            writeKind: .handoff,
-            confirmation: .explicitDirectOtherwiseConfirm,
-            externallyExposable: true
-        )
-    }
-
-    public func preview(_ a: JSONValue) async throws -> ConfirmationPreview {
-        let prompt = try Args.string(a["prompt"], "prompt", required: false)
-        let convID = try Args.string(a["conversationID"], "conversationID", required: false)
-        var changes: [String] = []
-        if let convID { changes.append(CoreLocalization.format("会话：%@", convID)) }
-        if let prompt { changes.append(String(prompt.prefix(160))) }
-        if changes.isEmpty { changes.append(CoreLocalization.text("打开 Asky AI 对话")) }
-        return ConfirmationPreview(target: CoreLocalization.text("Asky AI 对话"), changes: changes)
-    }
-
-    public func execute(_ a: JSONValue) async throws -> AdapterOutput {
-        guard let openChat = config.openChat else {
-            throw ToolError(.unavailable, CoreLocalization.text("当前上下文不支持打开 AI 对话"))
-        }
-        let prompt = try Args.string(a["prompt"], "prompt", required: false)
-        let convID = try Args.string(a["conversationID"], "conversationID", required: false)
-        let startNew = a["newConversation"]?.boolValue ?? (convID == nil && prompt != nil)
-        let result = try await openChat(prompt, convID, startNew)
-        return AdapterOutput(output: result, targets: [TargetRef(kind: "asky-chat", identifier: convID ?? "active")])
-    }
-}
-
-// MARK: - Plugins & Skills Catalog Tool
+// MARK: - Plugins Catalog Tool
 
 public struct PluginsListTool: ToolAdapter {
     private let config: AskyBuiltinToolsConfig
@@ -1037,7 +931,7 @@ public struct PluginsListTool: ToolAdapter {
     public var definition: ToolDefinition {
         ToolDefinition(
             name: "plugins_list",
-            summary: CoreLocalization.text("列出 Asky 已安装的插件和技能"),
+            summary: CoreLocalization.text("列出 Asky 已安装的插件"),
             inputSchema: Args.schema([:], required: []),
             source: .plugins,
             effect: .read,
@@ -1048,7 +942,7 @@ public struct PluginsListTool: ToolAdapter {
 
     public func execute(_ a: JSONValue) async throws -> AdapterOutput {
         guard let catalog = config.pluginsCatalog else {
-            return AdapterOutput(output: ["plugins": .array([]), "skills": .array([])])
+            return AdapterOutput(output: ["plugins": .array([])])
         }
         return AdapterOutput(output: await catalog())
     }

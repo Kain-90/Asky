@@ -81,27 +81,6 @@ final class WindowPresentation: NSObject {
     /// (such as a Dock click) pulls them to the front.
     private weak var lastActiveExternalApp: NSRunningApplication?
 
-    /// Returns the most recently active external application (or frontmost external window's app)
-    /// for features like AI chat's "链接 {App}" window snapshot action.
-    var linkableExternalApplication: NSRunningApplication? {
-        let ownPID = ProcessInfo.processInfo.processIdentifier
-        if let preferred = previousExternalApp ?? lastActiveExternalApp,
-           !preferred.isTerminated,
-           preferred.processIdentifier != ownPID {
-            return preferred
-        }
-        let primaryMaxY = ScreenshotCaptureEngine.primaryScreenMaxY(from: NSScreen.screens)
-        if let frontWindow = ScreenshotCaptureEngine.currentWindowCandidates(
-            primaryMaxY: primaryMaxY,
-            excludingPIDs: [ownPID],
-            excludingWindowIDs: []
-        ).first,
-           let running = NSRunningApplication(processIdentifier: frontWindow.ownerPID),
-           !running.isTerminated {
-            return running
-        }
-        return nil
-    }
     private var inactiveBackgroundAnchors: [BackgroundWindowAnchor] = []
     private var inactiveSnapshotTask: Task<Void, Never>?
     private var externalActivationContext: ExternalActivationContext?
@@ -283,7 +262,7 @@ final class WindowPresentation: NSObject {
         guard window.parent == nil, !window.isSheet else { return false }
         if window is NotepadPanel { return true }
         guard !(window is NSPanel) else { return false } // Includes transient quick previews.
-        return window is AgentWindow || window is SettingsEditingWindow // Settings and onboarding
+        return window is SettingsEditingWindow // Settings and onboarding
             || window is ScreenshotEditorWindow
             || window.windowController is ContentPreviewWindow
             || window.windowController is ChatShareWindowController

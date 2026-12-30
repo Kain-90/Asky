@@ -11,33 +11,13 @@ import WebKit
 struct PreviewMarkdown: View {
     let text: String
     let directory: URL
-    var fileURL: URL? = nil
-    var label: String = ""
 
     var body: some View {
-        // Same Markdown styling as AI chat replies; the directory scopes relative images.
+        // The directory scopes relative images.
         AskyScrollView {
             ChatMarkdownView(text: text, fileDirectory: directory)
                 .environment(\.chatMarkdownSurface, .glass)
                 .environment(\.chatIsInsidePreviewModal, true)
-                .environment(\.chatQuoteAction, { selected in
-                    let lineRange = AskyLineRangeCalculator.lineRange(ofExcerpt: selected, in: text)
-                    let displayName = label.isEmpty ? (fileURL?.lastPathComponent ?? "Markdown") : label
-                    let reference = AskyLineRangeCalculator.middleTruncatedReference(
-                        filePath: fileURL?.path,
-                        displayName: displayName,
-                        lineRange: lineRange
-                    )
-                    AskyLineQuoteDispatcher.post(AskyLineQuoteRequest(
-                        source: .markdownPreview,
-                        filePath: fileURL?.path,
-                        displayName: displayName,
-                        displayReference: reference,
-                        startLine: lineRange.lowerBound,
-                        endLine: lineRange.upperBound,
-                        selectedText: selected
-                    ))
-                })
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, GlassWindowLayout.contentInset)
                 .padding(.vertical, 12)
@@ -78,8 +58,6 @@ struct PreviewWrappedText: NSViewRepresentable {
     @Environment(\.chatCopyFeedbackAction) private var copyFeedback
     let text: String
     var clipboardID: String?
-    var fileURL: URL? = nil
-    var label: String = ""
     var transientCopy = false
 
     private static let font = NSFont.systemFont(ofSize: 14, weight: .regular)
@@ -97,8 +75,6 @@ struct PreviewWrappedText: NSViewRepresentable {
         scroll.autohidesScrollers = true
         scroll.installAskyFadingViewport(axes: .vertical)
         let view = scroll.documentView as! PreviewCursorGuardedTextView
-        view.sourceFilePath = fileURL?.path
-        view.sourceDisplayName = label
         if clipboardID != nil {
             view.layoutManager?.allowsNonContiguousLayout = true
             view.layoutManager?.backgroundLayoutEnabled = false
@@ -123,8 +99,6 @@ struct PreviewWrappedText: NSViewRepresentable {
         if let guarded = scroll.documentView as? PreviewCursorGuardedTextView {
             guarded.copyFeedback = copyFeedback
             guarded.transientCopy = transientCopy
-            guarded.sourceFilePath = fileURL?.path
-            guarded.sourceDisplayName = label
         }
         guard let view = scroll.documentView as? NSTextView else { return }
         let id = clipboardID.map { NSUserInterfaceItemIdentifier($0) }

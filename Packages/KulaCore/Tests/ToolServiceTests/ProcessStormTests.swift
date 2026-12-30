@@ -8,7 +8,7 @@ import Testing
 /// Each case owns a distinct group. Check the leader, intermediate shell and
 /// TERM-resistant grandchild, including zombies still visible to kill(pid, 0).
 struct ProcessStormTests {
-    enum Runner: CaseIterable, Sendable { case plugin, script, skill, stdio }
+    enum Runner: CaseIterable, Sendable { case plugin, script }
     enum Stop: CaseIterable, Sendable { case timeout, cancel, crash }
 
     @Test func quitClosesAdmissionAndJoinsRunningCommands() async throws {
@@ -104,22 +104,6 @@ struct ProcessStormTests {
                 let result = try await ScriptCommandRunner.run(
                     ScriptCommand(title: "Storm", script: "#!/bin/sh\n" + script), timeout: timeout)
                 #expect(stop == .crash && result.exitCode != 0)
-            case .skill:
-                let dir = root.appending(path: "storm")
-                try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
-                try "Storm fixture".write(to: dir.appending(path: "SKILL.md"), atomically: true, encoding: .utf8)
-                let service = ToolService(store: try LocalStore(inMemoryWithRoot: root),
-                    policy: { PolicySnapshot(enabledSources: [.plugins, .terminal]) }, presenter: { _ in .rejected })
-                await service.capabilities.update(.init(skillDirectories: [root.path]))
-                let adapter = await service.capabilities.adapter(named: "skill_run", origin: .agent(sessionID: "storm"))
-                _ = try await #require(adapter).execute(["name": "storm", "command": "sh",
-                    "args": ["-c", .string(script)], "timeoutSeconds": .number(timeout)])
-                Issue.record("A failing skill returned success")
-            case .stdio:
-                let config = ExternalMCPServerConfig(name: "mock", kind: .local, command: "/bin/sh", args: ["-c", script])
-                let connection = try ExternalMCPConnection(.init(config: config), onExit: {})
-                _ = try await withTimeout(.seconds(timeout)) { try await connection.discover() }
-                Issue.record("An unresponsive MCP server initialized")
             }
         }
         defer { task.cancel() }
@@ -138,7 +122,7 @@ struct ProcessStormTests {
         }
         let result = await task.result
         if stop != .crash, case .success = result { Issue.record("Interrupted command returned success") }
-        if stop == .timeout && runner != .stdio, case .failure(let error) = result {
+        if stop == .timeout, case .failure(let error) = result {
             #expect((error as? ToolError)?.code == .timeout)
         }
         #expect(start.duration(to: .now) < .seconds(5))

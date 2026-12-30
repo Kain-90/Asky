@@ -75,11 +75,6 @@ import Adapters
         #expect(items.count == 1)
         #expect(items[0]["expandedText"]?.stringValue == "niall@asky.work（Asky 工作室）")
 
-        let card = try #require(ToolResultCard.from(tool: "snippets_search", result: searched))
-        #expect(card.kind == .snippet)
-        #expect(card.action?.kind == .copyText)
-        #expect(card.action?.target == "niall@asky.work（Asky 工作室）")
-
         // Modify and delete require user confirmation under autoReview.
         let modifyAttempt = await service.submit(ActionRequest(
             tool: "snippets_update",
@@ -116,11 +111,6 @@ import Adapters
         let rows = try #require(searchRes.output?.arrayValue)
         #expect(rows.count == 1)
         #expect(rows[0]["url"]?.stringValue == "https://asky.work")
-
-        let searchCard = try #require(ToolResultCard.from(tool: "chrome_search_bookmarks", result: searchRes))
-        #expect(searchCard.kind == .bookmark)
-        #expect(searchCard.action?.kind == .openURL)
-        #expect(searchCard.action?.target == "https://asky.work")
 
         let openRes = await service.submit(ActionRequest(
             tool: "chrome_open_url",
@@ -203,9 +193,6 @@ import Adapters
         ))
         #expect(unitRes.status == .completed)
         #expect(unitRes.output?["kind"]?.stringValue == "unit")
-        let calcCard = try #require(ToolResultCard.from(tool: "calculator_evaluate", result: unitRes))
-        #expect(calcCard.kind == .calculation)
-        #expect(calcCard.action?.kind == .copyText)
 
         let openQL = await service.submit(ActionRequest(
             tool: "quicklinks_open",
@@ -217,30 +204,4 @@ import Adapters
         #expect(opened.withLock { $0.first?.absoluteString } == "https://github.com/search?q=Asky")
     }
 
-    @Test func messageCapabilityTagsPersistInConversationStore() throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: "asky-cap-tags-\(UUID().uuidString)")
-        let store = try LocalStore(root: root)
-        let conversations = ConversationStore(store)
-        let cid = try conversations.create(title: "联动测试")
-        var tag = MessageCapabilityTag(
-            id: "source:snippets",
-            source: .snippets,
-            title: "文本片段",
-            contextTitle: "工作邮箱",
-            contextPayload: "niall@asky.work"
-        )
-        let legacy = try JSONEncoder().encode(tag)
-        #expect(try JSONDecoder().decode(MessageCapabilityTag.self, from: legacy).utf16Offset == nil)
-        tag.utf16Offset = 2
-        let saved = try conversations.append(
-            conversationID: cid,
-            role: "user",
-            text: "单位是什么",
-            presentation: MessagePresentation(capabilityTags: [tag])
-        )
-        #expect(saved.presentation?.capabilityTags == [tag])
-        let reloaded = conversations.messages(conversationID: cid, limit: 10)
-        #expect(reloaded.first?.presentation?.capabilityTags == [tag])
-        #expect(reloaded.first?.presentation?.capabilityTags?.first?.badgeText == "文本片段 › 工作邮箱")
-    }
 }

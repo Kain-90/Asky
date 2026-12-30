@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 import Contracts
-import Scheduler
 import Theme
 import ToolService
 
@@ -54,16 +53,15 @@ extension Array where Element == MessageCalendarChoice {
     }
 }
 
-struct CalendarDraftSubmission {
-    let sourceID: String
-    let submit: @MainActor (MessageCalendarDraft) async -> ExecutionResult
-    let onComplete: @MainActor (ExecutionResult) -> Void
-}
-
 enum CalendarCommand: String, CaseIterable {
     case overview = "calendar"
     case create = "calendar-create"
     case search = "calendar-search"
+
+    @MainActor static func openCalendarApp() -> Bool {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.iCal") else { return false }
+        return NSWorkspace.shared.open(url)
+    }
 
     var entry: (String, String, String) {
         switch self {
@@ -94,13 +92,11 @@ enum CalendarCommand: String, CaseIterable {
 
 extension LauncherModel {
     // SystemPermissions.require can prompt on first access. Keep authorization in Settings.
-    func submitCalendar(_ request: ActionRequest, for command: CalendarCommand,
-                        bypassSearchCommandDisable: Bool = false) async -> ExecutionResult {
+    func submitCalendar(_ request: ActionRequest, for command: CalendarCommand) async -> ExecutionResult {
         guard await SystemPermissions.state(.calendar) == .authorized else {
             return .failure(request.requestID, .permissionDenied, LauncherCalendar.permissionMessage)
         }
-        let allowed = bypassSearchCommandDisable ? app.calendarEnabled : app.isSearchCommandEnabled(command.rawValue)
-        guard !Task.isCancelled, allowed else {
+        guard !Task.isCancelled, app.isSearchCommandEnabled(command.rawValue) else {
             return .failure(request.requestID, .sourceDisabled, LauncherCalendar.disabledMessage)
         }
         return await app.tools.submit(request)
@@ -179,13 +175,10 @@ final class LauncherCalendar {
     let direct: Bool
     let parent: LauncherCalendar?
     let original: LauncherCalendarEvent?
-    let draftSubmission: CalendarDraftSubmission?
-    var draftSourceID: String? { draftSubmission?.sourceID }
     var isEditor: Bool { command == .create || original != nil }
-    private var preloadedCalendars = false
 
     func isEnabled(in app: AppModel) -> Bool {
-        draftSubmission != nil ? app.calendarEnabled : app.isSearchCommandEnabled(command.rawValue)
+        app.isSearchCommandEnabled(command.rawValue)
     }
     var selectedEvent: LauncherCalendarEvent? { events.indices.contains(selection) ? events[selection] : nil }
     let filter = LauncherTagMenu(allTitle: L10n.text("全部日历"), filterTitle: L10n.text("筛选日历"),
@@ -275,7 +268,6 @@ final class LauncherCalendar {
         original = editing
         self.command = command
         self.direct = direct
-        draftSubmission = nil
         title = command == .create ? text : ""
         query = command == .create ? "" : text
         let next = Calendar.current.dateInterval(of: .hour, for: now)?.end ?? now.addingTimeInterval(3600)
@@ -294,27 +286,6 @@ final class LauncherCalendar {
         }
     }
 
-    init(draft: MessageCalendarDraft, calendars: [MessageCalendarChoice], source: String,
-         submission: CalendarDraftSubmission, now: Date = Date()) {
-        parent = nil
-        today = Calendar.current.startOfDay(for: now)
-        original = nil
-        command = .create
-        direct = true
-        draftSubmission = submission
-        title = draft.title
-        query = ""
-        start = draft.start
-        end = draft.proposedEnd
-        location = draft.location ?? ""
-        notes = draft.notes ?? source
-        self.calendars = calendars
-        calendarID = calendars.first { $0.id == draft.calendar }?.id
-            ?? calendars.first(where: \.isDefault)?.id ?? calendars.first?.id ?? ""
-        loading = false
-        preloadedCalendars = !calendars.isEmpty
-    }
-
     func updateStart(_ date: Date) {
         let duration = end.timeIntervalSince(start)
         start = date
@@ -322,7 +293,7 @@ final class LauncherCalendar {
     }
 
     let dayField = ChatForm.Field(id: "calendar-days", type: .dateRange, label: L10n.text("全天"),
-                                  required: true, options: nil, allowCustom: nil, components: nil, defaultValue: nil)
+                                  required: true, components: nil)
     private var partialRange: String?
     // EventKit excludes the end day. The date range picker includes it.
     var dayRange: String {
@@ -380,19 +351,12 @@ final class LauncherCalendar {
 
     func load(enabled: Bool, now: Date = Date(), using submit: Submit) async {
         guard original == nil, !saving, !uncertain else { return }
-        if command == .create && preloadedCalendars && loadError == nil {
-            if !enabled {
-                loading = false
-                loadError = Self.disabledMessage
-            }
-            return
-        }
         error = nil
         loadError = nil
         let previous = selectedEvent
         resetResults()
         let revision = generation
-        if command == .create { calendars = []; preloadedCalendars = false }
+        if command == .create { calendars = [] }
         guard enabled else {
             loading = false
             loadError = Self.disabledMessage
@@ -435,31 +399,12 @@ final class LauncherCalendar {
         didValidate = true
         error = nil
         guard validationError(at: now) == nil else { return false }
-        if let draftSubmission {
-            let draft = MessageCalendarDraft(title: title, start: start, end: end, location: location,
-                                             calendar: calendarID, notes: notes)
-            saving = true
-            defer { saving = false }
-            let result = await draftSubmission.submit(draft)
-            if result.status == .completed {
-                draftSubmission.onComplete(result)
-                return true
-            }
-            uncertain = result.status == .pendingVerification
-            if uncertain { error = L10n.text("创建结果待核实，请勿重复创建。") }
-            else if result.error?.code == .permissionDenied || result.error?.code == .sourceDisabled {
-                loadError = failure(result)
-            } else { error = failure(result) }
-            return false
-        }
         let request: ActionRequest
         if let target = original?.target {
             request = ActionRequest(tool: "calendar_update_event", arguments: .object(target.merging(changes) { _, new in new }),
                                     origin: .launcher, intent: .explicitRequest)
         } else {
-            let draft = MessageCalendarDraft(title: title, start: start, end: end, location: location,
-                                             calendar: calendarID, notes: notes)
-            request = ActionRequest(tool: "calendar_create_event", arguments: draft.arguments,
+            request = ActionRequest(tool: "calendar_create_event", arguments: creationArguments,
                                     origin: .launcher, intent: .explicitRequest)
         }
         saving = true
@@ -474,13 +419,25 @@ final class LauncherCalendar {
         return false
     }
 
+    private var creationArguments: JSONValue {
+        var values: [String: JSONValue] = [
+            "title": .string(title.trimmingCharacters(in: .whitespacesAndNewlines)),
+            "start": .string(ISO8601DateFormatter().string(from: start)),
+            "end": .string(ISO8601DateFormatter().string(from: end)),
+        ]
+        let place = location.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !place.isEmpty { values["location"] = .string(place) }
+        if !calendarID.isEmpty { values["calendar"] = .string(calendarID) }
+        if !notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { values["notes"] = .string(notes) }
+        return .object(values)
+    }
+
     func submit(_ model: LauncherModel) {
         guard canSubmit else { return }
         Task { @MainActor in
             guard case .calendar(let current) = model.activeForm, current === self else { return }
             let saved = await save(enabled: isEnabled(in: model.app)) { request in
-                await model.submitCalendar(request, for: self.command,
-                                           bypassSearchCommandDisable: self.draftSubmission != nil)
+                await model.submitCalendar(request, for: self.command)
             }
             guard saved, case .calendar(let current) = model.activeForm, current === self else { return }
             model.closeForm()

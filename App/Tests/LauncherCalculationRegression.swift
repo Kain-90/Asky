@@ -93,33 +93,26 @@ enum LauncherCalculationRegression {
             }
             if model.isSearching {
                 try require(model.status == nil, "cached currency must not flash a loading hint")
-                try require(model.results.isEmpty, "currency loading must not publish an AI-only fallback")
-                var submittedAI = false
-                model.onAskAI = { _ in submittedAI = true }
-                model.submit(.executeSelection)
-                try require(!submittedAI, "Return during currency loading must not submit AI")
+                try require(model.results.isEmpty, "currency loading must not publish a partial fallback")
                 for _ in 0..<100 {
                     if !model.isSearching { break }
-                    try require(!model.results.contains { $0.source == .askAI }, "AI must stay deferred throughout currency loading")
                     try await Task.sleep(for: .milliseconds(25))
                 }
             }
             try require(!model.isSearching, "currency loading must finish")
             try require(model.status == nil, "cached currency must finish without a loading hint")
-            try require(model.results.first?.source == .currency, "currency result must precede AI after loading: requested=\(value), actual=\(model.query), sources=\(model.results.map { $0.source })")
+            try require(model.results.first?.source == .currency, "currency result must come first after loading: requested=\(value), actual=\(model.query), sources=\(model.results.map { $0.source })")
         }
         func checkCommands() throws {
             try require(model.hasAnswerCard && model.selection == 0, "answer card is initially selected")
             let label = model.answerCardLabel
             try require(!label.isEmpty && label == model.selectedCalculationAnswer?.expression, "card describes both values")
             model.move(1)
-            try require(model.selectedActionResult?.primaryAction == .askAI(prompt: model.query), "AI uses the full input")
             try require(model.selectedCalculationAnswer == nil && model.answerCardLabel == label, "commands have independent actions")
-            model.move(1)
             let google = KeywordCommand.builtIn.first { $0.keyword == "go" }!
             try require(model.selectedActionResult?.primaryAction == .openURL(google.url(for: model.query)!), "search uses the full input")
-            try require(model.results.dropFirst(2).allSatisfy { $0.source == .keyword }, "only website commands follow AI")
-            model.move(-2)
+            try require(model.results.dropFirst().allSatisfy { $0.source == .keyword }, "only website commands follow the answer")
+            model.move(-1)
             try require(model.selectedCalculationAnswer?.expression == label, "keyboard returns to the answer card")
         }
         let currencyOnly = CommandLine.arguments.contains("--currency-only")
@@ -178,12 +171,7 @@ enum LauncherCalculationRegression {
         try await Task.sleep(for: .milliseconds(100))
         try capture(panel, "calculator-command-\(appearance)")
         if offscreen {
-            var prompt: String?
-            model.onAskAI = { prompt = $0 }
-            model.submit(.executeSelection)
-            try require(prompt == formula, "Return on Ask AI passes the original formula")
-            model.move(1)
-            model.submit(.executeSelection)
+            model.submit()
             let google = KeywordCommand.builtIn.first { $0.keyword == "go" }!
             try require(openedURL == google.url(for: formula), "Return on search passes the original formula")
         }
@@ -230,7 +218,7 @@ enum LauncherCalculationRegression {
                     "currency answer actions: \(String(describing: model.selectedCalculationAnswer)) sel=\(model.selection)")
         try require(model.secondaryActions.map(\.title) == ["将答案放入搜索栏", "拷贝计算"], "currency more actions")
         model.move(1)
-        try require(model.selectedActionResult?.source == .askAI, "command selected below currency")
+        try require(model.selectedActionResult?.source == .keyword, "command selected below currency")
         try await Task.sleep(for: .milliseconds(100))
         try capture(panel, "currency-selected-\(appearance)")
         model.move(-1)

@@ -14,7 +14,6 @@ import ToolService
 final class LauncherModel {
     static let domainHandlers: [any LauncherDomainHandler] = [
         ApplicationsLauncherDomain(),
-        QuickActionsLauncherDomain(),
         QuicklinksLauncherDomain(),
         ScriptLauncherDomain(),
         PluginsLauncherDomain(),
@@ -26,7 +25,6 @@ final class LauncherModel {
         SystemActionsLauncherDomain(),
         SystemSettingsLauncherDomain(),
         SettingsPagesLauncherDomain(),
-        AICapabilitiesLauncherDomain(),
     ]
 
     static let browserHistorySearchKind = "browser-history-search"
@@ -189,7 +187,6 @@ final class LauncherModel {
             state.browserHistoryToken = canSearchBrowserHistory ? app.commandKeyword("browserHistory") : ""
             state.bookmarkToken = app.isSearchCommandEnabled("bookmark") ? app.commandKeyword("bookmark") : ""
             state.linkToken = app.isSearchCommandEnabled("link") ? app.commandKeyword("link") : ""
-            state.aiToken = app.isSearchCommandEnabled("ai") ? app.commandKeyword("ai") : ""
             return state
         }
         set { storedInputState = newValue }
@@ -351,12 +348,9 @@ final class LauncherModel {
     var onHide: () -> Void = {}
     var onHidePreservingState: (() -> Void)?
     var onQuickPreview: (LauncherQuickPreview) -> Void = { _ in }
-    var onAskAI: (String) -> Void = { _ in }
-    var onOpenNewChat: (() -> Void)?
     var onOpenNotepad: ((NotepadCommand) -> Void)?
     var onOpenNotepadNote: ((String) -> Void)?
-    var onExecuteScreenshot: ((ScreenshotCommand, Bool, pid_t?) -> Void)?
-    var onAskAIHandoff: ((AgentDraftHandoff) -> Void)?
+    var onExecuteScreenshot: ((ScreenshotCommand, Bool) -> Void)?
     var onEnterClipboard: (String) -> Void = { _ in }
     var onLeaveClipboard: () -> Void = {}
 
@@ -922,7 +916,6 @@ final class LauncherModel {
     var isBrowserHistoryScope: Bool { inputState.browserHistory }
     var isBookmarkScope: Bool { inputState.bookmarks }
     var isLinkScope: Bool { inputState.links }
-    var isAIScope: Bool { inputState.ai }
     var isWindowSearch: Bool { filter == .windows }
     var isDirectFilterSession: Bool {
         (isMenuSearch && menuSearchOpenedDirectly)
@@ -1069,18 +1062,12 @@ final class LauncherModel {
             return
         }
 
-        if inputState.ai || inputState.links {
+        if inputState.links {
             batches = []
             isSearching = false
             remainingSearchProviders = 0
             direct = []
-            if inputState.ai {
-                direct = router.askAIResult(for: inputState.text).map { result in
-                    var result = result
-                    result.title = L10n.format("询问 AI：%@", inputState.text)
-                    return [result]
-                } ?? []
-            } else if let url = LauncherWebURL.parse(inputState.text) {
+            if let url = LauncherWebURL.parse(inputState.text) {
                 direct = [SearchResult(source: .link, target: TargetRef(kind: "url", identifier: url.absoluteString),
                                        title: L10n.text("打开链接"), subtitle: url.absoluteString,
                                        actions: [.openURL(url), .copy(url.absoluteString)], score: 100)]
@@ -1135,19 +1122,7 @@ final class LauncherModel {
                 if let preset = KeywordCommand.builtIn.first(where: { $0.urlTemplate == command.urlTemplate }) {
                     builtInCommandIDs[result.id] = preset.keyword
                 }
-                result.title = command.supportsQuery
-                    ? L10n.format("%@：%@", comment: "Website search result", name, text)
-                    : L10n.format("打开 %@", comment: "Open website", name)
-                if !command.supportsQuery {
-                    result.subtitle = L10n.text("仅打开网页，问题不会传递到网站", comment: "Website command limitation")
-                }
-                return result
-            }
-        }
-        if case .conversation(let prompt) = route {
-            direct = direct.map { result in
-                var result = result
-                result.title = L10n.format("询问 AI：%@", prompt)
+                result.title = L10n.format("%@：%@", comment: "Website search result", name, text)
                 return result
             }
         }
@@ -1348,7 +1323,7 @@ final class LauncherModel {
     private func isPriorityMatch(_ result: SearchResult, query: String) -> Bool {
         switch result.target.kind {
         case "keyword-match", "quicklink-keyword-match", "launcher-alias": true
-        case "snippet", "quick-action": filter == .all && result.score >= 1000
+        case "snippet": filter == .all && result.score >= 1000
         case "window-room": keyword(for: result)?.caseInsensitiveCompare(query) == .orderedSame
         case "system-action": result.score >= 100
         case "window-command", SystemSettingsLauncherDomain.resultKind: filter == .all && result.score >= 100
@@ -1363,7 +1338,6 @@ final class LauncherModel {
         // The unit converter also accepts timestamps, whose copy and history actions are calculator actions.
         let resultFilter: LauncherFilter = filter == .conversion && timestampConversion != nil ? .calculator : filter
         merged.removeAll { !resultFilter.includes($0.source) || !isPermitted($0) }
-        var preferAI = false
         var rootSearch = false
         if filter == .all, !hasScope, case .search(let text) = cachedRoute {
             let normalizedText = FuzzyMatch.normalize(text)
@@ -1373,27 +1347,8 @@ final class LauncherModel {
                 return pluginEntry(prepared.entry, kind: "plugin-command")
             }
             rootSearch = true
-            preferAI = !merged.contains { $0.source != .askAI && !Self.isGenericSearch($0) }
-            if preferAI && isSearching { merged = [] }
-        }
-        // An empty result is not a confirmed no-match while search or currency work is pending.
-        if filter == .all, !hasScope, inputState.pendingKeyword == nil, !merged.contains(where: { $0.source == .askAI }),
-           (!isSearching || !merged.isEmpty),
-           var ask = router.askAIResult(for: query) {
-            ask.title = L10n.format("询问 AI：%@", query)
-            merged.append(ask)
-        } else if hasScope, !isAIScope, filter != .snippets, filter != .quickLinks, merged.isEmpty, !isSearching,
-                  quicklinkScope == nil || status == nil,
-                  currentAICapabilityTag(includingSelection: false) != nil,
-                  !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            let trimmed = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
-            merged.append(SearchResult(
-                source: .askAI,
-                target: TargetRef(kind: "scoped-ask-ai", identifier: trimmed),
-                title: L10n.format("询问 AI：%@", trimmed),
-                actions: [.askAI(prompt: trimmed)],
-                score: 1
-            ))
+            // Website searches wait until the local providers have finished without a match.
+            if isSearching && merged.allSatisfy(Self.isGenericSearch) { merged = [] }
         }
         if isShowingDefaultExpandedResults {
             let expanded = direct.filter { filter.includes($0.source) && isPermitted($0) }
@@ -1403,10 +1358,9 @@ final class LauncherModel {
             return
         }
         let order: [SearchSource] = [.shortcut, .app, .link, .bookmark, .browserHistory, .file, .chromeTab, .keyword, .calculator, .conversion, .currency, .timeZone, .terminal, .contact]
-        let explicitAIQuery = AICapabilitiesLauncherDomain.isExplicitAIQuery(query)
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         // Preserve the order within each group. In particular, exact triggers own
-        // Return even if a built-in command or AI extension also matches by prefix.
+        // Return even if a built-in command also matches by prefix.
         var triggers: [SearchResult] = []
         var commands: [SearchResult] = []
         var priority: [SearchResult] = []
@@ -1416,10 +1370,9 @@ final class LauncherModel {
             let kind = result.target.kind
             if rootSearch && Self.isGenericSearch(result) {
                 generic[result.source, default: []].append(result)
-            } else if rootSearch && !explicitAIQuery && isExactTrigger(result, query: trimmed) {
+            } else if rootSearch && isExactTrigger(result, query: trimmed) {
                 triggers.append(result)
-            } else if !isShowingDefaultExpandedResults && (kind == "search-command" || kind == "script" || kind == "plugin-command"
-                        || (explicitAIQuery && kind == AICapabilitiesLauncherDomain.targetKind)) {
+            } else if !isShowingDefaultExpandedResults && (kind == "search-command" || kind == "script" || kind == "plugin-command") {
                 commands.append(result)
             } else if isPriorityMatch(result, query: trimmed) {
                 priority.append(result)
@@ -1437,9 +1390,7 @@ final class LauncherModel {
             }
         }
         merged = triggers + commands + priority + order.flatMap { bySource[$0] ?? [] }
-        let searches = order.flatMap { generic[$0] ?? [] }
-        let ai = bySource[.askAI] ?? []
-        merged += preferAI ? ai + searches : searches + ai
+        merged += order.flatMap { generic[$0] ?? [] }
         // An alias and its provider result open the same target. Keep the alias
         // in its priority position instead of listing that application/shortcut twice.
         let aliases = merged.filter { $0.target.kind == "launcher-alias" }
@@ -1450,13 +1401,8 @@ final class LauncherModel {
                     (result.source == .app ? alias.primaryAction == .open : alias.primaryAction == result.primaryAction)
             }
         }
-        if !isShowingDefaultExpandedResults {
-            merged = AICapabilitiesLauncherDomain.arrangeResults(
-                merged, explicitAIQuery: explicitAIQuery, exactTriggerCount: triggers.count
-            )
-        }
         merged = merged.filter(QuitAskyCommand.isResult) + merged.filter { !QuitAskyCommand.isResult($0) }
-        // Keep the answer first and Ask AI immediately below it, ahead of website searches.
+        // Keep the answer first, ahead of website searches.
         if filter == .all, hasAnswerCard {
             merged += websiteResults(for: query.trimmingCharacters(in: .whitespacesAndNewlines), allowExactMatch: false)
         }
@@ -1526,39 +1472,27 @@ final class LauncherModel {
     }
 
     var groupedResultSections: LauncherResultSections? {
-        guard !hasScope, !hasAnswerCard, results.first?.source != .askAI else { return nil }
+        guard !hasScope, !hasAnswerCard else { return nil }
         return LauncherResultSections(
             results,
             sectionOverrides: isShowingDefaultExpandedResults ? defaultExpandedSectionOverrides : [:]
         )
     }
 
-    /// Return executes the selection; ⌘Return explicitly submits to AI.
-    func submit(_ kind: SubmitKind) {
+    /// Return executes the selection.
+    func submit() {
         if isActionsMenuPresented { performHighlightedAction(); return }
-        switch kind {
-        case .submitToAI:
-            guard !isBrowserHistoryScope, filter != .contacts else { return }
-            let text = (isAIScope ? inputText : query).trimmingCharacters(in: .whitespacesAndNewlines)
-            if hasScope, !isAIScope, let tag = currentAICapabilityTag(includingSelection: text.isEmpty) {
-                submitScopedAskAI(prompt: text, tag: tag)
-                return
-            }
-            guard !text.isEmpty else { return }
-            onAskAI(text)
-        case .executeSelection:
-            if let pluginUI { pluginUI.invoke(0); return }
-            if results.isEmpty, !hasStaleResults, !isSearching, activeForm == nil,
-               filter == .quickLinks || filter == .notepadSearch || filter == .scriptSearch || emptyCreationQuery != nil,
-               let action = primaryLauncherAction {
-                performLauncherAction(action)
-                return
-            }
-            // A row that belongs to a superseded query must never be opened, even if the
-            // replacement search is still debouncing or waiting on its provider.
-            guard !hasStaleResults, results.indices.contains(selection) else { return }
-            execute(results[selection], action: results[selection].primaryAction)
+        if let pluginUI { pluginUI.invoke(0); return }
+        if results.isEmpty, !hasStaleResults, !isSearching, activeForm == nil,
+           filter == .quickLinks || filter == .notepadSearch || filter == .scriptSearch || emptyCreationQuery != nil,
+           let action = primaryLauncherAction {
+            performLauncherAction(action)
+            return
         }
+        // A row that belongs to a superseded query must never be opened, even if the
+        // replacement search is still debouncing or waiting on its provider.
+        guard !hasStaleResults, results.indices.contains(selection) else { return }
+        execute(results[selection], action: results[selection].primaryAction)
     }
 
     func execute(_ r: SearchResult, action: ResultAction?) {
@@ -1677,12 +1611,6 @@ final class LauncherModel {
             runTerminal(command)
         case .runShortcut(let name):
             runShortcut(name)
-        case .askAI(let prompt):
-            if r.target.kind == "scoped-ask-ai", let tag = currentAICapabilityTag(includingSelection: false) {
-                submitScopedAskAI(prompt: prompt, tag: tag)
-                return
-            }
-            onAskAI(prompt)
         }
     }
 
@@ -1701,171 +1629,6 @@ final class LauncherModel {
                 openSearchURL(url, result: result)
             default: break
             }
-        }
-    }
-
-    func submitScopedAskAI(prompt: String, tag: MessageCapabilityTag) {
-        let handoff = AgentDraftHandoff(prompt: prompt, capabilityTags: [tag])
-        if let onAskAIHandoff {
-            onAskAIHandoff(handoff)
-        } else if !prompt.isEmpty {
-            onAskAI(prompt)
-        }
-    }
-
-    var canAskAboutSnippets: Bool {
-        app.preferences.snippetsEnabled && app.settings.enabledSources.contains(.snippets)
-    }
-
-    func askAIFromSnippetForm(_ form: SnippetForm) {
-        guard canAskAboutSnippets else { return }
-        let draftName = form.draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let draftKeyword = form.draft.normalizedKeyword
-        let draftContent = form.draft.content.trimmingCharacters(in: .whitespacesAndNewlines)
-        var payloadLines: [String] = []
-        if !draftName.isEmpty { payloadLines.append("当前草稿名称：\(draftName)") }
-        if !draftKeyword.isEmpty { payloadLines.append("当前草稿别名：\(draftKeyword)") }
-        if !draftContent.isEmpty { payloadLines.append("当前草稿内容：\n\(String(draftContent.prefix(1_500)))") }
-        let contextTitle: String? = !draftName.isEmpty
-            ? draftName
-            : (form.original == nil ? L10n.text("新建片段", table: .snippets) : L10n.text("编辑片段", table: .snippets))
-        let tag = AgentCapabilityCatalog.tag(
-            for: .snippets,
-            contextTitle: payloadLines.isEmpty ? nil : contextTitle,
-            contextPayload: payloadLines.isEmpty ? nil : payloadLines.joined(separator: "\n")
-        )
-        activeForm = nil
-        submitScopedAskAI(prompt: "", tag: tag)
-    }
-
-    func currentAICapabilityTag(includingSelection: Bool) -> MessageCapabilityTag? {
-        guard pluginScope == nil, !isBrowserHistoryScope, selectedActionResult?.source != .browserHistory else { return nil }
-        // Never attach a potentially private browser tab to AI.
-        if selectedActionResult?.mayBePrivateTab == true { return nil }
-        if isBookmarkScope || isTabScope {
-            let capability: ChromeCapability = isBookmarkScope ? .bookmarks : .tabs
-            if includingSelection, let r = selectedActionResult, [.bookmark, .chromeTab].contains(r.source) {
-                let url = r.subtitle.isEmpty ? r.target.identifier : r.subtitle
-                return capability.option.makeTag(
-                    contextTitle: String(r.title.prefix(32)),
-                    contextPayload: "标题：\(r.title)\n网址：\(url)"
-                )
-            }
-            return capability.option.makeTag()
-        }
-        if isClipboardScope {
-            return AgentCapabilityCatalog.tag(for: .clipboard)
-        }
-        if let ql = quicklinkScope {
-            guard app.settings.enabledSources.contains(.quicklinks) else { return nil }
-            return AgentCapabilityCatalog.tag(
-                for: .quicklinks,
-                contextTitle: ql.name,
-                contextPayload: "名称：\(ql.name)\n模板：\(ql.template)"
-            )
-        }
-        switch filter {
-        case .snippets:
-            guard canAskAboutSnippets else { return nil }
-            if includingSelection, let snippet = selectedSnippet {
-                return AgentCapabilityCatalog.tag(
-                    for: .snippets,
-                    contextTitle: String(snippet.name.prefix(32)),
-                    contextPayload: "名称：\(snippet.name)\n别名：\(snippet.normalizedKeyword)\n内容：\n\(String(snippet.content.prefix(1_500)))"
-                )
-            }
-            return AgentCapabilityCatalog.tag(for: .snippets)
-        case .quickLinks:
-            guard app.settings.enabledSources.contains(.quicklinks) else { return nil }
-            if includingSelection, let r = selectedActionResult, Self.isQuicklinkKind(r.target.kind),
-               let item = app.preferences.quicklinks.first(where: { $0.id.uuidString == r.target.identifier }) {
-                return AgentCapabilityCatalog.tag(
-                    for: .quicklinks,
-                    contextTitle: String(item.name.prefix(32)),
-                    contextPayload: "名称：\(item.name)\n模板：\(item.template)"
-                )
-            }
-            return AgentCapabilityCatalog.tag(for: .quicklinks)
-        case .windows, .windowManagement:
-            guard app.preferences.windowManagementEnabled, app.settings.enabledSources.contains(.windowManagement) else { return nil }
-            if includingSelection, let r = selectedActionResult {
-                return AgentCapabilityCatalog.tag(
-                    for: .windowManagement,
-                    contextTitle: String(r.title.prefix(32)),
-                    contextPayload: "当前选中项：\(r.title)" + (r.subtitle.isEmpty ? "" : "（\(r.subtitle)）")
-                )
-            }
-            return AgentCapabilityCatalog.tag(for: .windowManagement)
-        case .systemActions:
-            guard app.preferences.systemActionsEnabled, app.settings.enabledSources.contains(.systemActions) else { return nil }
-            if includingSelection, let r = selectedActionResult {
-                return AgentCapabilityCatalog.tag(
-                    for: .systemActions,
-                    contextTitle: String(r.title.prefix(32)),
-                    contextPayload: "当前选中系统动作：\(r.title) (\(r.target.identifier))"
-                )
-            }
-            return AgentCapabilityCatalog.tag(for: .systemActions)
-        case .colorHistory: return nil
-        case .calculator, .conversion, .currency, .calculatorHistory:
-            if includingSelection, let r = selectedActionResult, let rec = calculatorHistoryRecord(for: r) {
-                return AgentCapabilityCatalog.tag(
-                    for: .askySettings,
-                    contextTitle: String(rec.expression.prefix(24)),
-                    contextPayload: "算式：\(rec.expression)\n结果：\(rec.result)" + (rec.equation.map { "\n完整换算：\($0)" } ?? "")
-                )
-            }
-            return AgentCapabilityCatalog.tag(for: .askySettings)
-        case .shortcuts:
-            if includingSelection, let r = selectedActionResult, r.source == .shortcut {
-                return AgentCapabilityCatalog.tag(
-                    for: .shortcuts,
-                    contextTitle: String(r.title.prefix(32)),
-                    contextPayload: "快捷指令名称：\(r.title)"
-                )
-            }
-            return AgentCapabilityCatalog.tag(for: .shortcuts)
-        case .all:
-            guard let r = selectedActionResult else { return nil }
-            switch r.source {
-            case .bookmark, .chromeTab:
-                let url = r.subtitle.isEmpty ? r.target.identifier : r.subtitle
-                let capability: ChromeCapability = r.source == .bookmark ? .bookmarks : .tabs
-                return capability.option.makeTag(
-                    contextTitle: String(r.title.prefix(32)),
-                    contextPayload: "标题：\(r.title)\n网址：\(url)"
-                )
-            case .calculator, .conversion, .currency, .timeZone:
-                return AgentCapabilityCatalog.tag(for: .askySettings)
-            case .shortcut:
-                return AgentCapabilityCatalog.tag(
-                    for: .shortcuts,
-                    contextTitle: String(r.title.prefix(32)),
-                    contextPayload: "快捷指令名称：\(r.title)"
-                )
-            default:
-                if r.target.kind == "snippet", canAskAboutSnippets, let snippet = app.snippets.first(where: { $0.id == r.target.identifier }) {
-                    return AgentCapabilityCatalog.tag(
-                        for: .snippets,
-                        contextTitle: String(snippet.name.prefix(32)),
-                        contextPayload: "名称：\(snippet.name)\n别名：\(snippet.normalizedKeyword)\n内容：\n\(String(snippet.content.prefix(1_500)))"
-                    )
-                }
-                if Self.isQuicklinkKind(r.target.kind), app.settings.enabledSources.contains(.quicklinks),
-                   let item = app.preferences.quicklinks.first(where: { $0.id.uuidString == r.target.identifier }) {
-                    return AgentCapabilityCatalog.tag(
-                        for: .quicklinks,
-                        contextTitle: String(item.name.prefix(32)),
-                        contextPayload: "名称：\(item.name)\n模板：\(item.template)"
-                    )
-                }
-                if r.target.kind == "system-action", app.preferences.systemActionsEnabled, app.settings.enabledSources.contains(.systemActions) {
-                    return AgentCapabilityCatalog.tag(for: .systemActions, contextTitle: String(r.title.prefix(32)))
-                }
-                return nil
-            }
-        case .applications, .files, .contacts, .menuItems, .systemSettings, .plugins, .notepadSearch, .scriptSearch, .scriptHistory:
-            return nil
         }
     }
 }

@@ -138,7 +138,7 @@ extension ScriptCommandsRegression {
             }
             model.isSearching = true
             precondition(model.emptyCreationAction == nil)
-            model.submit(.executeSelection)
+            model.submit()
             precondition(model.activeForm == nil)
             model.isSearching = false
             precondition(model.primaryLauncherAction?.shortcut == model.actionPreferences.shortcut(.execute).label)

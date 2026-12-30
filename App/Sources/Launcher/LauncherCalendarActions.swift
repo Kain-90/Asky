@@ -43,8 +43,7 @@ extension LauncherModel {
         closeActionsMenu()
         form.filter.close()
         if operation == .open {
-            if ToolService.performCardAction(.init(kind: .openCalendar, label: openCalendarAction.localizedTitle),
-                                             memoryRoot: app.memory.root) {
+            if CalendarCommand.openCalendarApp() {
                 onHide()
             } else {
                 showToast(L10n.format("无法打开应用“%@”", L10n.text("日历")), kind: .error)

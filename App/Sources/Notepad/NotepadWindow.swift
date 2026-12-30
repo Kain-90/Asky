@@ -68,7 +68,7 @@ final class NotepadPanel: NSPanel {
 /// for the floating Notepad window.
 @MainActor
 final class NotepadWindowController: NSObject, NSWindowDelegate {
-    static let cornerRadius = AgentLayout.radius
+    static let cornerRadius = FloatingHeaderLayout.radius
     private static let minimumSize = NSSize(width: 340, height: 320)
 
     private let app: AppModel

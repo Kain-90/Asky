@@ -26,8 +26,7 @@ enum LauncherCommandArtworkRegression {
         precondition(Kind.searchCommand("script-history").assetName == "Launcher-script-history")
         precondition(Kind.searchCommand("script-search").assetName == "Launcher-script-search")
         precondition(Kind.searchCommand("script-create").assetName == "Launcher-script-create")
-        kinds += QuickAction.Preset.allCases.map { Kind.quickAction($0) }
-        kinds += [.quickAction(nil), .quit, .timeZone, .windowRoom(), .windowRoomCapture, .snippetAsk, .nowPlaying]
+        kinds += [.quit, .timeZone, .windowRoom(), .windowRoomCapture, .nowPlaying]
         kinds += SystemActionCatalog.all.map(Kind.systemAction)
         kinds += WindowTilingCatalog.all.map(Kind.windowTiling)
 
@@ -42,10 +41,6 @@ enum LauncherCommandArtworkRegression {
         }
         // The two display-move commands reuse tiling artwork.
         precondition(names.count == kinds.count - 2)
-        precondition(Kind.searchCommand("newChat").assetName == "Launcher-newChat")
-        precondition(Kind.searchCommand("ai").assetName == "Launcher-ai")
-        precondition(Kind.searchCommand("ai") == .ai)
-        precondition(LauncherAction(action: .askAI(prompt: "test"), source: .askAI).actionIcon == .command(.ai))
         precondition(Kind.searchCommand("windowPreviousDisplay").assetName == "Launcher-previous-display")
         precondition(Kind.searchCommand("windowNextDisplay").assetName == "Launcher-next-display")
         precondition(Kind.searchCommand("clipboard").assetName == "Launcher-clipboard")
@@ -84,11 +79,11 @@ enum LauncherCommandArtworkRegression {
         let sources: [(DataSourceID, Kind)] = [
             (.calendar, .calendar), (.contacts, .contacts), (.snippets, .snippets), (.quicklinks, .quickLinks), (.windowManagement, .windowManagement),
             (.systemActions, .systemActions), (.askySettings, .calculator), (.clipboard, .clipboard),
-            (.memory, .aiChat), (.notepad, .notepad), (.web, .link), (.plugins, .plugin),
-            (.launcher, .applications), (.conversations, .aiChat)
+            (.notepad, .notepad), (.web, .link), (.plugins, .plugin),
+            (.launcher, .applications)
         ]
         var nativeIcons = [DataSourceID: NSImage]()
-        for source in DataSourceID.allCases {
+        for source in DataSourceID.allCases where source != .memory && source != .conversations {
             if let id = ToolService.dataSourceApplicationBundleID(source) {
                 let icon = await ToolService.loadLauncherPresentation(for: .application(bundleID: id))?.icon
                 guard let image = icon ?? (source == .chrome ? NSImage(named: "Browser-chrome") : nil)
@@ -99,14 +94,6 @@ enum LauncherCommandArtworkRegression {
             }
         }
         precondition(NSImage(named: "Browser-chrome") != nil)
-        precondition(ConfirmationCenter.dataSource(for: "unrecognized") == nil)
-        precondition(ConfirmationCenter.dataSource(for: "mcp_project") == .plugins)
-        precondition(ConfirmationCenter.dataSource(for: "calculator_evaluate") == .askySettings)
-        let tags = AgentCapabilityCatalog.mentionOrder
-            .filter { $0 != .chrome && (DataSourceIcon.commandIcon(for: $0) != nil
-                || ToolService.dataSourceApplicationIcon($0) != nil) }
-            .map { AgentCapabilityCatalog.tag(for: $0) }
-            + ChromeCapability.allCases.map { $0.option.makeTag() }
         for scheme in [ColorScheme.light, .dark] {
             verifyLinkRows(scheme)
             verifyCommandTagsAndMetadata(scheme)
@@ -161,7 +148,7 @@ enum LauncherCommandArtworkRegression {
                 for (source, kind) in sources {
                     guard let name = kind.assetName, let artwork = NSImage(named: name), !artwork.isTemplate
                     else { fatalError("Missing color artwork for \(source)") }
-                    let settings = DataAndMCPSettingsView.sourceIcon(source).frame(width: 24, height: 24)
+                    let settings = MCPSettingsView.sourceIcon(source).frame(width: 24, height: 24)
                     let expected = LauncherFunctionIcon(kind: kind)
                     precondition(
                         pixels(settings, scheme, scale) == pixels(expected, scheme, scale),
@@ -170,56 +157,16 @@ enum LauncherCommandArtworkRegression {
                     if source != .plugins && ToolService.dataSourceApplicationBundleID(source) == nil {
                         let card = DataSourceIcon(source: source).frame(width: 24, height: 24)
                         precondition(pixels(card, scheme, scale) == pixels(expected, scheme, scale),
-                                     "Incorrect chat artwork for \(source)")
+                                     "Incorrect card artwork for \(source)")
                     }
                 }
-                for (source, icon) in nativeIcons {
+                // Sources with a command icon use it instead of the application icon, and are checked above.
+                for (source, icon) in nativeIcons where DataSourceIcon.commandIcon(for: source) == nil {
                     let card = DataSourceIcon(source: source).frame(width: 24, height: 24)
                     let expected = Image(nsImage: icon).renderingMode(.original).resizable().scaledToFit()
                         .frame(width: 24, height: 24)
                     precondition(pixels(card, scheme, scale) == pixels(expected, scheme, scale),
-                                 "Incorrect native chat artwork for \(source)")
-                }
-                for source in [DataSourceID.plugins, nil] {
-                    let tile = DataSourceIcon(source: source)
-                    let image = NSBitmapImageRep(data: pixels(tile, scheme, scale))!
-                    precondition(image.pixelsWide == 24 * scale && image.pixelsHigh == 24 * scale)
-                    let backing = image.colorAt(x: 3 * scale, y: 12 * scale)!
-                    precondition(backing.alphaComponent > 0 && backing.alphaComponent < 0.5)
-                    precondition(image.colorAt(x: 0, y: 0)!.alphaComponent < backing.alphaComponent)
-                }
-                for tag in tags {
-                    for size in [16, Int(AgentMenuLayout.iconSlotWidth)] {
-                        let capability = CapabilityLogo(tag: tag, size: CGFloat(size))
-                        if tag.source == .snippets {
-                            let expected = LauncherFunctionIcon(kind: .snippetAsk)
-                                .scaleEffect(CGFloat(size) / LauncherIconTile.size)
-                                .frame(width: CGFloat(size), height: CGFloat(size)).clipped()
-                            precondition(pixels(capability, scheme, scale) == pixels(expected, scheme, scale),
-                                         "Snippet mentions must use the Ask icon")
-                        }
-                        let logo = capability
-                            .padding(2) // Include overflow outside the slot in the measurement.
-                            .environment(\.colorScheme, scheme)
-                            .environment(\.displayScale, CGFloat(scale))
-                        let renderer = ImageRenderer(content: logo)
-                        renderer.scale = CGFloat(scale)
-                        let pixels = NSBitmapImageRep(cgImage: renderer.cgImage!)
-                        let width = (size + 4) * scale
-                        precondition(pixels.pixelsWide == width && pixels.pixelsHigh == width)
-                        let inset = 2 * scale
-                        for i in 0..<width {
-                            let inside = (inset..<(width - inset)).contains(i)
-                            let horizontal = pixels.colorAt(x: i, y: width / 2)!.alphaComponent > 0.5
-                            let vertical = pixels.colorAt(x: width / 2, y: i)!.alphaComponent > 0.5
-                            precondition(horizontal == inside && vertical == inside,
-                                         "Incorrect visible bounds for \(tag.id) at \(size)pt @\(scale)x, pixel \(i)")
-                        }
-                        if tag.id == ChromeCapability.bookmarks.rawValue {
-                            let edge = pixels.colorAt(x: inset + 2 * scale, y: width / 2)!.usingColorSpace(.sRGB)!
-                            precondition(edge.redComponent > edge.blueComponent, "Expected red bookmark artwork")
-                        }
-                    }
+                                 "Incorrect native card artwork for \(source)")
                 }
                 for kind in kinds {
                     let view = LauncherFunctionIcon(kind: kind)
@@ -266,9 +213,6 @@ enum LauncherCommandArtworkRegression {
         precondition(SettingsTab.scriptCommands.iconAsset == "SettingsSidebar-scriptCommands")
         precondition(SettingsTab.settingsPages.iconAsset == "SettingsSidebar-settingsPages")
         precondition(NSImage(named: SettingsTab.scriptCommands.headerIconAsset)?.size == NSSize(width: 48, height: 48))
-        precondition(SettingsTab.voiceInput.iconAsset == "SettingsSidebar-VoiceInput")
-        let voiceHeader = NSImage(named: SettingsTab.voiceInput.headerIconAsset)
-        precondition(voiceHeader?.isTemplate == false && voiceHeader?.size == NSSize(width: 48, height: 48))
         let monochrome: Set<SettingsTab> = [.general, .shortcuts, .permissions, .systemActions, .systemSettings, .iCloudSync]
         for tab in SettingsTab.allCases {
             let name = tab.sidebarIconAsset
@@ -612,11 +556,6 @@ enum LauncherCommandArtworkRegression {
             precondition(tag.pixelsHigh == 36 && tag.pixelsWide == labelWidth + 24,
                          "Expected an 18 pt tag with 6 pt padding on each side")
         }
-        for permission in [MCPToolPermission.readOnly, .write, .destructive] {
-            let reference = LauncherCommandTag(text: permission.title)
-            precondition(pixels(permission.tag, scheme, 2) == pixels(reference, scheme, 2),
-                         "All MCP permissions must use the neutral Launcher tag style")
-        }
         let normalTagPixels = pixels(LauncherCommandTag(text: "go", emphasized: false), scheme, 2)
         let tagBitmap = NSBitmapImageRep(data: normalTagPixels)!
         let interiorAlpha = tagBitmap.colorAt(x: 4, y: tagBitmap.pixelsHigh / 2)?.alphaComponent ?? 0
@@ -682,10 +621,6 @@ enum LauncherCommandArtworkRegression {
                 result: SearchResult(source: .keyword, target: .init(kind: "system-action", identifier: SystemActionID.darkMode.rawValue),
                                      title: "深色模式", subtitle: "已开启", actions: []),
                 selected: false, keyword: nil, commandTag: "dark")),
-            ("AI 扩展", ResultRow(
-                result: SearchResult(source: .keyword, target: .init(kind: AICapabilitiesLauncherDomain.targetKind, identifier: "source:calendar"),
-                                     title: "询问日历", subtitle: "@calendar", actions: []),
-                selected: false, keyword: nil)),
             ("默认搜索", ResultRow(
                 result: SearchResult(source: .keyword, target: .init(kind: "url", identifier: "https://www.google.com/search?q=orca"),
                                      title: "Google 搜索", actions: []),

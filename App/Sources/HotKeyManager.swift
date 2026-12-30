@@ -11,7 +11,6 @@ extension ShortcutBindingID {
         case .panel(.notepad): "notepad"
         case .panel(.command(let id, _)) where ScreenshotCommand(rawValue: id) != nil: "screenshot"
         case .panel: "panel"
-        case .quickAction: "quickAction"
         case .settingsPage: "settings"
         default: "other"
         }
@@ -22,26 +21,20 @@ extension ShortcutBindingID {
 @MainActor
 final class HotKeyManager {
     private unowned let app: AppModel
-    private let performRelease: ((ShortcutBindingID) -> Void)?
     private let perform: (ShortcutBindingID) -> Void
     private var registered: [ShortcutBindingID: HotKey] = [:]
     private(set) var isPaused = false
 
-    init(app: AppModel, performRelease: ((ShortcutBindingID) -> Void)? = nil, perform: @escaping (ShortcutBindingID) -> Void) {
+    init(app: AppModel, perform: @escaping (ShortcutBindingID) -> Void) {
         self.app = app
-        self.performRelease = performRelease
         self.perform = perform
     }
-
-    var voicePressStart: TimeInterval? { registered[.global(.voiceInput)]?.pressedSince }
-
-    func releaseVoicePress() { registered[.global(.voiceInput)]?.release() }
 
     func setPaused(_ paused: Bool) {
         guard isPaused != paused else { return }
         isPaused = paused
         WindowDiagnostics.shared.record(paused ? "hotkeys-paused" : "hotkeys-resumed")
-        if paused { app.voiceInputController.forceTeardown(); unregisterAll() } else { syncAll() }
+        if paused { unregisterAll() } else { syncAll() }
     }
 
     func unregisterAll() {
@@ -81,10 +74,7 @@ final class HotKeyManager {
         }
         for (id, key) in bindings where errors[id] == nil && registered[id] == nil {
             do {
-                let release: (() -> Void)? = id == .global(.voiceInput) ? { [weak self] in
-                    self?.performRelease?(id)
-                } : nil
-                registered[id] = try HotKey(keyCode: key.code, modifiers: key.modifiers, onRelease: release) { [weak self] in
+                registered[id] = try HotKey(keyCode: key.code, modifiers: key.modifiers) { [weak self] in
                     self?.perform(id)
                 }
             } catch {
@@ -109,7 +99,6 @@ final class HotKeyManager {
     static func bindings(in active: SettingsPreferences) -> [ShortcutBindingID: LauncherActionShortcut] {
         var result: [ShortcutBindingID: LauncherActionShortcut] = [:]
         for slot in GlobalHotKeySlot.allCases {
-            if slot == .voiceInput && !active.voiceInputEnabled { continue }
             let key = slot.shortcut(in: active)
             if key != .unassignedGlobal { result[.global(slot)] = key }
         }
@@ -130,7 +119,6 @@ final class HotKeyManager {
                 }
             }
         }
-        for action in active.quickActions.actions { result[.quickAction(action.id)] = action.shortcut }
         for (id, key) in active.pluginHotKeys { result[.pluginCommand(id)] = key }
         for (id, key) in active.snippetHotKeys { result[.snippet(id)] = key }
         for (path, key) in active.applicationHotKeys { result[.applicationHotKey(path)] = key }
@@ -148,14 +136,11 @@ final class HotKeyManager {
         app.hotKeyStatus = status(.global(.launcher))
         app.windowSearchHotKeyStatus = status(.global(.windowSearch))
         app.clipboardHotKeyStatus = status(.global(.clipboard))
-        app.agentHotKeyStatus = status(.global(.agent))
-        app.voiceInputHotKeyStatus = status(.global(.voiceInput))
         app.menuSearchHotKeyStatus = status(.menuSearch)
         var panels: [PanelCommand: String] = [:]
         for case .panel(let panel) in registered.keys { panels[panel] = L10n.text("已注册") }
         app.windowCommandHotKeyErrors = [:]
         app.windowRoomHotKeyErrors = [:]
-        app.quickActionHotKeyErrors = [:]
         app.pluginHotKeyErrors = [:]
         app.snippetHotKeyErrors = [:]
         app.applicationHotKeyErrors = [:]
@@ -166,7 +151,6 @@ final class HotKeyManager {
             case .panel(let panel): panels[panel] = error
             case .windowCommand(let command): app.windowCommandHotKeyErrors[command] = error
             case .windowRoom(let room): app.windowRoomHotKeyErrors[room] = error
-            case .quickAction(let action): app.quickActionHotKeyErrors[action] = error
             case .pluginCommand(let command): app.pluginHotKeyErrors[command] = error
             case .snippet(let snippet): app.snippetHotKeyErrors[snippet] = error
             case .applicationHotKey(let path): app.applicationHotKeyErrors[path] = error

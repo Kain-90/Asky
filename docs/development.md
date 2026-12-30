@@ -34,11 +34,6 @@ python3 App/Tests/run-settings-regression.py --status-menu          # 菜单栏�
 python3 App/Tests/run-settings-regression.py --form-polish          # 九种语言表单布局、渐进模糊与 2× 浅深色对照图
 python3 App/Tests/run-settings-regression.py --settings-interactions # 设置侧栏、搜索结果、二级页与欢迎引导
 python3 App/Tests/run-configuration-backup-regression.py            # 全部与部分配置恢复
-
-# AI 对话输入框、分享预览与卡片图鉴离屏回归
-python3 App/Tests/run-agent-reply-regression.py --composer-model    # 八种语言思考强度按钮与输入框展开收回（设 ASKY_COMPOSER_EXPORT 导出 2× 对照图）
-python3 App/Tests/run-agent-reply-regression.py --share-preview     # 分享回复对齐/高度、滚动、主题切换及 PNG 比对（输出至 build/share-preview/）
-python3 App/Tests/run-agent-reply-regression.py --card-catalog      # 生成 build/ 下的浅深色卡片图鉴、特写与模板总图
 ```
 
 其余原生回归检查（部分交互检查需要系统输入事件权限）：
@@ -59,7 +54,6 @@ python3 App/Tests/run-launcher-window-regression.py --file-preview
 python3 App/Tests/run-launcher-window-regression.py --file-preview --system-keys --capture
 python3 App/Tests/run-launcher-terminal-regression.py
 python3 App/Tests/run-launcher-calculation-regression.py
-python3 App/Tests/run-launcher-window-regression.py --ai-routing
 python3 App/Tests/run-launcher-window-regression.py --system-app-names
 python3 App/Tests/run-launcher-window-regression.py --alias-routing
 python3 App/Tests/run-launcher-window-regression.py --bookmarks
@@ -79,7 +73,6 @@ python3 App/Tests/run-clipboard-regression.py --drag-preview
 python3 App/Tests/run-notepad-regression.py
 python3 App/Tests/run-settings-regression.py
 python3 App/Tests/run-settings-regression.py --command-reset
-python3 App/Tests/run-settings-regression.py --conversation-retention
 python3 App/Tests/run-settings-regression.py --permissions-only
 python3 App/Tests/run-settings-regression.py --preview-legacy-material
 python3 App/Tests/run-settings-regression.py --plugins-only -AppleLanguages "(en)"
@@ -88,11 +81,6 @@ python3 App/Tests/run-settings-regression.py --plugin-tabs --offscreen -AppleLan
 python3 App/Tests/check-localization.py
 python3 App/Tests/run-application-language-regression.py -AppleLanguages "(en)"
 python3 App/Tests/run-application-language-regression.py -AppleLanguages "(zh-Hans)"
-python3 App/Tests/run-agent-reply-regression.py
-python3 App/Tests/run-agent-reply-regression.py --reply-activity-preview
-python3 App/Tests/run-agent-reply-regression.py --forms-preview --time-preview
-python3 App/Tests/run-agent-reply-regression.py --forms-preview --components-preview
-python3 App/Tests/run-agent-reply-regression.py --forms-preview --radio-preview
 python3 App/Tests/run-application-termination-regression.py
 ```
 
@@ -100,11 +88,10 @@ python3 App/Tests/run-application-termination-regression.py
 
 Debug 主应用可用 `open -n build/DerivedData/Build/Products/Debug/Asky.app --args --test-clipboard` 打开固定的正式剪贴板面板，用于跨应用拖放验收；可通过 `ASKY_CLIPBOARD_TEST_QUERY` 环境变量筛选测试卡片。该模式只记录拖拽类型、数量及接受结果，不记录内容或路径。验证前退出其他 Asky 实例，尤其是 `/Applications/Asky.app` 的旧版本，避免快捷键竞争及误测旧面板。
 
-使用 `open -n build/DerivedData/Build/Products/Debug/Asky.app --args --test-confirmations` 依次预览飞书插件、日历、信息和外部 MCP 的共用系统确认弹窗。每项确认或取消后进入下一项，随后预览插件安装、应用更新与错误提示，完成后退出；不启动 AI 或执行真实工具。
+使用 `open -n build/DerivedData/Build/Products/Debug/Asky.app --args --test-confirmations` 依次预览飞书插件、日历、信息和外部 MCP 的共用系统确认弹窗。每项确认或取消后进入下一项，随后预览插件安装、应用更新与错误提示，完成后退出；不执行真实工具。
 
 应用内确认和提示共用带 Asky 图标的原生系统弹窗。操作确认默认展示自然语言动作与关键内容，工具名和完整参数放在可展开的“操作详情”中；系统权限窗口与文件选择器保持系统样式。
 
-AI 对话框发送按钮旁可切换全局审批模式，修改后对所有对话持续生效。默认“自动审批”：查询和明确要求的创建直接执行，修改、删除、发送等风险操作弹窗确认，AI 自行推断的写入只作为建议。“完全访问权限”下 AI 的所有工具调用直接执行、不再询问。该模式只影响 Asky 内的 AI 对话；启动器和外部 MCP 调用始终按原规则确认，数据来源开关和系统授权检查也照常生效。
 
 剪贴板 `--drag-paste-target` 使用独立进程中拒绝原生拖放的编辑器，回读补粘贴结果，并检查 Esc 取消和非输入区域不改写剪贴板。`--chat-images` 检查图片与文件名混合载荷、临时图片文件、缩略图和原图再次复制。`--files` 检查文件监听、整组复制和真实鼠标文件拖放，并回读接收文件的内容；`--drag` 检查真实鼠标拖放与未固定面板关闭；`--drag-preview` 保留带测试卡片的未固定面板供人工拖放。`--external-drag` 使用单条 `AskyDragProbe` 测试文本，通过 `ASKY_CLIPBOARD_TARGET_BUNDLE` 激活指定的已运行应用，并按 `ASKY_CLIPBOARD_DROP_POINT=x,y`（Quartz 屏幕坐标）执行真实拖放；测试仅置入草稿，不发送消息，结果需在应用中回读并清理。设置 `ASKY_CLIPBOARD_DROP_POINT=x,y` 也可将 `--drag` 目标改为外部输入框，搭配 `ASKY_CLIPBOARD_DRAG_IMAGE=1` 拖第二张图片卡片；外部目标内容需另行回读确认。
 
@@ -151,7 +138,7 @@ App 界面资源位于 `App/Resources`；核心错误、工具说明及确定性
 
 以下路径为 0.1.0 版本的打包示例；发布新版本时替换版本号、构建号及目录。
 
-先运行本指南中的测试，使用 `xcodebuild` 的 `Release` 配置构建到 `build/Release010DerivedData`。Agent 随原生应用编译，不再准备 Node 或 npm 依赖目录。提交源码后，在干净工作区运行：
+先运行本指南中的测试，使用 `xcodebuild` 的 `Release` 配置构建到 `build/Release010DerivedData`。提交源码后，在干净工作区运行：
 
 ```sh
 python3 -m venv build/release-venv
@@ -189,13 +176,7 @@ brew audit --cask niall-young/asky/asky
 
 Release 和 Debug 均在全新安装首次启动时展示五步引导。创建 `AppModel` 前检查已有数据库和应用偏好，升级用户自动跳过。完成、关闭或成功导入后，`hasCompletedOnboarding` 会写入本机偏好。中途退出后，下次启动仍会显示引导。测试和离屏回归不会触发自动展示。
 
-仅 Debug 版提供菜单栏「预览欢迎引导」。预览从欢迎页开始，修改快捷键、登录项、AI 配置或导入备份会影响实际设置。`--status-menu` 回归分别在定义和未定义 `DEBUG` 时编译应用委托，验证菜单项和操作。
-
-### 通知预览
-
-Debug 参数 `--test-notification` 现在是 `--test-banner` 的兼容别名，均预览 Asky 自绘卡片，不再发送系统通知或请求通知权限；Release 不响应这两个参数。
-
-Debug 版本可用 `open -n build/DerivedData/Build/Products/Debug/Asky.app --args --test-banner`，或菜单栏 › 预览提醒卡片，查看 Asky 自绘的提醒卡片：右上角浮层，不抢焦点。新卡片以 8pt 间隔向下排列，约 4 秒后折叠成层叠，只显示最前一张；点击露出的边缘可重新展开，逐张处理。悬停时暂停折叠和自动消失。它不进通知中心，也不创建日程。
+仅 Debug 版提供菜单栏「预览欢迎引导」。预览从欢迎页开始，修改快捷键、登录项或导入备份会影响实际设置。`--status-menu` 回归分别在定义和未定义 `DEBUG` 时编译应用委托，验证菜单项和操作。
 
 ---
 
@@ -231,11 +212,6 @@ python3 App/Tests/run-settings-regression.py --status-menu          # menu bar i
 python3 App/Tests/run-settings-regression.py --form-polish          # nine-language form layout, progressive scroll blur, and 2× light/dark Metal renders
 python3 App/Tests/run-settings-regression.py --settings-interactions # Settings sidebar, search results, subpages, and onboarding
 python3 App/Tests/run-configuration-backup-regression.py            # full and selective configuration restores
-
-# Offscreen AI composer, share preview, and card catalog regressions
-python3 App/Tests/run-agent-reply-regression.py --composer-model    # eight-language reasoning button fit & composer sizing (set ASKY_COMPOSER_EXPORT for 2× comparisons)
-python3 App/Tests/run-agent-reply-regression.py --share-preview     # share reply alignment/height, scrolling, theme switching, and PNG parity (writes build/share-preview/)
-python3 App/Tests/run-agent-reply-regression.py --card-catalog      # renders light/dark AI card catalogs, close-ups, and system spec sheet under build/
 ```
 
 Additional native regression checks (some interaction checks require system input event permissions):
@@ -256,7 +232,6 @@ python3 App/Tests/run-launcher-window-regression.py --file-preview
 python3 App/Tests/run-launcher-window-regression.py --file-preview --system-keys --capture
 python3 App/Tests/run-launcher-terminal-regression.py
 python3 App/Tests/run-launcher-calculation-regression.py
-python3 App/Tests/run-launcher-window-regression.py --ai-routing
 python3 App/Tests/run-launcher-window-regression.py --system-app-names
 python3 App/Tests/run-launcher-window-regression.py --alias-routing
 python3 App/Tests/run-launcher-window-regression.py --bookmarks
@@ -276,7 +251,6 @@ python3 App/Tests/run-clipboard-regression.py --drag-preview
 python3 App/Tests/run-notepad-regression.py
 python3 App/Tests/run-settings-regression.py
 python3 App/Tests/run-settings-regression.py --command-reset
-python3 App/Tests/run-settings-regression.py --conversation-retention
 python3 App/Tests/run-settings-regression.py --permissions-only
 python3 App/Tests/run-settings-regression.py --preview-legacy-material
 python3 App/Tests/run-settings-regression.py --plugins-only -AppleLanguages "(en)"
@@ -285,11 +259,6 @@ python3 App/Tests/run-settings-regression.py --plugin-tabs --offscreen -AppleLan
 python3 App/Tests/check-localization.py
 python3 App/Tests/run-application-language-regression.py -AppleLanguages "(en)"
 python3 App/Tests/run-application-language-regression.py -AppleLanguages "(zh-Hans)"
-python3 App/Tests/run-agent-reply-regression.py
-python3 App/Tests/run-agent-reply-regression.py --reply-activity-preview
-python3 App/Tests/run-agent-reply-regression.py --forms-preview --time-preview
-python3 App/Tests/run-agent-reply-regression.py --forms-preview --components-preview
-python3 App/Tests/run-agent-reply-regression.py --forms-preview --radio-preview
 python3 App/Tests/run-application-termination-regression.py
 ```
 
@@ -297,7 +266,7 @@ Add `--text-only` to the language regression commands to check settings, errors,
 
 In the Debug app, `open -n build/DerivedData/Build/Products/Debug/Asky.app --args --test-clipboard` opens the pinned production clipboard panel for cross-app drag acceptance testing. Set `ASKY_CLIPBOARD_TEST_QUERY` to filter test cards. This mode logs only the dragged kind, item count, and acceptance result, with no contents or paths. Quit other Asky instances first, especially older copies of `/Applications/Asky.app`, to avoid hotkey conflicts and testing the wrong panel.
 
-Use `open -n build/DerivedData/Build/Products/Debug/Asky.app --args --test-confirmations` to preview the shared system confirmation dialog for the Lark plugin, Calendar, Messages, and external MCP in sequence. Approving or cancelling advances to the next preview, followed by plugin installation, app update, and error alerts. The app exits after the last one. This mode does not start AI or execute real tools.
+Use `open -n build/DerivedData/Build/Products/Debug/Asky.app --args --test-confirmations` to preview the shared system confirmation dialog for the Lark plugin, Calendar, Messages, and external MCP in sequence. Approving or cancelling advances to the next preview, followed by plugin installation, app update, and error alerts. The app exits after the last one. This mode does not execute real tools.
 
 App-owned confirmations and alerts share native system dialogs with the Asky icon. Operation confirmations show readable actions and key content, with tool names and full arguments in expandable operation details. System permission dialogs and file pickers keep their system presentation.
 
@@ -346,7 +315,7 @@ Internal confirmation field markers, input aliases, persisted fields and user co
 
 The paths below are packaging examples for version 0.1.0; replace the version, build number, and directories for a new release.
 
-Run the tests in this guide and build with the `Release` configuration of `xcodebuild` into `build/Release010DerivedData`. The Agent is compiled into the native app; no Node distribution or npm dependency directory is required. Commit the source changes, then run from a clean working tree:
+Run the tests in this guide and build with the `Release` configuration of `xcodebuild` into `build/Release010DerivedData`. Commit the source changes, then run from a clean working tree:
 
 ```sh
 python3 -m venv build/release-venv
@@ -384,13 +353,7 @@ brew audit --cask niall-young/asky/asky
 
 Both Release and Debug show the five-step tour on first launch after a fresh install. Asky checks for an existing database and app preferences before creating `AppModel` so upgrades skip the tour. Finishing, closing, or successfully importing a backup sets `hasCompletedOnboarding` in local preferences. An interrupted tour opens again at the next launch. Tests and offscreen regressions skip automatic presentation.
 
-Only Debug builds offer **Preview Welcome Tour** in the menu bar. Each preview starts at the welcome screen. Changes to shortcuts, login items and AI connections, as well as backup imports, affect your actual settings. The `--status-menu` regression compiles the app delegate with and without `DEBUG` to check menu items and actions.
-
-### Notification Preview
-
-In Debug, `--test-notification` is now a compatibility alias for `--test-banner`. Both preview Asky’s own cards without sending system notifications or requesting notification permission. Release ignores both arguments.
-
-In Debug, run `open -n build/DerivedData/Build/Products/Debug/Asky.app --args --test-banner`, or use menu bar › 预览提醒卡片, to preview Asky’s self-drawn reminder cards: top-right floating panels that never take focus. New cards line up with 8 pt gaps, then fold into a layered stack after about 4 seconds so only the front card shows; click the peeking edges to unfold and handle them one by one. Hovering pauses folding and auto-dismiss. They do not appear in Notification Center and create no calendar items.
+Only Debug builds offer **Preview Welcome Tour** in the menu bar. Each preview starts at the welcome screen. Changes to shortcuts and login items, as well as backup imports, affect your actual settings. The `--status-menu` regression compiles the app delegate with and without `DEBUG` to check menu items and actions.
 
 `--drag-paste-target` uses a separate-process editor that rejects native drops, reads back the pasted result, and checks that Escape cancellation and non-input drops leave the clipboard unchanged.
 

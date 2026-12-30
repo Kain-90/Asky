@@ -37,7 +37,7 @@ DIRECT_ACTIONS_PROCESS_ALLOWLIST = {
 
 
 def check_toolservice_boundary(root: Path) -> list[str]:
-    """Rule E1: App, AgentHost, and MCPBridge must not bypass ToolService to call system APIs directly."""
+    """Rule E1: App and MCPBridge must not bypass ToolService to call system APIs directly."""
     errors: list[str] = []
     forbidden = [
         (re.compile(r'\bEKEventStore\s*\('), 'direct EKEventStore instantiation'),
@@ -48,7 +48,6 @@ def check_toolservice_boundary(root: Path) -> list[str]:
     ]
     roots = [
         root / 'App/Sources',
-        root / 'Packages/KulaCore/Sources/AgentHost',
         root / 'MCPBridge/Sources',
     ]
     for base in roots:
@@ -185,7 +184,7 @@ def check_glass_surface_invariants(root: Path) -> list[str]:
         'ChatTextSelection.swift',
     ]
     floating_surface_paths = [app_sources / name for name in floating_surface_files if (app_sources / name).exists()]
-    for subdir in ('Launcher', 'QuickActions', 'Agent'):
+    for subdir in ('Launcher',):
         surface_dir = app_sources / subdir
         if surface_dir.exists():
             floating_surface_paths.extend(sorted(surface_dir.rglob('*.swift')))
@@ -198,7 +197,7 @@ def check_glass_surface_invariants(root: Path) -> list[str]:
 
 
 def check_launcher_icon_invariants(root: Path) -> list[str]:
-    """Rule E5: Check command tile geometry, MingCute fallback symbols and the Agent brand asset."""
+    """Rule E5: Check command tile geometry, and MingCute fallback symbols."""
     errors: list[str] = []
     tile_path = root / 'App/Sources/LauncherIconTile.swift'
     if tile_path.exists():
@@ -267,9 +266,6 @@ def check_launcher_icon_invariants(root: Path) -> list[str]:
                     errors.append(f'{source_name}: plugin icon key {sym!r} is missing from scripts/mingcute-icons.json')
                 if sym not in swift_symbols:
                     errors.append(f'{source_name}: plugin icon key {sym!r} is missing from App/Sources/MingCute.swift')
-    agent_asset = root / 'App/Assets.xcassets/Agent.imageset'
-    if (root / 'App/Assets.xcassets').exists() and not agent_asset.is_dir():
-        errors.append('App/Assets.xcassets/Agent.imageset: AI brand icon asset must be preserved')
     return errors
 
 
@@ -489,7 +485,6 @@ COLOR_RAW_ALLOWLIST_BLOCKS: dict[str, tuple[re.Pattern[str], ...]] = {
         re.compile(r'\bprivate\s+struct\s+ShareCircleActionButton\b'),
     ),
     'ChatMarkdownView.swift': (re.compile(r'\bprivate\s+enum\s+ChatSyntaxPalette\b'),),
-    'Settings/Pages/Agent/AgentIdentityCards.swift': (re.compile(r'\bvar\s+fallbackBaseColors\s*:\s*\[Color\]'),),
     'ContentPreviewWindow.swift': (re.compile(r'\bprivate\s+static\s+func\s+dynamic\s*\(\s*_\s+light\s*:\s*UInt32'),),
 }
 
@@ -685,7 +680,6 @@ APP_STRINGS_TABLE_MAP = {
     'windowManagement': 'WindowManagement',
     'snippets': 'Snippets',
     'notepad': 'Notepad',
-    'quickActions': 'QuickActions',
     'commands': 'Commands',
     'onboarding': 'Onboarding',
 }
@@ -905,16 +899,7 @@ def check_liquid_glass_morphing_invariants(root: Path) -> list[str]:
                     'matchesActiveAppearance / onActiveAppearanceChange to avoid washed-out inactive glass'
                 )
 
-    quick_bubble = app_sources / 'QuickActions/QuickActionBubble.swift'
-    if quick_bubble.exists():
-        src = strip_swift_line_comments(quick_bubble.read_text(encoding='utf-8'))
-        if r'\.matchesActiveGlassAppearance' not in src:
-            errors.append(
-                'App/Sources/QuickActions/QuickActionBubble.swift: [E14] QuickActionBubble must propagate '
-                r'.environment(\.matchesActiveGlassAppearance, ...) for non-activating glass controls'
-            )
-
-    for rel_name in ('ChatSourcePreview.swift', 'ChatTextSelection.swift'):
+    for rel_name in ('ChatSourcePreview.swift',):
         p = app_sources / rel_name
         if p.exists():
             src = strip_swift_line_comments(p.read_text(encoding='utf-8'))
@@ -922,53 +907,6 @@ def check_liquid_glass_morphing_invariants(root: Path) -> list[str]:
                 errors.append(
                     f'App/Sources/{rel_name}: [E14] glass SurfacePanel must sync panel.matchesActiveAppearance '
                     'with its parent window key state'
-                )
-    return errors
-
-
-def check_sent_card_invariants(root: Path) -> list[str]:
-    """Rule E15: Sent chat attachment, note, and link cards stay flat without drop shadows or hover lift/recolor.
-
-    Prevents repeated regressions adding shadows or hover animations to sent cards
-    (f36bcd41, 2dda22a2, de4f1f93, 0080a4ac, b2e520da, bdf52801).
-    """
-    errors: list[str] = []
-    app_sources = root / 'App/Sources'
-    if not app_sources.exists():
-        return errors
-
-    for path in sorted(app_sources.rglob('*.swift')):
-        raw = path.read_text(encoding='utf-8')
-        if 'Sent' not in raw and 'ChatLinkCard' not in raw:
-            continue
-        src = _swift_code(raw)
-        sent_card_re = re.compile(
-            r'\bstruct\s+(SentGridImageTile|SentHeroImageCard|SentTactileFileCard|SentDogEarNoteCard)\s*:[^{]*\{'
-        )
-        for match, body, start in _find_type_body(src, sent_card_re):
-            card_name = match.group(1)
-            for m in re.finditer(r'\.shadow\s*\(', body):
-                line = src.count('\n', 0, start + m.start()) + 1
-                errors.append(
-                    f'{path.relative_to(root)}:{line}: [E15] {card_name} must not add .shadow(...) to sent message cards'
-                )
-            for m in re.finditer(r'\.(?:offset|scaleEffect)\s*\([^)\n]*hover(?:ing|ed)\b', body):
-                line = src.count('\n', 0, start + m.start()) + 1
-                errors.append(
-                    f'{path.relative_to(root)}:{line}: [E15] {card_name} must not animate offset/scale on hover'
-                )
-
-        for _, body, start in _find_type_body(src, re.compile(r'\bstruct\s+ChatLinkCard\s*:[^{]*\{')):
-            for m in re.finditer(r'\.glassHoverFeedback\s*\(([^)]*)\)', body):
-                if not re.search(r'illumination\s*:\s*false\b', m.group(1)):
-                    line = src.count('\n', 0, start + m.start()) + 1
-                    errors.append(
-                        f'{path.relative_to(root)}:{line}: [E15] ChatLinkCard .glassHoverFeedback must pass illumination: false (no hover recolor)'
-                    )
-            for m in re.finditer(r'\.shadow\s*\(', body):
-                line = src.count('\n', 0, start + m.start()) + 1
-                errors.append(
-                    f'{path.relative_to(root)}:{line}: [E15] ChatLinkCard must not add .shadow(...)'
                 )
     return errors
 
@@ -1187,14 +1125,6 @@ def check_window_and_dialog_invariants(root: Path) -> list[str]:
                     f'App/Sources/SurfaceWindow.swift:{line}: [E18] SolidSurfaceContainerView must paint opaque layer?.backgroundColor '
                     'so borderless window edges never become click-through'
                 )
-
-    agent_view = app_sources / 'AgentView.swift'
-    if agent_view.exists():
-        src = strip_swift_line_comments(agent_view.read_text(encoding='utf-8'))
-        if 'WindowDragArea()' not in src or '.actionArrowCursor()' not in src:
-            errors.append(
-                'App/Sources/AgentView.swift: [E18] AI window header must keep WindowDragArea() and .actionArrowCursor()'
-            )
 
     dialog_modifier = app_sources / 'AppDialogModifier.swift'
     if dialog_modifier.exists():
@@ -1849,7 +1779,7 @@ def check_wkwebview_preview_security(root: Path) -> list[str]:
                 ))
 
     for guarded_path in sorted((root / 'App/Sources').rglob('*.swift')):
-        if not guarded_path.stem.startswith(('AgentModel', 'ContentPreview', 'GeneratedFile', 'ChatCardFilePreview')):
+        if not guarded_path.stem.startswith(('ContentPreview', 'GeneratedFile')):
             continue
         guarded_rel = guarded_path.relative_to(root)
         code = _swift_code(guarded_path.read_text(encoding='utf-8'))
@@ -2149,279 +2079,14 @@ def check_gui_drawing_and_recursion_safety(root: Path) -> list[str]:
     return errors
 
 
-def check_voice_permissions(root: Path) -> list[str]:
-    """Rule E19: Keep TCC descriptions and hardened-runtime audio input on the Asky target."""
-    if not (root / 'project.yml').is_file():
-        return ['project.yml: [E19] Missing Asky target']
-    project = (root / 'project.yml').read_text(encoding='utf-8')
-    target = re.search(r'(?ms)^  Asky:\n(.*?)(?=^  \S|\Z)', project)
-    body = target[1] if target else ''
-    info = re.search(r'(?ms)^    info:\n(.*?)(?=^    \S|\Z)', body)
-    entitlements = re.search(r'(?ms)^    entitlements:\n(.*?)(?=^    \S|\Z)', body)
-    keys = ('NSMicrophoneUsageDescription', 'NSSpeechRecognitionUsageDescription')
-    errors = []
-    for key in keys:
-        value = re.search(rf'(?m)^        {key}:[ \t]*([^\n#]*)', info[1] if info else '')
-        if not value or not value[1].strip(' "\''):
-            errors.append(f'project.yml: [E19] missing Asky {key}')
-    if not entitlements or not re.search(
-        r'(?m)^        com\.apple\.security\.device\.audio-input: +true *$', entitlements[1]
-    ):
-        errors.append('project.yml: [E19] Asky requires the audio-input entitlement')
-    for language in BUNDLED_LANGUAGES:
-        path = root / f'App/Resources/{language}.lproj/InfoPlist.strings'
-        values = dict(STRINGS_ENTRY.findall(path.read_text(encoding='utf-8'))) if path.is_file() else {}
-        for key in keys:
-            if not values.get(key, '').strip():
-                errors.append(f'{path.relative_to(root)}: [E19] missing {key}')
-    return errors
-
-
-def check_subagent_and_parallel_invariants(root: Path) -> list[str]:
-    """Rule E35: Guard subagent 1-level read-only boundary, bounded ConcurrencyLimiter TaskGroups, and zero-residency forms."""
-    errors: list[str] = []
-
-    runner_rel = Path('Packages/KulaCore/Sources/AgentHost/NativeSubagentRunner.swift')
-    runner_path = root / runner_rel
-    if runner_path.is_file():
-        raw = runner_path.read_text(encoding='utf-8')
-        code = _swift_code(raw)
-        uncommented = _swift_strip_comments(raw)
-        forbidden_decl = re.search(r'\bforbiddenSubagentToolNames\b[^=\n]*=\s*\[', code)
-        if not forbidden_decl:
-            errors.append(f'{runner_rel}:1: [E35] NativeSubagentRunner must declare forbiddenSubagentToolNames')
-        else:
-            open_bracket = forbidden_decl.end() - 1
-            close_bracket = _skip_balanced(code, open_bracket, '[', ']')
-            list_slice = uncommented[open_bracket:close_bracket]
-            has_subtask = ('researchSubtaskToolName' in list_slice) or ('"research_subtask"' in list_slice)
-            required_literals = ('"soul_update"', '"ask_user"', '"file_create"', '"memory_save"', '"memory_correct"', '"memory_forget"')
-            missing = [item for item in required_literals if item not in list_slice]
-            if not has_subtask:
-                missing.insert(0, 'researchSubtaskToolName')
-            if missing:
-                errors.append(_runtime_error(
-                    runner_rel, code, forbidden_decl.start(),
-                    f'[E35] forbiddenSubagentToolNames must exclude {", ".join(missing)} to prevent recursion and subagent writes.'
-                ))
-
-        eligible_fns = _find_type_body(code, re.compile(r'\bfunc\s+eligibleTools\b[^{]*\{'))
-        if not eligible_fns:
-            errors.append(f'{runner_rel}:1: [E35] NativeSubagentRunner.eligibleTools filter function is missing')
-        else:
-            for _, body, start in eligible_fns:
-                if (not re.search(r'\.agentExposable\b', body)
-                        or not re.search(r'\.effect\s*==\s*\.read\b', body)
-                        or not re.search(r'\.confirmation\s*==\s*\.never\b', body)
-                        or not re.search(r'!\s*(?:Self\.)?forbiddenSubagentToolNames\.contains\s*\(', body)):
-                    errors.append(_runtime_error(
-                        runner_rel, code, start,
-                        '[E35] NativeSubagentRunner.eligibleTools must enforce agentExposable, .effect == .read, '
-                        '.confirmation == .never, and !forbiddenSubagentToolNames.contains(...).'
-                    ))
-
-        for def_call in re.finditer(r'\bdefinitions\s*\(', code):
-            open_paren = def_call.end() - 1
-            close_paren = _skip_balanced(code, open_paren, '(', ')')
-            args = code[open_paren + 1 : max(open_paren + 1, close_paren - 1)]
-            if not re.search(r'\bincludeBuiltins\s*:\s*false\b', args):
-                errors.append(_runtime_error(
-                    runner_rel, code, def_call.start(),
-                    '[E35] Subagent tool schema construction must pass includeBuiltins: false to strip built-in recursion/ask tools.'
-                ))
-
-    soul_rel = Path('Packages/KulaCore/Sources/Adapters/SoulUpdateTool.swift')
-    soul_path = root / soul_rel
-    if soul_path.is_file():
-        code = _swift_code(soul_path.read_text(encoding='utf-8'))
-        if not re.search(r'\bexternallyExposable\s*:\s*false\b', code):
-            errors.append(f'{soul_rel}:1: [E35] SoulUpdateTool must keep externallyExposable: false')
-
-    agent_host_dir = root / 'Packages/KulaCore/Sources/AgentHost'
-    if agent_host_dir.is_dir():
-        group_re = re.compile(r'\bwith(?:Throwing)?TaskGroup\b')
-        for path in sorted(agent_host_dir.rglob('*.swift')):
-            rel = path.relative_to(root)
-            code = _swift_code(path.read_text(encoding='utf-8'))
-            for match in group_re.finditer(code):
-                func_name, _ = _enclosing_func_body(code, match.start())
-                if rel == runner_rel and func_name == 'withTimeout':
-                    continue
-                cursor = match.end()
-                while cursor < len(code) and code[cursor].isspace():
-                    cursor += 1
-                if cursor < len(code) and code[cursor] == '(':
-                    cursor = _skip_balanced(code, cursor, '(', ')')
-                open_brace = code.find('{', cursor)
-                span = _extract_brace_block(code, open_brace) if open_brace != -1 else None
-                group_body = code[span[0]:span[1]] if span else ''
-                if not (re.search(r'\bConcurrencyLimiter\b', group_body)
-                        and re.search(r'\bwith(?:Cancellable)?Permit\b', group_body)):
-                    errors.append(_runtime_error(
-                        rel, code, match.start(),
-                        '[E35] TaskGroup fan-out in AgentHost must gate concurrent work through ConcurrencyLimiter.'
-                    ))
-
-    schema_rel = Path('Packages/KulaCore/Sources/LocalStore/Schema.swift')
-    schema_path = root / schema_rel
-    if schema_path.is_file():
-        raw = schema_path.read_text(encoding='utf-8')
-        code = _swift_code(raw)
-        uncommented = _swift_strip_comments(raw)
-        if 'CREATE TABLE IF NOT EXISTS suspended_agent_tasks' not in uncommented:
-            errors.append(f'{schema_rel}:1: [E35] Schema must define suspended_agent_tasks table DDL')
-        else:
-            ddl_tokens = {'suspended_agent_tasks'}
-            for const_match in re.finditer(r'\blet\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*"""', uncommented):
-                end_quote = uncommented.find('"""', const_match.end())
-                if end_quote != -1 and 'suspended_agent_tasks' in uncommented[const_match.end():end_quote]:
-                    ddl_tokens.add(const_match.group(1))
-            mig_match = re.search(r'\bmigrations\s*:\s*\[\s*String\s*\]\s*=\s*\[', code)
-            mig_slice = ''
-            if mig_match:
-                open_b = mig_match.end() - 1
-                close_b = _skip_balanced(code, open_b, '[', ']')
-                mig_slice = uncommented[open_b:close_b]
-            ensure_fns = _find_type_body(code, re.compile(r'\bfunc\s+ensureRequiredTables\b[^{]*\{'))
-            ensure_slice = ''
-            if ensure_fns:
-                _, _, start = ensure_fns[0]
-                open_brace = code.find('{', start)
-                span = _extract_brace_block(code, open_brace) if open_brace != -1 else None
-                if span:
-                    ensure_slice = uncommented[span[0]:span[1]]
-            if not any(tok in mig_slice for tok in ddl_tokens):
-                errors.append(f'{schema_rel}:1: [E35] suspended_agent_tasks must be registered in Schema.migrations')
-            if not any(tok in ensure_slice for tok in ddl_tokens):
-                errors.append(f'{schema_rel}:1: [E35] suspended_agent_tasks must be self-healed in Schema.ensureRequiredTables')
-
-    sweeper_rel = Path('Packages/KulaCore/Sources/ToolService/ManagedStorageSweeper.swift')
-    sweeper_path = root / sweeper_rel
-    if sweeper_path.is_file():
-        code = _swift_code(sweeper_path.read_text(encoding='utf-8'))
-        if not (re.search(r'\bSuspendedTaskStore\s*\(', code) and re.search(r'\.purgeExpired\s*\(', code)):
-            errors.append(f'{sweeper_rel}:1: [E35] ManagedStorageSweeper must invoke SuspendedTaskStore(...).purgeExpired(...)')
-
-    for path in sorted((root / 'App/Sources').rglob('*.swift')):
-        rel = path.relative_to(root)
-        raw = path.read_text(encoding='utf-8')
-        if 'active:' not in raw and not re.search(r'\bactive\s+:', raw):
-            continue
-        code = _swift_code(raw)
-        forms = []
-        for call in re.finditer(r'\b(?:ChatReplyView|FormSnapshot|init)\s*\(', code):
-            end = _skip_balanced(code, call.end() - 1, '(', ')')
-            if call[0].startswith('init') and 'formAnswers' not in code[call.start():end]:
-                continue
-            forms.append((call.start(), end))
-        for match in re.finditer(r'\bactive\s*:', code):
-            if not any(a <= match.start() < b for a, b in forms):
-                continue
-            cursor = match.end()
-            depth = 0
-            while cursor < len(code):
-                ch = code[cursor]
-                if ch in '([':
-                    depth += 1
-                elif ch in ')]':
-                    if depth == 0:
-                        break
-                    depth -= 1
-                elif ch == ',' and depth == 0:
-                    break
-                cursor += 1
-            expr = code[match.end():cursor]
-            if re.search(r'\bisRunning\b', expr) or 'formIsActive(' not in expr:
-                errors.append(_runtime_error(
-                    rel, code, match.start(),
-                    '[E35] Inline form active state must use model.formIsActive(...) without gating on global isRunning.'
-                ))
-
-    return errors
-
-
-_CARD_TEMPLATES = Path('App/Sources/Agent/CardTemplates')
-_CARD_DECL = re.compile(r'\bstruct\s+((?:Chat|ToolResult|AI|Assistant)\w*Card(?:View)?)\b[^{]*:\s*(?:SwiftUI\.)?View\b[^{]*\{')
-_CARD_CATALOG = Path('App/Tests/ChatCardCatalogRegression.swift')
-
-
-def _card_catalog_errors(root: Path) -> list[str]:
-    """Check source fixtures even on hosts without an Xcode build. The renderer also checks mounted samples."""
-    errors = []
-    catalog = root / _CARD_CATALOG
-    samples = _swift_code(catalog.read_text(encoding='utf-8')) if catalog.is_file() else ''
-    contracts = (
-        ('Packages/KulaCore/Sources/Contracts/ToolResultCard.swift', 'Kind',
-         r'\bcard\s*\(\s*"[^"]*"\s*,\s*\.(\w+)\s*,', 'ToolResultCard.Kind'),
-        ('App/Sources/ChatForm.swift', 'Kind', r'\bfield\s*\(\s*\.(\w+)\s*,', 'ChatForm.Field.Kind'),
-        ('Packages/KulaCore/Sources/Contracts/Tools.swift', 'DataSourceID',
-         r'\.(\w+)\s*:\s*"', 'DataSourceID'),
-    )
-    renderers = {
-        'ToolResultCard.Kind': ('ToolResultCardView.swift', r'\w+\.kind'),
-        'ChatForm.Field.Kind': ('ChatFormView.swift', r'\w+\.type'),
-        'DataSourceID': ('DataSourceIcon.swift', r'source'),
-    }
-    for rel, enum, fixture, label in contracts:
-        path = root / rel
-        if not path.is_file():
-            continue
-        code = _swift_code(path.read_text(encoding='utf-8'))
-        # Only the first Kind belongs to the card. Action.Kind and decoder switches are independent.
-        declaration = re.search(r'\benum\s+' + enum + r'\b([^{]*)\{', code)
-        if not declaration or 'CaseIterable' not in declaration[1]:
-            errors.append(f'{rel}:1: [E36] {label} must be CaseIterable for catalog coverage.')
-            continue
-        start = declaration.end() - 1
-        body = code[start:_skip_balanced(code, start, '{', '}')]
-        cases = set()
-        for match in re.finditer(r'\bcase\s+(\w+(?:\s*=\s*"[^"]*")?(?:\s*,\s*\w+(?:\s*=\s*"[^"]*")?)*)', body):
-            cases.update(part.split('=')[0].strip() for part in match[1].split(','))
-        missing = cases - set(re.findall(fixture, samples))
-        if missing or not cases:
-            names = ', '.join(sorted(missing)) or 'no cases found'
-            errors.append(f'{_CARD_CATALOG}:1: [E36] Missing real {label} samples: {names}.')
-        # A sample alone cannot satisfy E36. Each renderer must explicitly handle every case.
-        filename, subject = renderers[label]
-        renderer = Path('App/Sources') / filename
-        if not (root / renderer).is_file():
-            continue
-        code = _swift_code((root / renderer).read_text(encoding='utf-8'))
-        switches = _find_type_body(code, re.compile(r'\bswitch\s+' + subject + r'\s*\{'))
-        if not switches:
-            errors.append(f'{renderer}:1: [E36] Missing exhaustive {label} rendering switch.')
-        for _, block, offset in switches:
-            patterns = re.findall(r'\bcase\s+([^:{}]+):', block)
-            handled = set(re.findall(r'\.(\w+)', ' '.join(patterns)))
-            if cases - handled:
-                line = code.count('\n', 0, offset) + 1
-                names = ', '.join(sorted(cases - handled))
-                errors.append(f'{renderer}:{line}: [E36] Missing {label} rendering cases: {names}.')
-    return errors
-
-
 _CARD_TITLE_MARKS = re.compile(r'[?？¿!！¡·]|[。.]$')
 
 
 def _card_title_errors(root: Path, rel: Path, source: str) -> list[str]:
-    """Read only display-title expressions, never document content, form questions or detail labels."""
+    """Read only confirmation titles, never document content or detail labels."""
     code = _swift_code(source)
-    ranges = []
-    if rel.name == 'ConfirmationCenter.swift':
-        for _, body, offset in _find_type_body(code, re.compile(r'\bfunc\s+title\s*\([^{]*\{')):
-            ranges.append((offset, offset + len(body)))
-    for _, body, offset in _find_type_body(code, re.compile(
-            r'\b(?:func|var)\s+\w*(?:headerTitle|categoryTitle)\b[^{\n]*\{', re.I)):
-        ranges.append((offset, offset + len(body)))
-    for match in re.finditer(r'(?:\bChatCardTitle\s*)?\.(?:plain|fileName)\s*\(', code):
-        if 'ChatCard' in code:
-            ranges.append((match.end(), _skip_balanced(code, match.end() - 1, '(', ')')))
-    title_assignment = r'\b(?:headerTitle|categoryTitle)\s*(?::\s*String\s*)?[:=]\s*'
-    if 'ChatCardHeader(' in code or rel.name in ('ApprovalCardPresentation.swift', 'ToolResultCardView.swift'):
-        title_assignment += r'|\b(?:let|var)\s+title\s*(?::\s*String\s*)?=\s*'
-    for match in re.finditer(title_assignment + r'|ChatCardHeader\s*\(\s*title\s*:\s*', code):
-        # Include ternary branches and concatenated literals on the title line.
-        ranges.append((match.end(), match.end() + len(re.split(r'\n|,\s*\w+\s*:', code[match.end():], 1)[0])))
+    ranges = [(offset, offset + len(body)) for _, body, offset in
+              _find_type_body(code, re.compile(r'\bfunc\s+title\s*\([^{]*\{'))]
     errors = []
     keys = set()
     for match in _SWIFT_NONCODE.finditer(source):
@@ -2430,196 +2095,24 @@ def _card_title_errors(root: Path, rel: Path, source: str) -> list[str]:
         value = match[0][1:-1].strip()
         if _CARD_TITLE_MARKS.search(value):
             line = source.count('\n', 0, match.start()) + 1
-            errors.append(f'{rel}:{line}: [E36] Remove punctuation and middle dots from card titles.')
+            errors.append(f'{rel}:{line}: [E36] Remove punctuation and middle dots from confirmation titles.')
         if value:
             keys.add(value)
     if keys:
-        core = rel.name == 'ToolResultCard.swift'
-        folder = root / ('Packages/KulaCore/Sources/Contracts/Resources' if core else 'App/Resources')
-        for path in folder.glob('*.lproj/' + ('Core.strings' if core else 'Localizable.strings')):
+        for path in (root / 'App/Resources').glob('*.lproj/Localizable.strings'):
             for key, text in STRINGS_ENTRY.findall(path.read_text(encoding='utf-8')):
                 if key in keys and _CARD_TITLE_MARKS.search(text.strip()):
-                    errors.append(f'{path.relative_to(root)}:1: [E36] Remove punctuation from card title "{key}".')
+                    errors.append(f'{path.relative_to(root)}:1: [E36] Remove punctuation from confirmation title "{key}".')
     return errors
 
 
-def _card_item_count(code: str, start: int, opening: str = '[', closing: str = ']') -> int:
-    """Count top-level items, ignoring commas in nested calls, closures and strings."""
-    end = _skip_balanced(code, start, opening, closing) - 1
-    index = start + 1
-    count = 0
-    new_item = True
-    pairs = {'(': ')', '{': '}', '[': ']'}
-    while index < end:
-        ch = code[index]
-        if ch == ',':
-            new_item = True
-        elif not ch.isspace():
-            count += int(new_item)
-            new_item = False
-        index = _skip_balanced(code, index, ch, pairs[ch]) if ch in pairs else index + 1
-    return count
-
-
-def _card_style_errors(rel: Path, source: str) -> list[str]:
-    code = _swift_code(source)
-    errors = []
-
-    def reject(offset: int, message: str) -> None:
-        line = code.count('\n', 0, offset) + 1
-        errors.append(f'{rel}:{line}: [E36] {message}')
-
-    # This palette entry is exclusive to AI bubbles. Check every Swift file, regardless of filename.
-    if rel != _CARD_TEMPLATES / 'ChatCardTokens.swift':
-        for match in re.finditer(r'\bSolidWindowPalette\s*\.\s*chatBubble\b', code):
-            reject(match.start(), 'Use ChatCardShell instead of applying the AI bubble material directly.')
-
-    exhaustive = {
-        'App/Sources/ToolResultCardView.swift': r'(?:model|displayCard)\.kind',
-        'App/Sources/DataSourceIcon.swift': r'source',
-        'App/Sources/ChatFormView.swift': r'(?:field\.)?type',
-    }.get(rel.as_posix())
-    if exhaustive:
-        switches = re.compile(r'\bswitch\s+' + exhaustive + r'\s*\{')
-        for _, block, offset in _find_type_body(code, switches):
-            if re.search(r'\bdefault\s*:', block):
-                reject(offset, 'Map each kind or source explicitly. A default branch hides new cases.')
-
-    template = _CARD_TEMPLATES in rel.parents
-    # Within Agent, an unprefixed card is still part of the transcript.
-    agent = Path('App/Sources/Agent') in rel.parents
-    declaration = re.compile(r'\bstruct\s+(\w*Card(?:View)?)\b[^{]*:\s*(?:SwiftUI\.)?View\b[^{]*\{') if agent else _CARD_DECL
-    card_types = _find_type_body(code, declaration)
-    named_card = re.match(r'(?:Chat|ToolResult|Assistant|AI)\w*Card', rel.stem)
-    rich_bar = rel == Path('App/Sources/ChatRichBlockActionBar.swift')
-    form = rel == Path('App/Sources/ChatFormView.swift')
-    if not (template or named_card or card_types or form or rich_bar or (agent and 'Card' in rel.stem)
-            or re.search(r'\bChatCard(?:Shell|Header|HeaderTrailing|Footer|ActionButton)\b', code)):
-        return errors
-
-    # Only the existing link cover has independently clipped stages. The share renderer draws an export canvas.
-    link = rel == Path('App/Sources/ChatLinkCard.swift')
-    share = rel == Path('App/Sources/ChatShareCard.swift')
-    for declaration, body, offset in card_types:
-        if link and declaration[1] == 'ChatLinkCard':
-            continue
-        if not re.search(r'\bChatCardShell\s*\(', body):
-            reject(offset, f'{declaration[1]} must compose ChatCardShell with a typed header and action bar.')
-    if not template and not link:
-        for match in re.finditer(r'\bUnevenRoundedRectangle\s*\(|\bChatCardTokens\s*\.\s*background\s*\(', code):
-            reject(match.start(), 'Card material and grouped corners belong to ChatCardShell.')
-    if not (template or link or share or form):
-        for match in re.finditer(r'\.padding\s*\(\s*\.(?:bottom|vertical)\s*,\s*\d', code):
-            reject(match.start(), 'Leave the bottom inset to ChatCardShell.')
-
-    for match in re.finditer(r'\.iconActions\s*\(\s*\[|ChatRichBlockActionBar\s*\(\s*actions:\s*\[', code):
-        if not 1 <= _card_item_count(code, match.end() - 1) <= 3:
-            reject(match.start(), 'Use one to three pure header icons.')
-    for match in re.finditer(r'\.decision\s*\(', code):
-        end = _skip_balanced(code, match.end() - 1, '(', ')')
-        args = code[match.end():end]
-        if re.match(r'\s*(?:let|var)\b', args):
-            continue  # Enum pattern in a switch, not a decision constructor.
-        secondary = re.search(r'\bsecondary\s*:\s*\[', args)
-        if (len(re.findall(r'\bprimary\s*:', args)) != 1 or
-                secondary and _card_item_count(code, match.end() + secondary.end() - 1) > 2):
-            reject(match.start(), 'A decision requires one primary and at most two secondary actions.')
-    if rel != _CARD_TEMPLATES / 'ChatCardActions.swift':
-        for match in re.finditer(r'\bChatCardAction(?:Bar|Button|Role)\b|\brole\s*:\s*\.(?:primary|secondary)\b', code):
-            reject(match.start(), 'Choose ChatCardFooter instead of assigning a button role or layout.')
-    for match in re.finditer(r'\.(?:stacked|inlinePair|single)\s*\(', code):
-        count = _card_item_count(code, match.end() - 1, '(', ')')
-        if count > (1 if 'single' in match[0] else 2):
-            reject(match.start(), 'Passive footers allow one or two actions.')
-    for match in re.finditer(r'\.copyIcon\b|\bChatCardHeader\s*\(\s*title\s*:\s*"', code):
-        reject(match.start(), 'Use a typed ChatCardTitle and iconActions.')
-    if not template and not (link or share or form or rich_bar):
-        for match in re.finditer(r'\bLinearGradient\s*\(|\.mask\s*[(\{]|\.background\s*[(\{]', code):
-            reject(match.start(), 'Use a shared ChatCardBody style for card interiors.')
-    if rel == _CARD_TEMPLATES / 'ChatCardActions.swift':
-        if not re.search(r'precondition\s*\(\s*secondary\.count\s*<=\s*2\b', code):
-            reject(0, 'Enforce at most two secondary actions at runtime.')
-        for match in re.finditer(r'\.primary\b', code):
-            line = code[code.rfind('\n', 0, match.start()) + 1:match.start()].strip()
-            if line not in ('case', 'return [(primary,'):
-                reject(match.start(), 'Only the first decision action may be primary.')
-    if rel == _CARD_TEMPLATES / 'ChatCardBody.swift':
-        stops = re.findall(r'\blocation:\s*([\d.]+)', code)
-        if stops != ['0.54', '0.74', '0.90', '1']:
-            reject(0, 'Keep the four shared preview fade stops.')
-    if rich_bar and 'struct ChatRichBlockActionBar' in code:
-        if not re.search(r'precondition\(\(1\.\.\.3\)\.contains\(actions\.count\)', code):
-            reject(0, 'Limit dynamic header actions to one to three icons.')
-
-    # No blanket exemption for buttons in Diff. Only its comparison lines may use negative ink.
-    for match in re.finditer(r'\.\s*(?:destructive|red|systemRed)\b', code):
-        reject(match.start(), 'Card actions must use primary or secondary. Use semantic colors for diff lines.')
-    for match in re.finditer(r'\.\s*k(?:Text|Background|Icon)Negative\w*\b', code):
-        if rel == _CARD_TEMPLATES / 'ChatCardDiffView.swift' and 'case .removed:' in code[code.rfind('\n', 0, match.start())+1:match.start()]:
-            continue
-        if rel == _CARD_TEMPLATES / 'ChatCardSurfaces.swift' and re.search(
-            r'Text\(verbatim:\s*"\*"\)\s*\.font\([^\n]+\)\s*\.foregroundStyle\(ThemeColor$',
-            source[:match.start()]
-        ):
-            continue  # Required-field asterisk, never a button.
-        reject(match.start(), 'Negative color is reserved for removed diff lines and required-field markers.')
-
-    # Icon-only link/share controls are independent of the typed header. Still inspect any new header there.
-    headers = _find_type_body(code, re.compile(r'(?i)\b(?:var|func|struct)\s+\w*header\w*[^{]*\{'))
-    for match in re.finditer(r'\bImage\s*\(\s*mingCute\s*:', code):
-        if rich_bar and re.match(r'Image\s*\(\s*mingCute:\s*[^,]+,\s*size:\s*14\s*\)', code[match.start():]):
-            continue
-        if (link or share or form) and not any(i <= match.start() < i + len(body) for _, body, i in headers):
-            continue
-        reject(match.start(), 'Use ChatCardIcon instead of a raw MingCute glyph.')
-
-    menus = _find_type_body(code, re.compile(r'\.contextMenu\s*\{'))
-    for match in re.finditer(r'\bButton\s*[({]', code):
-        if any(i <= match.start() < i + len(body) for _, body, i in menus):
-            continue
-        start = match.end() - 1
-        end = _skip_balanced(code, start, code[start], ')' if code[start] == '(' else '}')
-        label = re.match(r'\s*(?:label\s*:\s*)?\{', code[end:])
-        if label:
-            end = _skip_balanced(code, end + label.end() - 1, '{', '}')
-        text = _swift_strip_comments(source[start:end])
-        if re.search(r'"\s*(?:复制|複製|copy\b)', text, re.I):
-            reject(match.start(), 'Use ChatCardHeaderTrailing.iconActions for top-right Copy.')
-        elif not (link or share or form or rich_bar or rel == _CARD_TEMPLATES / 'ChatCardActions.swift'):
-            reject(match.start(), 'Use ChatCardFooter or the typed iconActions slot.')
-
-    if rel == _CARD_TEMPLATES / 'ChatCardSlots.swift':
-        if re.search(r'\bstruct\s+ChatCardHeader\s*<|@ViewBuilder\s+(?:icon|trailing)\b', code):
-            reject(0, 'Header icons and accessories must use closed enums, not View builders.')
-    if rel == _CARD_TEMPLATES / 'ChatCardTokens.swift':
-        for token, value in {'standardMaxWidth': 360, 'outerCornerRadius': 24, 'linkedCornerRadius': 6,
-                             'horizontalPadding': 16, 'bottomPadding': 16, 'dividerHeight': 1,
-                             'headerIconSize': 24}.items():
-            if not re.search(rf'\blet\s+{token}\s*:\s*CGFloat\s*=\s*{value}\s*$', code, re.M):
-                reject(0, f'ChatCardTokens.{token} must remain {value} pt.')
-    if rel == _CARD_TEMPLATES / 'ChatCardShell.swift':
-        bottom = re.findall(r'\.padding\s*\(\s*\.bottom\s*,\s*([^)]+)\)', code)
-        if bottom != ['headerGap', 'ChatCardTokens.bottomPadding']:
-            reject(0, 'Apply the shared bottom inset exactly once outside optional slots.')
-    return errors
-
-
-def check_chat_card_templates(root: Path) -> list[str]:
-    """Rule E36: typed chat card surfaces, neutral actions and exhaustive catalog fixtures."""
-    errors = _card_catalog_errors(root)
-    result = Path('Packages/KulaCore/Sources/Contracts/ToolResultCard.swift')
-    if (root / result).is_file():
-        errors.extend(_card_title_errors(root, result, (root / result).read_text(encoding='utf-8')))
+def check_shared_card_styles(root: Path) -> list[str]:
+    """Rule E36: shared Markdown block surfaces and clean confirmation titles."""
+    errors: list[str] = []
     required_bodies = {
-        'Agent/CardTemplates/ChatCardShell.swift': ('openContent',),
-        'Agent/CardTemplates/ChatCardFilePreview.swift': ('fadedInsetPreview', 'mediaStage'),
-        'Agent/CardTemplates/ChatCardChangeBlocks.swift': ('tintedDataBlock',),
-        'Agent/CardTemplates/ChatCardDiffView.swift': ('tintedDataBlock',),
-        'ChatLinkCard.swift': ('fadedInsetPreview', 'mediaStage'),
         'ChatImageGallery.swift': ('mediaStage',),
         'ChatMarkdownView.swift': ('tintedDataBlock',),
         'ChatMarkdownTableView.swift': ('tintedDataBlock',),
-        'ChatFormView.swift': ('interactiveForm',),
     }
     for path in sorted((root / 'App/Sources').rglob('*.swift')):
         source = path.read_text(encoding='utf-8')
@@ -2629,159 +2122,9 @@ def check_chat_card_templates(root: Path) -> list[str]:
             for style in required:
                 if not re.search(r'\.' + style + r'\b', code):
                     errors.append(f'{path.relative_to(root)}:1: [E36] Use ChatCardBody style .{style}.')
-        if 'ChatCard' in source or 'Card' in path.stem or path.name == 'ConfirmationCenter.swift':
+        if path.name == 'ConfirmationCenter.swift':
             errors.extend(_card_title_errors(root, path.relative_to(root), source))
-        if ('Card' in source or 'Card' in path.name or 'chatBubble' in source
-                or path.name in ('DataSourceIcon.swift', 'ChatFormView.swift', 'ChatRichBlockActionBar.swift')
-                or _CARD_TEMPLATES in path.relative_to(root).parents):
-            errors.extend(_card_style_errors(path.relative_to(root), source))
     return errors
-
-
-_PROTOCOL_SOURCE = Path('Packages/KulaCore/Sources/Contracts/AgentReplyProtocol.swift')
-_PROTOCOL_TEST = Path('Packages/KulaCore/Tests/ContractsTests/AgentReplyProtocolTests.swift')
-_PROTOCOL_TAG = re.compile(r'<\s*/?\s*(asky[-_][a-z0-9_-]+)|```(asky-[a-z0-9_-]+)', re.I)
-_PROMPT_TAG = re.compile(r'<\s*/?\s*([a-z][a-z0-9_-]*)(?=[\s/>])')
-_PROMPT_LITERAL = re.compile(
-    r'\b(?:system|\w*prompt|instructions)\s*(?::\s*String\s*=|[=:])\s*#?'
-    r'(?P<literal>""".*?"""|"(?:\\.|[^"\\\n])*")', re.I | re.S)
-_PROMPT_EXAMPLES = {
-    'Packages/KulaCore/Sources/Memory/MemoryConsolidator.swift': 'L<number>#<hash>',
-    'Packages/KulaCore/Sources/Memory/MemoryExtractor.swift': 'When <situation>, the user prefers',
-}
-_PROTOCOL_REGEX = re.compile(
-    r'(?:\^|\\[Ab])<\s*/?asky-|<[/\\?]*asky-[^"\n]{0,85}(?:\.\*|\.\+|\[\^|\\s|\$)'
-    r'|(?:NSRegularExpression|Regex|pattern\s*:|regularExpression|\.range\s*\(\s*of:)[^;\n]{0,140}<[/\\?]*asky-'
-    r'|<[/\\?]*asky-[^;\n]{0,140}\.regularExpression', re.I)
-
-# Match the hand-off at the receiving end. A missing file is a failure as well.
-_PROTOCOL_ROUTES = {
-    'App/Sources/QuickActions/QuickActionRunner.swift': ('AgentReplyProtocol.transformed(snapshot, tag: tag, streaming: true)',),
-    'Packages/KulaCore/Sources/AgentHost/NativeModelClient.swift': ('AgentReplyProtocol.transformed(reply.text, tag: tag)',),
-    'App/Sources/AgentModel.swift': (
-        'let reply = AgentReplyProtocol(text)', 'case .assistant: text = AgentReplyProtocol(m.text).storedText',
-        'case .toolNarration: text = AgentReplyProtocol.visible(m.text)', 'AgentMessageSplit.split(',
-        'AgentMessageSplit.strippingMarkers(lane.streaming)', 'reactionTarget: (message.id, cid)'),
-    'App/Sources/Agent/ReplyBubbleStream.swift': ('AgentMessageSplit.preview(source)',),
-    'Packages/KulaCore/Sources/Contracts/TranscriptLedger.swift': ('AgentMessageSplit.preview(fullText)',),
-    'Packages/KulaCore/Sources/Contracts/AgentMessageSplit.swift': (
-        'AgentReplyProtocol(source, streaming: true)', 'AgentReplyProtocol(source)', 'AgentReplyProtocol.visible(source)'),
-    'App/Sources/ChatForm.swift': ('let reply = AgentReplyProtocol(text, streaming: streaming)', 'let markdown = reply.markdown'),
-    'App/Sources/ChatFormView.swift': ('ChatFormParser.parse(text, streaming: streaming)', 'ChatReplyContent.resolve(text, streaming: isStreaming)'),
-    'App/Sources/Agent/ChatBubbleView.swift': (
-        'ChatReplyView(text: item.text, isStreaming: item.isStreaming',
-        'ChatMarkdownView(text: AgentReplyProtocol.visible(item.text, streaming: item.isStreaming)',
-        'MessageClipboard.copy(AgentReplyProtocol.visible(text))', 'emoji: item.agentReaction'),
-    'App/Sources/AgentChatTypes.swift': ('return AgentReplyProtocol.visible(text)',),
-    'App/Sources/Agent/AgentReplyNotifications.swift': ('content.body = AgentReplyProtocol.visible(body)',),
-    'App/Sources/ChatMarkdownView.swift': ('ContentPreviewWindow.shared.showCode(text: codeContent,',),
-    'App/Sources/ChatMarkdownTableView.swift': (
-        'ContentPreviewWindow.shared.showTable(headers: tableData.headers,',
-        'MessageClipboard.copy(tableData.csvString)'),
-    'App/Sources/ComposerCardViews.swift': ('ChatFormParser.parse(text, streaming: false)',),
-    'App/Sources/SentMessageCards.swift': ('ChatFormParser.parse(text, streaming: false)',),
-    'App/Sources/ChatShareCard.swift': ('ChatFormParser.parse(text, streaming: false)',),
-    'Packages/KulaCore/Sources/AgentHost/NativeCalendarFormGuard.swift': ('AgentReplyProtocol(text).form',),
-}
-
-
-def _protocol_sources(root: Path):
-    for directory, dirs, files in os.walk(root):
-        dirs[:] = sorted(d for d in dirs if d not in {'.git', 'build', '.build', 'node_modules', 'DerivedData', '.swiftpm'})
-        for filename in sorted(files):
-            path = Path(directory) / filename
-            if path.suffix.lower() in ('.swift', '.md', '.txt', '.prompt', '.json', '.yaml', '.yml', '.strings'):
-                yield path.relative_to(root)
-
-
-def check_reply_protocol(root: Path) -> list[str]:
-    """E37: reserved prompt tags, exhaustive snapshot tests and every assistant projection."""
-    errors = []
-
-    def source(rel):
-        path = root / rel
-        return _swift_strip_comments(path.read_text(encoding='utf-8')) if path.is_file() else ''
-
-    registry = source(_PROTOCOL_SOURCE)
-    body = _find_type_body(registry, re.compile(r'\benum\s+AgentReplyTag\s*:[^{]*\bCaseIterable\b[^{]*\{'))
-    names = set(re.findall(r'\bcase\s+\w+\s*=\s*"([a-z][a-z0-9_-]*)"', body[0][1])) if body else set()
-    handlers = set()
-    for clause in re.findall(r'\bcase\s+(\.[\w.,\s]+):', _swift_code(registry)):
-        handlers.update(re.findall(r'\.(\w+)', clause))
-    declared = set(re.findall(r'\bcase\s+(\w+)\s*=', body[0][1])) if body else set()
-    for missing in sorted(declared - handlers):
-        errors.append(f'{_PROTOCOL_SOURCE}:1: [E37] No explicit handler for {missing}.')
-    if not names:
-        errors.append(f'{_PROTOCOL_SOURCE}:1: [E37] Missing AgentReplyTag registry.')
-    for rel, tokens in {
-        _PROTOCOL_SOURCE: ('AgentReplyTag(rawValue: name)', 'AgentReplyTag.names.contains', 'case .form:',
-                           'case .reaction:', 'AgentReplyTag.split.rawValue', 'closingTag(in: rest', 'streaming: streaming'),
-        _PROTOCOL_TEST: ('for tag in AgentReplyTag.allCases', 'wire.utf8.prefix(length)', 'AgentMessageSplit.preview(',
-                         'AgentReplyProtocol.visible(', 'XCTAssertEqual('),
-        **_PROTOCOL_ROUTES,
-    }.items():
-        code = re.sub(r'\s+', '', _swift_code(source(rel)))
-        for token in tokens:
-            if re.sub(r'\s+', '', token) not in code:
-                errors.append(f'{rel}:1: [E37] Missing protocol contract {token!r}.')
-                if not code:
-                    break
-
-    for rel in _protocol_sources(root):
-        if rel == _PROTOCOL_SOURCE:
-            continue
-        raw = (root / rel).read_text(encoding='utf-8')
-        swift = rel.suffix == '.swift'
-        prompt = ('prompt' in str(rel).lower() or rel.suffix == '.prompt'
-                  or rel.name in {'AgentSessionStorage.swift', 'NativeContextCompactor.swift'})
-        app = rel.parts[:2] == ('App', 'Sources')
-        if not (app or prompt or '<' in raw or 'asky-' in raw.lower()):
-            continue
-        text = _swift_strip_comments(raw) if swift else raw
-        matches = list(_PROTOCOL_TAG.finditer(text))
-        if prompt:
-            matches.extend(_PROMPT_TAG.finditer(text))
-        elif swift and 'Tests' not in rel.parts:
-            # Prompt fragments can live in arbitrary model clients. Check actual string
-            # values, not Swift generics or examples such as L<number>#<hash>.
-            example = _PROMPT_EXAMPLES.get(rel.as_posix())
-            literals = text.replace(example, ' ' * len(example)) if example else text
-            for literal in _PROMPT_LITERAL.finditer(literals):
-                matches.extend(_PROMPT_TAG.finditer(literals, *literal.span('literal')))
-        seen = set()
-        for match in matches:
-            name = next(group for group in match.groups() if group).lower()
-            if name in names or name in seen:
-                continue
-            # Tests deliberately stop in the middle of a registered streaming delimiter.
-            if 'Tests' in rel.parts and text[match.end():match.end()+1] == '"' and any(n.startswith(name) for n in names):
-                continue
-            seen.add(name)
-            errors.append(_runtime_error(rel, text, match.start(), f'[E37] Unregistered protocol tag <{name}>.'))
-        if not swift:
-            continue
-        if 'Tests' not in rel.parts:
-            for manual in re.finditer(r'\.(?:hasPrefix|hasSuffix|range|replacingOccurrences|components)\s*\(\s*'
-                                      r'(?:(?:of|separatedBy)\s*:\s*)?#?"</?asky-', text, re.I):
-                errors.append(_runtime_error(rel, text, manual.start(), '[E37] Do not parse wire delimiters outside AgentReplyProtocol.'))
-        last_line = None
-        for match in _PROTOCOL_REGEX.finditer(text):
-            line = text.rfind('\n', 0, match.start())
-            if line == last_line:
-                continue
-            last_line = line
-            errors.append(_runtime_error(rel, text, match.start(), '[E37] Parse reserved tags only in AgentReplyProtocol.'))
-        if not app:
-            continue
-        code = _swift_code(text)
-        for match in re.finditer(r'\b(?:ChatMarkdownView|MessageClipboard\.copy|showCode|showTable|Text)\s*\(\s*'
-                                 r'(?:text\s*:\s*)?(?:item|assistant|reply|message|storedMessage)\.text\b', code):
-            errors.append(_runtime_error(rel, code, match.start(), '[E37] Raw message passed to a visible sink.'))
-        if rel.name == 'AgentReplyNotifications.swift':
-            for match in re.finditer(r'\bcontent\.body\s*=\s*(?!\s|NSLocalizedString\(|AgentReplyProtocol\.visible\()', code):
-                errors.append(_runtime_error(rel, code, match.start(), '[E37] Unsafe notification body.'))
-    return errors
-
 
 
 _LAUNCHER = 'App/Sources/Launcher/'
@@ -2988,18 +2331,13 @@ _MENU_MOVES = {
     'Launcher/QuicklinkApplicationPicker.swift': ('handleKey', 'next != highlighted'),
     'Settings/Components/SettingsChoiceMenu.swift': ('moveHighlight', 'nextPosition != currentPos'),
     'Settings/Components/SettingsMoreMenu.swift': ('moveHighlight', 'nextPosition != currentPos'),
-    'Settings/Pages/Model/ModelPicker.swift': ('move', 'next != highlighted'),
-    'AgentHeaderMenu.swift': ('moveFocus', 'next != focusedIndex'),
-    'Agent/AgentComposerView.swift': ('handleMentionKeyEvent', 'next != mentionSelectionIndex'),
     'Notepad/NotepadModel.swift': ('moveListSelection', 'target != listSelectionIndex'),
 }
 _SCROLLING_MENU_ROWS = {
-    'AgentCapabilityTagSupport.swift': 'ComposerCapabilityMentionMenu',
     'Launcher/LauncherTypeMenu.swift': 'LauncherTypeMenuOverlay',
     'Launcher/SnippetTagMenu.swift': 'LauncherTagMenuOverlay',
     'Launcher/QuicklinkApplicationPicker.swift': 'QuicklinkApplicationList',
     'Settings/Components/SettingsChoiceMenu.swift': 'SettingsChoiceMenuContent',
-    'Settings/Pages/Model/ModelPicker.swift': 'ModelPickerOverlay',
     'Notepad/NotepadView.swift': 'NotepadPicker',
 }
 _MENU_FILES = set(_SCROLLING_MENU_ROWS) | set(_MORE_TYPES) | set(_MORE_KEYS) | set(_MENU_MOVES) | {'MenuSelectionNavigation.swift'}
@@ -3045,8 +2383,7 @@ def check_more_actions_scroll(root: Path) -> list[str]:
                 continue
             _, body, start = handlers[0]
             compact = re.sub(r'\s+', '', body)
-            clamp = ('min(max(mentionSelectionIndex+step,0),options.count-1)' if method == 'handleMentionKeyEvent'
-                     else 'MenuSelectionNavigation.clamped')
+            clamp = 'MenuSelectionNavigation.clamped'
             if re.search(r'\bdestination\s*\(|%', body) or clamp not in compact:
                 fail(start, 'Menu navigation must clamp at both ends. Never wrap via destination or modulo.')
             if name in _MENU_MOVES and current.replace(' ', '') not in compact:
@@ -3130,14 +2467,12 @@ _FADE_WRAPPERS = {
     'Settings/Chrome/SettingsSidebar.swift': ('SettingsSidebar', '.scrollEdgeFade', 'fade'),
     'Launcher/LauncherScrollView.swift': ('LauncherScrollView', '.scrollEdgeFade', 'metrics.fade'),
     'ChatMarkdownTableView.swift': ('ChatMarkdownTable', '.mask', 'ChatTableScrollFadeMask('),
-    'Agent/TranscriptView.swift': ('CompatibleTranscriptScroll', '.scrollEdgeFade', 'fade'),
 }
 
 _FADE_CONTRACTS = {
     'Launcher/ScriptForm.swift': {'ScriptFormView': ('LauncherEditorColumns{',)},
     'Launcher/PluginFields.swift': {'PluginFields': ('LauncherEditorColumns{',)},
     'Launcher/QuicklinkForm.swift': {'QuicklinkEditor': ('LauncherEditorColumns{',)},
-    'Launcher/QuickActionForm.swift': {'QuickActionEditor': ('LauncherEditorColumns{',)},
     'Settings/Components/SettingsForm.swift': {
         'SettingsScrollView': ('.settingsScrollContent(fade:$fade,header:topInset)', '.scrollEdgeFade(fade)'),
         'LegacyFormScrollProbe': ('installAskyFadingViewport(header:header,fadesBottom:header==0)',),
@@ -3174,7 +2509,6 @@ _FADE_CONTRACTS = {
                                   'configureEdge(backdrop:&topBackdrop', 'configureEdge(backdrop:&bottomBackdrop'),
         'ScrollViewportMetrics': ('ScrollEdgeFade(frame:',),
     },
-    'Agent/TranscriptView.swift': {'CompatibleTranscriptScroll': ('ScrollEdgeFade(frame:',)},
     'AppKitScrollIndicator.swift': {
         'AppKitScrollIndicatorView': ('updateEdgeFade(current)', 'fade.stops(height:', 'layer.mask=mask',
                                        'host.spec=fade.blurSpec', 'footer:insets.bottom,fadesBottom:fadesBottom)',
@@ -3255,7 +2589,6 @@ def check_scroll_edge_fades(root: Path) -> list[str]:
             if (name, call.group().split('(')[0]) in {
                 ('Settings/Components/SettingsMultilineTextEditor.swift', 'NSScrollView'),
                 ('Settings/Components/SettingsMultilineTextEditor.swift', 'SettingsPassthroughScrollView'),
-                ('ComposerTextEditor.swift', 'ComposerScrollView'),
             }:
                 continue
             line = code[code.rfind('\n', 0, call.start()) + 1:call.start()]
@@ -3272,7 +2605,6 @@ _FORM_CONTRACTS = {
     'App/Sources/Settings/Components/SettingsChoiceMenu.swift': (
         'override var acceptsFirstResponder: Bool { canFocus }',
         'canFocus: enabled && actionTitle == nil && !options.isEmpty', 'session.returnFocus = anchor'),
-    'App/Sources/Settings/Pages/Model/ModelPicker.swift': ('SettingsChoiceAnchorReader(', 'canFocus: enabled'),
     'App/Sources/Launcher/QuicklinkApplicationPicker.swift': ('SettingsChoiceAnchorReader(', 'canFocus: enabled'),
     'App/Sources/Settings/Components/SettingsDialog.swift': ('FormKeyLoop.controls(in: card',),
     'App/Sources/Settings/Chrome/SettingsEditingWindow.swift': ('FormKeyLoop.handle(event, in: self)',),
@@ -3464,10 +2796,6 @@ def check_settings_tag_shapes(root: Path) -> list[str]:
             if pattern:
                 for use in re.finditer(pattern, body):
                     allowed.update(offset + token.start() for token in forbidden.finditer(body, *use.span()))
-        # The same provider row has an onboarding-only presentation.
-        if relative == 'Pages/Model/LocalAIProviderRow.swift':
-            for _, body, offset in _find_type_body(code, re.compile(r'\bvar\s+onboardingContent:\s*some View\s*\{')):
-                allowed.update(offset + use.start() for use in re.finditer(r'\bOnboardingCapsule\b', body))
         for use in forbidden.finditer(code):
             if use.start() not in allowed:
                 errors.append(_runtime_error(path.relative_to(root), code, use.start(),
@@ -3487,11 +2815,11 @@ _RULE_TARGETS = {
     'E39': _LAUNCHER_FORM,
     'E40': 'App/Tests/MoreActionsScrollRegression.swift ' + ' '.join(
         'App/Sources/' + name for name in sorted(_MENU_FILES)),
-    'E1': 'App/Sources Packages/KulaCore/Sources/AgentHost Packages/KulaCore/Sources/DirectActions MCPBridge/Sources',
+    'E1': 'App/Sources Packages/KulaCore/Sources/DirectActions MCPBridge/Sources',
     'E3': 'App/Sources/Settings/Pages/Extensions',
-    'E4': 'App/Sources/SurfaceWindow.swift App/Sources/Launcher App/Sources/QuickActions App/Sources/Agent',
+    'E4': 'App/Sources/SurfaceWindow.swift App/Sources/Launcher',
     'E5': ('App/Sources/LauncherIconTile.swift App/Sources/LauncherFunctionIcon.swift '
-           'scripts/mingcute-icons.json App/Sources/MingCute.swift App/Assets.xcassets/Agent.imageset '
+           'scripts/mingcute-icons.json App/Sources/MingCute.swift '
            'Packages/KulaCore/Sources/ToolService/WindowTilingCommand.swift '
            'Packages/KulaCore/Sources/ToolService/SystemActionCatalog.swift '
            'Packages/KulaCore/Sources/ToolService/SystemSettingCatalog.swift '
@@ -3500,13 +2828,13 @@ _RULE_TARGETS = {
     'E7': 'AGENTS.md README.md docs/development.md',
     'E8': 'Packages/KulaCore/Sources/Contracts/Resources',
     'E12': 'App/Resources',
-    'E14': ('App/Sources/QuickActions/QuickActionBubble.swift App/Sources/ChatSourcePreview.swift '
-            'App/Sources/ChatTextSelection.swift App/Sources/LauncherView.swift '
+    'E14': ('App/Sources/ChatSourcePreview.swift '
+            'App/Sources/LauncherView.swift '
             'App/Sources/Settings/Chrome/SettingsSubpageNavigation.swift App/Sources/Onboarding/OnboardingWindow.swift'),
     'E16': ('App/Sources/LauncherActions.swift App/Sources/ClipboardWindow.swift App/Sources/Launcher/LauncherForm.swift '
             'App/Sources/Settings/Components/SettingsMoreMenu.swift App/Sources/ContentPreviewWindow.swift'),
     'E17': 'App/Sources/Settings/Architecture/ShortcutCoordinator.swift',
-    'E18': ('App/Sources/Settings/Chrome/SettingsWindow.swift App/Sources/AgentView.swift App/Sources/AppDialogModifier.swift '
+    'E18': ('App/Sources/Settings/Chrome/SettingsWindow.swift App/Sources/AppDialogModifier.swift '
             'App/Sources/AppDialogPresenter.swift App/Sources/Settings/Components/SettingsDialog.swift '
             'App/Sources/Settings/Chrome/SettingsSidebar.swift Packages/KulaCore/Sources/Theme/Tokens.swift'),
     'E19': 'project.yml',
@@ -3514,12 +2842,7 @@ _RULE_TARGETS = {
     'E28': 'Packages/KulaCore/Sources/ToolService/GeneratedFileService.swift',
     'E29': 'App/Sources/AskyApp.swift',
     'E34': 'App/Sources/ChatMarkdownView.swift App/Sources/Launcher/PluginFields.swift',
-    'E35': ('Packages/KulaCore/Sources/AgentHost/NativeSubagentRunner.swift Packages/KulaCore/Sources/Adapters/SoulUpdateTool.swift '
-            'Packages/KulaCore/Sources/LocalStore/Schema.swift Packages/KulaCore/Sources/ToolService/ManagedStorageSweeper.swift'),
-    'E36': ('Packages/KulaCore/Sources/Contracts/ToolResultCard.swift Packages/KulaCore/Sources/Contracts/Tools.swift '
-            'App/Sources/ToolResultCardView.swift App/Sources/DataSourceIcon.swift App/Sources/ChatFormView.swift '
-            'App/Sources/ChatForm.swift App/Sources/Agent/CardTemplates App/Tests/ChatCardCatalogRegression.swift '
-            'App/Sources/ChatLinkCard.swift App/Sources/ChatImageGallery.swift App/Sources/ChatMarkdownTableView.swift'),
+    'E36': 'App/Sources/ChatImageGallery.swift App/Sources/ChatMarkdownView.swift App/Sources/ChatMarkdownTableView.swift',
 }
 
 
@@ -3552,7 +2875,6 @@ def run_all_checks(root: Path) -> list[str]:
         check_textview_cursor_guard,
         check_back_button_surfaces,
         check_liquid_glass_morphing_invariants,
-        check_sent_card_invariants,
         check_more_actions_menu_invariants,
         check_neutral_action_menus,
         check_shortcut_coordination_invariants,
@@ -3569,10 +2891,7 @@ def run_all_checks(root: Path) -> list[str]:
         check_menu_navigation_and_settings_bindings,
         check_resource_and_timer_leak_guards,
         check_gui_drawing_and_recursion_safety,
-        check_voice_permissions,
-        check_subagent_and_parallel_invariants,
-        check_chat_card_templates,
-        check_reply_protocol,
+        check_shared_card_styles,
         check_launcher_deep_links,
         check_launcher_form_footer,
         check_more_actions_scroll,

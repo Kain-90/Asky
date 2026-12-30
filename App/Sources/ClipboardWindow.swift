@@ -45,13 +45,12 @@ private final class ClipboardPanel: NSPanel {
 }
 
 enum ClipboardHistoryAction: Equatable {
-    case preview, askAI, copy, revealInFinder, pasteKeepingOpen, pastePlainText, delete, clearAll
+    case preview, copy, revealInFinder, pasteKeepingOpen, pastePlainText, delete, clearAll
     case pasteImage(ClipboardImageFormat), copyColor(ScreenColorFormat)
 
     var title: String {
         switch self {
         case .preview: "快速预览"
-        case .askAI: "询问 AI"
         case .copy: "复制到剪贴板"
         case .revealInFinder: "在访达中显示"
         case .pasteKeepingOpen: "粘贴并保持窗口开启"
@@ -77,7 +76,6 @@ enum ClipboardHistoryAction: Equatable {
     var shortcut: LocalShortcutAction? {
         switch self {
         case .preview: .clipboardPreview
-        case .askAI: .askAI
         case .copy: .clipboardCopy
         case .revealInFinder: .reveal
         case .pasteKeepingOpen: .clipboardPasteKeepingOpen
@@ -90,7 +88,6 @@ enum ClipboardHistoryAction: Equatable {
     func actionIcon(destinationIcon: NSImage?) -> LauncherActionIcon {
         switch self {
         case .preview: .glyph("eye")
-        case .askAI: .glyph("sparkles")
         case .copy, .copyColor: .glyph("copy")
         case .revealInFinder: .application(bundleID: "com.apple.finder")
         case .pasteKeepingOpen, .pastePlainText, .pasteImage:
@@ -191,7 +188,6 @@ final class ClipboardController {
     private let imagePasteboard: NSPasteboard?
     private let revealInFinder: @MainActor ([URL]) -> Void
     private(set) var hasPasteTarget = false
-    var onAskAIHandoff: ((AgentDraftHandoff) -> Void)?
     var actionKinds: [ClipboardHistoryAction] {
         isActionsMenuPresented ? menuActionKinds : availableActionKinds
     }
@@ -218,7 +214,7 @@ final class ClipboardController {
         }
         if hasPasteTarget { actions.append(.pasteKeepingOpen) }
         if hasPasteTarget, selectedItem?.kind == .text { actions.append(.pastePlainText) }
-        actions.append(contentsOf: [.askAI, .delete, .clearAll])
+        actions.append(contentsOf: [.delete, .clearAll])
         return actions
     }
     var isDragging: Bool { dragSource.active }
@@ -662,7 +658,6 @@ final class ClipboardController {
         switch actions[index] {
         case .preview:
             if let file = PreviewFile(clipboardItem: item), file.isAvailable { showPreview(file, for: item) }
-        case .askAI: askAIWithSelectedItem()
         case .copy: copy(item)
         case .revealInFinder: revealSelectionInFinder(showUnavailableStatus: true)
         case .pasteImage(let format): pasteSelection(as: .image(format))
@@ -769,11 +764,6 @@ final class ClipboardController {
             return true
         }
         if matches(.clipboardMore) { toggleActionsMenu(); return true }
-        if matches(.askAI) {
-            isActionsMenuPresented = false
-            if !event.isARepeat { askAIWithSelectedItem() }
-            return true
-        }
         if matches(.clipboardCopy) {
             isActionsMenuPresented = false
             if !event.isARepeat { submitSelection(copyOnly: true) }
@@ -814,40 +804,6 @@ final class ClipboardController {
     }
 
     var shortcutPreferences: SettingsPreferences { app.preferences }
-
-    func askAIWithSelectedItem() {
-        if let item = selectedItem {
-            withOriginal(item) { $0.askAI(with: $1) }
-        } else {
-            askAI(with: nil)
-        }
-    }
-
-    private func askAI(with selectedItem: ClipboardItem?) {
-        guard let onAskAIHandoff else { return }
-        let trimmedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        var contextTitle: String?
-        var contextPayload: String?
-        if let item = selectedItem {
-            if let text = item.text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
-                contextTitle = String(text.prefix(24)).replacingOccurrences(of: "\n", with: " ")
-                contextPayload = "选中剪贴板文本：\n\(String(text.prefix(2_000)))"
-            } else if let ocr = item.ocrText?.trimmingCharacters(in: .whitespacesAndNewlines), !ocr.isEmpty {
-                contextTitle = item.sourceApp ?? L10n.text("图片", table: .clipboard)
-                contextPayload = "选中剪贴板图片 OCR 文字：\n\(String(ocr.prefix(1_500)))"
-            } else if !item.filePaths.isEmpty {
-                contextTitle = URL(fileURLWithPath: item.filePaths[0]).lastPathComponent
-                contextPayload = "选中剪贴板文件路径：\n\(item.filePaths.joined(separator: "\n"))"
-            }
-        }
-        let tag = AgentCapabilityCatalog.tag(
-            for: .clipboard,
-            contextTitle: contextTitle,
-            contextPayload: contextPayload
-        )
-        hide()
-        onAskAIHandoff(AgentDraftHandoff(prompt: trimmedQuery, capabilityTags: [tag]))
-    }
 
     func refresh(onlyIfChanged: Bool = false) {
         if onlyIfChanged && isLoading { return }

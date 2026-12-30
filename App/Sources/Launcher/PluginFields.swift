@@ -7,13 +7,8 @@ import ToolService
 extension PluginPage.Field {
     var temporalField: ChatForm.Field? {
         guard let kind = ChatForm.Field.Kind(rawValue: type) else { return nil }
-        switch kind {
-        case .text, .multi, .radio: return nil
-        default:
-            return ChatForm.Field(id: id, type: kind, label: label, required: required, options: nil,
-                                  allowCustom: nil, components: components?.compactMap(ChatForm.TimeUnit.init(rawValue:)),
-                                  defaultValue: nil)
-        }
+        return ChatForm.Field(id: id, type: kind, label: label, required: required,
+                              components: components?.compactMap(ChatForm.TimeUnit.init(rawValue:)))
     }
 
     func acceptsFormValue(_ value: String) -> Bool {
@@ -287,7 +282,7 @@ struct PluginComboField: View {
     let showsLabel: Bool
     @Environment(\.colorScheme) private var scheme
     @Environment(\.formPickerOverlay) private var overlay
-    @State private var anchorBox = ChatBubbleAnchorBox()
+    @State private var anchorBox = ViewAnchorBox()
     @State private var suggestions = PluginComboSuggestions()
 
     private var pickerID: String { "plugin-combo-" + index }
@@ -316,7 +311,7 @@ struct PluginComboField: View {
                 .accessibilityIdentifier("plugin-combo-trigger-" + index)
             }
             .settingsInputSurface(scheme: scheme, focused: focus.wrappedValue == index || isOpen)
-            .background(ChatBubbleAnchorReader(box: anchorBox).allowsHitTesting(false))
+            .background(ViewAnchorReader(box: anchorBox).allowsHitTesting(false))
         }
         .contentShape(Rectangle())
         .onTapGesture { focus.wrappedValue = index }

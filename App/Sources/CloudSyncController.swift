@@ -1,4 +1,3 @@
-import AgentHost
 import AppKit
 import CloudSync
 import Contracts
@@ -8,32 +7,8 @@ import Observation
 import os
 import ToolService
 
-private extension QuickActionSettings {
-    static func syncableID(_ id: String) -> Bool {
-        QuickAction.Preset(rawValue: id) != nil || UUID(uuidString: id) != nil
-    }
-
-    var syncStates: [String: SyncedQuickActionState] {
-        var states = [String: SyncedQuickActionState]()
-        for item in actions where Self.syncableID(item.id) {
-            states[item.id] = item.replacesSelection ? .replace : .preview
-        }
-        for id in deletedIDs ?? [] where Self.syncableID(id) { states[id] = .deleted }
-        return states
-    }
-
-    mutating func applySyncStates(_ states: [String: SyncedQuickActionState]) {
-        applyDeletions(Set(states.compactMap { $1 == .deleted && Self.syncableID($0) ? $0 : nil }))
-        for index in actions.indices {
-            let id = actions[index].id
-            guard Self.syncableID(id), let state = states[id] else { continue }
-            actions[index].replace = state == .replace && actions[index].preset != .summarize
-        }
-    }
-}
-
-/// Bridges AppModel's in-memory settings/preferences/model catalog with CloudSync's strict whitelist.
-/// Never reads or writes Keychain secrets, machine-local paths, or local CLI providers.
+/// Bridges AppModel's in-memory settings/preferences with CloudSync's strict whitelist.
+/// Never reads or writes Keychain secrets, or machine-local paths.
 @MainActor
 final class AppSettingsSyncBridge: CloudSyncSettingsBridge {
     private weak var app: AppModel?
@@ -52,35 +27,11 @@ final class AppSettingsSyncBridge: CloudSyncSettingsBridge {
         guard let app else { return nil }
         let prefs = app.preferences
         let settings = app.settings
-        let catalog = app.modelProfileCatalog
-
-        let syncedProviders: [SyncedModelProvider] = catalog.profiles.compactMap { profile in
-            guard profile.configuration.localProvider == nil else { return nil }
-            return SyncedModelProvider(
-                id: profile.id,
-                provider: profile.provider,
-                baseURL: SyncedModelProvider.sanitizedURLString(profile.configuration.baseURL.absoluteString),
-                modelName: profile.configuration.modelName,
-                selectedModels: profile.selectedModels ?? [],
-                reasoningEffortRaw: profile.configuration.reasoningEffort?.rawValue
-            )
-        }
-
-        let activeProviderID: String? = {
-            guard let active = catalog.activeProfile, active.configuration.localProvider == nil else {
-                return nil
-            }
-            return active.id
-        }()
-
         return SyncedGeneralSettingsPayload(
             appearance: prefs.appearance,
             brandColor: prefs.brandColor,
-            voiceModel: prefs.voiceModel,
-            voiceGlowStyleRaw: prefs.voiceGlowStyle.rawValue,
             liquidGlass: prefs.liquidGlass,
             languageRaw: prefs.language.rawValue,
-            agentAvatar: prefs.agentAvatar,
             launcherWindowModeRaw: prefs.launcherWindowMode.rawValue,
             launcherPopToRootBehaviorRaw: prefs.launcherPopToRootBehavior.rawValue,
             showFilesInRootSearch: prefs.showFilesInRootSearch,
@@ -92,16 +43,6 @@ final class AppSettingsSyncBridge: CloudSyncSettingsBridge {
             browserSearchEnabled: prefs.browserSearchEnabled,
             colorPickerEnabled: prefs.colorPickerEnabled,
             contactsEnabled: prefs.contactsEnabled,
-            memoryExtractionPaused: settings.memoryExtractionPaused,
-            backgroundAI: settings.backgroundAI,
-            webSearchEnabled: settings.webSearchEnabled,
-            proactiveReminders: settings.proactiveReminders,
-            agentReplyNotifications: settings.agentReplyNotifications,
-            approvalModeRaw: settings.approvalMode?.rawValue,
-            agentPromptStyleID: settings.agentPromptStyleID,
-            agentCustomInstructions: settings.agentCustomInstructions,
-            quickActionStates: prefs.quickActions.syncStates,
-            conversationRetentionDays: settings.conversationRetentionDays,
             calculatorHistoryRetentionDays: settings.calculatorHistoryRetentionDays,
             clipboardRetentionHours: settings.clipboardRetentionHours,
             clipboardEnabled: settings.clipboardEnabled,
@@ -111,8 +52,6 @@ final class AppSettingsSyncBridge: CloudSyncSettingsBridge {
             snippetLayoutSettings: prefs.snippetLayoutSettings,
             notepadEnabled: prefs.notepadEnabled,
             showNotepadMenuBarIcon: prefs.showNotepadMenuBarIcon,
-            modelProviders: syncedProviders,
-            activeModelProviderID: activeProviderID,
             updatedAt: controller?.settingsUpdatedAt ?? Date()
         )
     }
@@ -127,13 +66,10 @@ final class AppSettingsSyncBridge: CloudSyncSettingsBridge {
             var prefs = app.preferences
             if let v = sanitized.appearance { prefs.appearance = v }
             if let v = sanitized.brandColor { prefs.brandColor = v }
-            if let v = sanitized.voiceModel { prefs.voiceModel = v }
-            if let raw = sanitized.voiceGlowStyleRaw, let style = VoiceGlowStyle(rawValue: raw) { prefs.voiceGlowStyle = style }
             if let v = sanitized.liquidGlass { prefs.liquidGlass = v }
             if let raw = sanitized.languageRaw, let lang = ApplicationLanguage(rawValue: raw) {
                 prefs.language = lang
             }
-            if let v = sanitized.agentAvatar { prefs.agentAvatar = v }
             if let raw = sanitized.launcherWindowModeRaw, let mode = LauncherWindowMode(rawValue: raw) {
                 prefs.launcherWindowMode = mode
             }
@@ -153,7 +89,6 @@ final class AppSettingsSyncBridge: CloudSyncSettingsBridge {
             if let v = sanitized.browserSearchEnabled { prefs.browserSearchEnabled = v }
             if let v = sanitized.colorPickerEnabled { prefs.colorPickerEnabled = v }
             if let v = sanitized.contactsEnabled { prefs.contactsEnabled = v }
-            if let states = sanitized.quickActionStates { prefs.quickActions.applySyncStates(states) }
             if let v = sanitized.snippetsEnabled { prefs.snippetsEnabled = v }
             if let v = sanitized.snippetAutoExpandEnabled { prefs.snippetAutoExpandEnabled = v }
             if let v = sanitized.snippetLayoutSettings { prefs.snippetLayoutSettings = v }
@@ -165,19 +100,6 @@ final class AppSettingsSyncBridge: CloudSyncSettingsBridge {
             }
 
             var settings = app.settings
-            if let v = sanitized.memoryExtractionPaused { settings.memoryExtractionPaused = v }
-            if let v = sanitized.backgroundAI { settings.backgroundAI = v }
-            if let v = sanitized.webSearchEnabled { settings.webSearchEnabled = v }
-            if let v = sanitized.proactiveReminders { settings.proactiveReminders = v }
-            if let v = sanitized.agentReplyNotifications { settings.agentReplyNotifications = v }
-            if let raw = sanitized.approvalModeRaw, let mode = ApprovalMode(rawValue: raw) {
-                settings.approvalMode = mode
-            }
-            if let v = sanitized.agentPromptStyleID { settings.agentPromptStyleID = v }
-            if self.controller?.preferences.syncMemory != true, let v = sanitized.agentCustomInstructions {
-                settings.agentCustomInstructions = v
-            }
-            if let v = sanitized.conversationRetentionDays { settings.conversationRetentionDays = v }
             if let v = sanitized.calculatorHistoryRetentionDays { settings.calculatorHistoryRetentionDays = v }
             if let v = sanitized.clipboardRetentionHours { settings.clipboardRetentionHours = v }
             if let v = sanitized.clipboardEnabled { settings.clipboardEnabled = v }
@@ -186,8 +108,6 @@ final class AppSettingsSyncBridge: CloudSyncSettingsBridge {
             if settings != app.settings {
                 app.settings = settings
             }
-
-            self.applySyncedModelProviders(sanitized, to: app)
         }
 
         if let controller {
@@ -197,71 +117,6 @@ final class AppSettingsSyncBridge: CloudSyncSettingsBridge {
         }
     }
 
-    private func applySyncedModelProviders(_ payload: SyncedGeneralSettingsPayload, to app: AppModel) {
-        let existingCatalog = app.modelProfileCatalog
-        let localProfiles = existingCatalog.profiles.filter { $0.configuration.localProvider != nil }
-        let existingRemoteByID = Dictionary(
-            uniqueKeysWithValues: existingCatalog.profiles
-                .filter { $0.configuration.localProvider == nil }
-                .map { ($0.id, $0) }
-        )
-
-        var syncedProfiles: [ModelProfile] = []
-        var seenIDs = Set(localProfiles.map(\.id))
-
-        for item in payload.modelProviders {
-            let cleanedURL = SyncedModelProvider.sanitizedURLString(item.baseURL)
-            guard !item.id.isEmpty,
-                  seenIDs.insert(item.id).inserted,
-                  let url = URL(string: cleanedURL),
-                  url.scheme != nil else {
-                continue
-            }
-            let existing = existingRemoteByID[item.id]
-            let credentialRef = existing?.configuration.credentialRef
-                ?? ModelSettings.keyAccount(forProfileID: item.id)
-            let capabilities = existing?.configuration.capabilities ?? .init()
-            let effort = item.reasoningEffortRaw.flatMap(ReasoningEffort.init(rawValue:))
-            let config = ModelConfiguration(
-                baseURL: url,
-                modelName: item.modelName,
-                credentialRef: credentialRef,
-                capabilities: capabilities,
-                reasoningEffort: effort
-            )
-            let selected = item.selectedModels.isEmpty ? nil : item.selectedModels
-            syncedProfiles.append(ModelProfile(
-                id: item.id,
-                provider: item.provider,
-                configuration: config,
-                selectedModels: selected
-            ))
-        }
-
-        let mergedProfiles = localProfiles + syncedProfiles
-        let mergedActiveID: String? = {
-            let currentIsLocal = existingCatalog.activeProfile?.configuration.localProvider != nil
-            if !currentIsLocal,
-               let remoteActive = payload.activeModelProviderID,
-               mergedProfiles.contains(where: { $0.id == remoteActive }) {
-                return remoteActive
-            }
-            if let currentActive = existingCatalog.activeID,
-               mergedProfiles.contains(where: { $0.id == currentActive }) {
-                return currentActive
-            }
-            if let remoteActive = payload.activeModelProviderID,
-               mergedProfiles.contains(where: { $0.id == remoteActive }) {
-                return remoteActive
-            }
-            return mergedProfiles.first?.id
-        }()
-
-        let updatedCatalog = ModelProfileCatalog(profiles: mergedProfiles, activeID: mergedActiveID)
-        if updatedCatalog != existingCatalog {
-            app.modelProfileCatalog = updatedCatalog
-        }
-    }
 }
 
 /// Main-actor controller connecting `CloudSyncCoordinator` to AppModel and Settings UI.
@@ -336,7 +191,6 @@ final class CloudSyncController {
             isEnabled: preferences.isEnabled,
             syncNotepad: preferences.syncNotepad,
             syncSnippets: preferences.syncSnippets,
-            syncMemory: preferences.syncMemory,
             syncSettings: preferences.syncSettings,
             displayState: resolvedDisplayState,
             backendKind: status.backendKind,
@@ -357,9 +211,6 @@ final class CloudSyncController {
             },
             setSyncSnippets: { [weak self] enabled in
                 self?.updatePreferences(\.syncSnippets, enabled)
-            },
-            setSyncMemory: { [weak self] enabled in
-                self?.updatePreferences(\.syncMemory, enabled)
             },
             setSyncSettings: { [weak self] enabled in
                 self?.updatePreferences(\.syncSettings, enabled)
@@ -538,9 +389,6 @@ final class CloudSyncController {
 
     private func handleRemoteChangesApplied(_ domains: Set<CloudSyncDomain>) {
         guard let app else { return }
-        if domains.contains(.memory) {
-            withRemoteSyncGuard { app.refreshMemoryDocuments() }
-        }
         if domains.contains(.notepad) {
             Task { await app.notepadModel.reloadFromStore() }
         }

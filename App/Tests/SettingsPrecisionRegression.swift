@@ -15,7 +15,7 @@ extension SettingsInteractionRegression {
         var body: some View {
             VStack(spacing: 0) {
                 SettingsPageScaffold(
-                    iconAction: DataAndMCPSettingsView.foldersRefreshButton(loading: false) {}
+                    iconAction: MCPSettingsView.foldersRefreshButton(loading: false) {}
                 ) {
                     SettingsSubpageHeader(title: L10n.text("授权的备忘录文件夹"), onBack: {})
                 } content: { Color.clear }
@@ -32,13 +32,7 @@ extension SettingsInteractionRegression {
                         .settingsCardSurface()
                     }
                     section {
-                        ExternalMCPToolsHeader(app: app, state: MCPServerState(), id: "offline")
-                    } rows: {
-                        ExternalMCPToolsSection(app: app, state: MCPServerState(), id: "offline")
-                            .settingsCardRow().settingsCardSurface()
-                    }
-                    section {
-                        Text(L10n.text("技能目录"))
+                        Text(L10n.text("快捷脚本"))
                     } rows: {
                         SettingsDialogCard {
                             SettingsListAddRow {}.settingsCardRow()

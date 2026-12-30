@@ -18,13 +18,12 @@ CORE = ROOT / "Packages/KulaCore"
 sys.path.insert(0, str(ROOT / "App/Tests/Stress"))
 from build_app import build
 
-P0 = ("clipboard", "launcher", "agent")
-SUITES = {"clipboard": ["clipboard"], "launcher": ["launcher"], "agent": ["stream", "emoji", "transcript", "parallel", "voice"],
-          "files": [], "storage": [], "screenshot": ["table", "ask"], "plugins": [], "soak": ["windows", "mixed"],
+P0 = ("clipboard", "launcher")
+SUITES = {"clipboard": ["clipboard"], "launcher": ["launcher"],
+          "files": [], "storage": [], "screenshot": ["table"], "plugins": [], "soak": ["windows", "mixed"],
           "ui": ["interaction"], "scripts": ["scripts"]}
 # Earlier reports have no measurements for these additions within existing suites.
-ADDED_IN_047 = ("agent.engine.forms.", "agent.engine.subagents", "agent.app.parallel.", "agent.app.voice.",
-                "storage.engine.sync.", "screenshot.app.table.", "screenshot.app.ask.", "soak.app.mixed.")
+ADDED_IN_047 = ("storage.engine.sync.", "screenshot.app.table.", "soak.app.mixed.")
 POLICY = """(version 1)
 (allow default)
 (deny network-outbound (remote ip "*:*"))
@@ -103,7 +102,7 @@ def metrics(row):
     data = dict(row["latency"], peakMB=row["peakMB"], deltaMB=row["deltaMB"])
     if "hitch" in row:
         data["hitchMaxMs"] = row["hitch"]["maxMs"]
-    for key in ("stale", "slopeMBPerCycle", "mainWakesPerSec", "cpuPercent", "peakConcurrent", "formBodies", "rowRebuilds", "sidebarBodies"):
+    for key in ("stale", "slopeMBPerCycle", "mainWakesPerSec", "cpuPercent", "formBodies", "rowRebuilds", "sidebarBodies"):
         if key in row["details"]:
             data[key] = row["details"][key]
     return data
@@ -195,10 +194,6 @@ def summary(report):
             lines.append(f"- {r['name']} · offered {1000/d['targetIntervalMs']:.1f}/s · completed {d['wallOpsPerSec']:.1f}/s · queue delay p95 {d['queueDelayP95Ms']:.1f} ms")
         if "stale" in d:
             lines.append(f"- {r['name']} · {d['delivered']:g} batches delivered · {d['superseded']:g} suppressed · {d['stale']:g} stale")
-        if "peakConcurrent" in d:
-            lines.append(f"- Subagents · peak {d['peakConcurrent']:g} · {d['readsPerBatch']:g} reads per batch")
-        if "lanes" in d:
-            lines.append(f"- Parallel streams · {d['lanes']:g} lanes · {d['wallOpsPerSec']:,.0f} chunks/s")
         if "pathsPerSec" in d:
             lines.append(f"- File exclusions · {d['pathsPerSec']:,.0f} paths/s")
         if "slopeMBPerCycle" in d:

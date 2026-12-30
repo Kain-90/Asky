@@ -9,7 +9,6 @@ public enum LauncherArtworkRequest: Hashable, Sendable {
     case defaultAppForFile(path: String)
     case defaultAppForURL(URL)
     case systemSetting(SystemSettingID)
-    case privacyGraphic(PrivacyGraphic)
 
     fileprivate var cacheKey: NSString {
         switch self {
@@ -19,7 +18,6 @@ public enum LauncherArtworkRequest: Hashable, Sendable {
         case .defaultAppForURL(let url): "handler:url:\(url.scheme?.lowercased() ?? url.absoluteString)" as NSString
         case .browser(let url): "browser:\(url.scheme ?? "")" as NSString
         case .systemSetting(let id): "system-setting:\(id.rawValue)" as NSString
-        case .privacyGraphic(let graphic): graphic.rawValue as NSString
         }
     }
 }
@@ -55,7 +53,7 @@ private final class PresentationCache: @unchecked Sendable {
         guard let entry = entries.object(forKey: request.cacheKey) else { return nil }
         let ttl: Duration
         switch request {
-        case .application, .browser, .defaultAppForURL, .systemSetting, .privacyGraphic:
+        case .application, .browser, .defaultAppForURL, .systemSetting:
             ttl = .seconds(300)
         case .file(let path, _) where path.hasSuffix(".app"):
             ttl = .seconds(300)
@@ -104,8 +102,6 @@ private actor LauncherArtworkWorker {
                 path = NSWorkspace.shared.urlForApplication(toOpen: url)?.path
             case .systemSetting(let id):
                 return LauncherRowPresentation(icon: SystemSettingArtwork.icon(for: id), fileType: nil)
-            case .privacyGraphic(let graphic):
-                return LauncherRowPresentation(icon: SystemSettingArtwork.registeredIcon(graphic.rawValue), fileType: nil)
             }
             return LauncherRowPresentation(icon: path.flatMap(Self.bitmap), fileType: type)
         }

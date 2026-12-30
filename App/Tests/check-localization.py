@@ -83,7 +83,6 @@ table_case_map = {
     "windowManagement": "WindowManagement",
     "snippets": "Snippets",
     "notepad": "Notepad",
-    "quickActions": "QuickActions",
     "commands": "Commands",
     "onboarding": "Onboarding",
 }

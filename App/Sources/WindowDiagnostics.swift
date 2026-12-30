@@ -89,7 +89,7 @@ final class WindowDiagnostics: NSObject {
         let kind: String
         switch notification.name {
         case NSWindow.didChangeScreenNotification, NSWindow.didChangeOcclusionStateNotification:
-            guard window is AgentWindow || window is SettingsEditingWindow else { return }
+            guard window is SettingsEditingWindow else { return }
             let event = notification.name == NSWindow.didChangeScreenNotification ? "win-screen" : "win-occlusion"
             record(event, window: window, extra: [
                 ("activeSpace", window.isOnActiveSpace ? "1" : "0"),

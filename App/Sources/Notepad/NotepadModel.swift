@@ -23,7 +23,6 @@ final class NotepadModel {
     var picker: Picker?
     var isNoteListOpen: Bool { picker == .notes }
     @ObservationIgnored weak var editor: NotepadTextView?
-    @ObservationIgnored var onAddToChat: ((String) -> Void)?
     @ObservationIgnored var onLocalMutation: (() -> Void)?
     private(set) var backStack: [String] = []
     private(set) var forwardStack: [String] = []

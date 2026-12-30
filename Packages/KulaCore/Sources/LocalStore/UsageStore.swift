@@ -4,12 +4,10 @@ import Foundation
 public struct UsageDay: Sendable, Equatable {
     public let date: Date
     public var launcher: Int
-    public var questions: Int
 
-    public init(date: Date, launcher: Int = 0, questions: Int = 0) {
+    public init(date: Date, launcher: Int = 0) {
         self.date = date
         self.launcher = launcher
-        self.questions = questions
     }
 }
 
@@ -28,11 +26,11 @@ public struct UsageStore: Sendable {
     /// Read at local noon to avoid missing midnight during a daylight saving change.
     public func days() throws -> [UsageDay] {
         try db.query("""
-            SELECT CAST(strftime('%s', day || ' 12:00:00', 'utc') AS INTEGER) AS noon, launcher, questions
-            FROM daily_usage ORDER BY day
+            SELECT CAST(strftime('%s', day || ' 12:00:00', 'utc') AS INTEGER) AS noon, launcher
+            FROM daily_usage WHERE launcher > 0 ORDER BY day
             """).compactMap { row in
                 guard let date = row.date("noon") else { return nil }
-                return UsageDay(date: date, launcher: row.int("launcher") ?? 0, questions: row.int("questions") ?? 0)
+                return UsageDay(date: date, launcher: row.int("launcher") ?? 0)
             }
     }
 }

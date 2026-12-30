@@ -52,9 +52,9 @@ struct PluginUIRegression {
         model.query = "fav "
         try await wait(model, { model.pluginUI?.page?.type == "list" })
         guard let session = model.pluginUI else { throw CocoaError(.coderReadCorrupt) }
-        model.submit(.executeSelection)
+        model.submit()
         try await wait(model, { session.page?.type == "form" })
-        model.submit(.executeSelection)
+        model.submit()
         precondition(session.validation != nil)
         guard let name = session.page?.inputs.first(where: { $0.id == "name" }),
               let url = session.page?.inputs.first(where: { $0.id == "url" }) else { throw CocoaError(.coderReadCorrupt) }
@@ -64,11 +64,11 @@ struct PluginUIRegression {
         session.change(name, to: "Test")
         session.change(url, to: "invalid")
         try await wait(model, { !session.busy && session.page?.fields?.first?.children?.last?.children?.first?.text == "Test\ninvalid" })
-        model.submit(.executeSelection)
+        model.submit()
         try await wait(model, { session.validation != nil && session.focusedField == "url" })
         session.values["category"] = "Design"
         session.change(url, to: "https://example.com")
-        model.submit(.executeSelection)
+        model.submit()
         try await wait(model, { model.results.first?.title == "Test" })
         precondition(session.rows.first?.metadata?.first?.value == "Design")
         precondition(model.toggleActionsMenu())

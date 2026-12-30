@@ -4,8 +4,6 @@ import ToolService
 import Contracts
 import Search
 import DirectActions
-import AgentHost
-import Scheduler
 import MCPLink
 import LocalStore
 import Security
@@ -41,24 +39,6 @@ enum ApplicationLanguageRegression {
             precondition(error.code == .invalidArguments && error.message.contains("../中文.md"))
             precondition(error.message.hasPrefix(english ? "The plugin file is missing" : "插件文件不存在"))
         }
-        let invalid = await MessageCalendarCreation(store: app.store).submit(sourceID: "invalid", draft: .init(title: "Review", start: Date().addingTimeInterval(-86400))) { _ in
-            fatalError("invalid calendar draft reached a write")
-        }
-        precondition(invalid.error?.code == .invalidArguments)
-        precondition(invalid.error?.message == (english ? "The event information is invalid or its start time has passed" : "日程信息无效或开始时间已过"))
-        let runtime = AgentHostError.handshakeFailed("raw service detail").localizedDescription
-        precondition(runtime == (english ? "Couldn’t connect to the AI service. Please try again later." : "AI 服务连接失败，请稍后重试"))
-        for status in [401, 402, 403, 429, 500] {
-            let report = await ModelCapabilityCheck.run(baseURL: URL(string: "https://example.invalid/v1")!, model: "test", apiKey: "private-key") { request in
-                let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
-                return (Data(#"{"error":{"message":"raw service detail private-key"}}"#.utf8), response)
-            }
-            precondition(report.failures.count == 3)
-            for failure in report.failures {
-                precondition(!failure.contains("private-key") && failure.contains("[redacted]"))
-                if english { precondition(!failure.contains { $0.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) } }) }
-            }
-        }
         let requests: [(String, String, [String], String?)] = [
             ("calendar_create_event", "苹果日历 ·「Work」", ["新建「Review」", "2026-10-18T14:00:00+08:00 – 2026-10-18T15:00:00+08:00", "地点：Room 3"], "与 1 个日程时间重叠"),
             ("calendar_update_event", "日程「Review」", ["开始：2026-10-18T14:00:00+08:00 → 2026-10-18T16:00:00+08:00"], "重复日程：仅修改本次"),
@@ -69,9 +49,6 @@ enum ApplicationLanguageRegression {
             ("messages_prepare_draft", "Messages：Alex", ["草稿：Meet at 3"], "只会打开草稿，需要你在 Messages 中手动发送"),
             ("shortcuts_run", "快捷指令「Inbox」", ["无输入"], "快捷指令可能执行其自身定义的任意操作"),
             ("chrome_activate_tab", "Chrome 标签页", ["切换到「Project」", "https://example.com"], nil),
-            ("memory_save", "记忆 MEMORY.md", ["添加：Afternoon meetings"], nil),
-            ("memory_correct", "记忆「Morning meetings」", ["改为：Afternoon meetings"], nil),
-            ("memory_forget", "记忆「Morning meetings」", ["删除这一行"], nil),
         ]
         for (tool, target, changes, note) in requests {
             let request = ConfirmationRequest(requestID: UUID().uuidString, tool: tool, target: target, changes: changes,
@@ -85,13 +62,10 @@ enum ApplicationLanguageRegression {
         let body = ConfirmationCenter.message(for: preserved, remaining: 0)
         precondition(body.contains("中文标题") && body.contains("中文内容：A → B"))
         guard !textOnly else { return }
-        let calendarDraft = MessageCalendarDraft(title: "Review", start: Date().addingTimeInterval(86400))
-        let calendarForm = LauncherCalendar(
-            draft: calendarDraft,
-            calendars: [.init(id: "work", name: "Work", account: "iCloud", isDefault: true)],
-            source: "Bring prototype",
-            submission: .init(sourceID: "lang-test", submit: { _ in .init(requestID: "lang-test", status: .completed) }, onComplete: { _ in })
-        )
+        let calendarForm = LauncherCalendar(.create, text: "Review")
+        await calendarForm.load(enabled: true) { _ in
+            .init(requestID: "list", status: .completed, output: [["id": "work", "name": "Work", "account": "iCloud", "isDefault": true]])
+        }
         let launcherModel = LauncherModel(app: app, searchProviders: [], chromeBookmarkAccessAllowed: false)
         launcherModel.activeForm = .calendar(calendarForm)
         do {
@@ -132,7 +106,7 @@ enum ApplicationLanguageRegression {
         center.rejectAll()
         _ = await task.value
         owner.close()
-        print("PASS: model HTTP errors and redaction, runtime errors, all built-in confirmation bodies, user content preservation, calendar and confirmation native snapshots")
+        print("PASS: runtime errors, all built-in confirmation bodies, user content preservation, calendar and confirmation native snapshots")
     }
 
     private static func checkTabSearchFooter(_ launcher: LauncherModel, english: Bool) async throws {
@@ -191,7 +165,7 @@ enum ApplicationLanguageRegression {
                 model.browserSearch.tabsEnabled = [.chrome]
                 model.browserSearch.bookmarkEnabled = [.chrome]
                 let launcher = LauncherModel(app: model, searchProviders: [LanguageBrowserProvider(source: .chromeTab), LanguageBrowserProvider(source: .bookmark)], chromeBookmarkAccessAllowed: true)
-                for (trigger, expected) in [("st", "Search Open Tabs"), ("bm", "Search bookmarks"), ("link", "Open link"), ("ai", "Ask AI")] {
+                for (trigger, expected) in [("st", "Search Open Tabs"), ("bm", "Search bookmarks"), ("link", "Open link")] {
                     launcher.query = trigger
                     try await Task.sleep(for: .milliseconds(200))
                     guard let row = launcher.results.first, let action = launcher.primaryLauncherAction,
@@ -210,9 +184,7 @@ enum ApplicationLanguageRegression {
                         fatalError("website suggestion localization mismatch: \(command.keyword)")
                     }
                     launcher.query = command.keyword + " 原样 query"
-                    let title = command.supportsQuery
-                        ? (english ? "\(name): 原样 query" : "\(name)：原样 query")
-                        : (english ? "Open \(name)" : "打开 \(name)")
+                    let title = english ? "\(name): 原样 query" : "\(name)：原样 query"
                     guard launcher.results.first?.title == title else { fatalError("website result localization mismatch") }
                 }
                 if textOnly {

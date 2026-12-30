@@ -115,7 +115,7 @@ final class QuicklinkForm {
 private struct QuicklinkIconPicker: View {
     let form: QuicklinkForm
     @Environment(\.formPickerOverlay) private var overlay
-    @State private var anchor = ChatBubbleAnchorBox()
+    @State private var anchor = ViewAnchorBox()
 
     private var symbol: String { QuicklinkIconCatalog.resolve(form.iconSymbol) }
 
@@ -136,7 +136,7 @@ private struct QuicklinkIconPicker: View {
             }
         }
         .buttonStyle(.pressScale)
-        .background(ChatBubbleAnchorReader(box: anchor).allowsHitTesting(false))
+        .background(ViewAnchorReader(box: anchor).allowsHitTesting(false))
         .accessibilityIdentifier("quicklink-icon-picker")
         .help(L10n.text("图标"))
         .accessibilityLabel(L10n.text("图标"))

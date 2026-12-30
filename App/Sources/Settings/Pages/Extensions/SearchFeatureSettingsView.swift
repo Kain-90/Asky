@@ -118,11 +118,8 @@ struct SearchFeatureSettingsView: View {
                 if feature == .browserSearch {
                     SettingsSection(L10n.text("浏览器", table: .plugins)) {
                         if active && !app.chromeEnabled {
-                            SettingsNavigationRow(
-                                L10n.format("「%@」已关闭", table: .plugins, L10n.text("Chrome 标签与书签")),
-                                value: L10n.text("打开数据来源", table: .plugins)
-                            ) {
-                                app.settingsRouter.navigate(to: .dataAndMCP(.sources))
+                            LabeledContent(L10n.format("「%@」已关闭", table: .plugins, L10n.text("Chrome 标签与书签"))) {
+                                SettingsButton(L10n.text("启用")) { app.settings.enabledSources.insert(.chrome) }
                             }
                         }
                         ForEach(SearchBrowser.allCases, id: \.self) { browser in

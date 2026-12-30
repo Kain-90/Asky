@@ -14,14 +14,6 @@ struct CapturedDisplayFrame: Sendable {
     let windows: [ScreenshotWindowCandidate]
 }
 
-/// Captured snapshot of a single external application window (used by AI chat "链接 {App}" and window capture).
-struct CapturedWindowSnapshot: Sendable {
-    let image: CGImage
-    let ownerPID: Int32
-    let appName: String
-    let windowTitle: String
-}
-
 enum ScreenshotCaptureError: Error, LocalizedError {
     case permissionDenied
     case noDisplaysAvailable
@@ -519,37 +511,6 @@ enum ScreenshotCaptureEngine {
     static let narrowAccessoryShortEdgeLimit: CGFloat = 120
     static let primaryWindowAreaRatioThreshold: CGFloat = 4.0
 
-    /// Selects the primary content window from z-ordered same-PID `layer == 0` candidates,
-    /// penetrating narrow accessory strips (`min(width, height) < 120`) when a `>= 4x` area
-    /// main window exists on the same display.
-    static func selectPrimaryWindowCandidate(
-        from candidates: [ScreenshotWindowCandidate],
-        screenFrames: [CGRect]
-    ) -> ScreenshotWindowCandidate? {
-        guard let front = candidates.first else { return nil }
-        let shortEdge = min(front.frame.width, front.frame.height)
-        guard shortEdge < narrowAccessoryShortEdgeLimit, candidates.count > 1 else {
-            return front
-        }
-
-        let frontArea = max(1, front.frame.width * front.frame.height)
-        let frontDisplayIndex = dominantScreenIndex(for: front.frame, in: screenFrames)
-
-        var bestMain: ScreenshotWindowCandidate?
-        var bestMainArea: CGFloat = 0
-
-        for candidate in candidates.dropFirst() where candidate.ownerPID == front.ownerPID && candidate.layer == 0 {
-            let candidateDisplayIndex = dominantScreenIndex(for: candidate.frame, in: screenFrames)
-            guard candidateDisplayIndex == frontDisplayIndex else { continue }
-            let area = candidate.frame.width * candidate.frame.height
-            if area >= frontArea * primaryWindowAreaRatioThreshold, area > bestMainArea {
-                bestMain = candidate
-                bestMainArea = area
-            }
-        }
-        return bestMain ?? front
-    }
-
     private static func dominantScreenIndex(for frame: CGRect, in screenFrames: [CGRect]) -> Int? {
         guard !screenFrames.isEmpty else { return nil }
         var bestIndex: Int?
@@ -571,81 +532,6 @@ enum ScreenshotCaptureEngine {
             let cb = CGPoint(x: screenFrames[b].midX, y: screenFrames[b].midY)
             return hypot(center.x - ca.x, center.y - ca.y) < hypot(center.x - cb.x, center.y - cb.y)
         }
-    }
-
-    /// Silently captures the frontmost primary content window of an external application PID
-    /// without activating the target app or moving Asky windows.
-    @MainActor
-    static func captureFrontmostWindow(
-        forPID pid: pid_t,
-        fallbackAppName: String?,
-        includeShadow: Bool = false
-    ) async throws -> CapturedWindowSnapshot {
-        guard CGPreflightScreenCaptureAccess() else {
-            throw ScreenshotCaptureError.permissionDenied
-        }
-        let screens = NSScreen.screens
-        let screenFrames = screens.map(\.frame)
-        let primaryMaxY = primaryScreenMaxY(from: screens)
-        let zOrdered = currentWindowCandidates(primaryMaxY: primaryMaxY, excludingPIDs: [], excludingWindowIDs: [])
-            .filter { $0.ownerPID == pid && $0.layer == 0 && $0.alpha > 0.01 && $0.frame.width >= 80 && $0.frame.height >= 40 }
-
-        var content = try await ShareableContentCache.shared.snapshot(requireFreshWindows: true)
-        var scByID = Dictionary(uniqueKeysWithValues: content.windows.map { ($0.windowID, $0) })
-
-        let matchedZOrdered = zOrdered.filter { scByID[CGWindowID($0.windowID)] != nil }
-        let selectedCandidate = selectPrimaryWindowCandidate(from: matchedZOrdered.isEmpty ? zOrdered : matchedZOrdered, screenFrames: screenFrames)
-
-        var targetSCWindow: SCWindow?
-        if let candidate = selectedCandidate {
-            if let hit = scByID[CGWindowID(candidate.windowID)] {
-                targetSCWindow = hit
-            } else if content.fromCache {
-                // Single-pass cache-miss penetration when the newly opened window wasn't in the 1.5s cache.
-                content = try await ShareableContentCache.shared.snapshot(requireFreshWindows: true, forceRefresh: true)
-                scByID = Dictionary(uniqueKeysWithValues: content.windows.map { ($0.windowID, $0) })
-                targetSCWindow = scByID[CGWindowID(candidate.windowID)]
-            }
-        }
-
-        if targetSCWindow == nil {
-            let scCandidates: [ScreenshotWindowCandidate] = content.windows.compactMap { window in
-                guard window.owningApplication?.processID == pid,
-                      window.isOnScreen,
-                      window.windowLayer == 0,
-                      window.frame.width >= 80,
-                      window.frame.height >= 40 else { return nil }
-                let appKitFrame = ScreenshotCropGeometry.cgToAppKitRect(window.frame, primaryScreenMaxY: primaryMaxY)
-                return ScreenshotWindowCandidate(
-                    windowID: window.windowID,
-                    ownerPID: pid,
-                    ownerName: window.owningApplication?.applicationName ?? "",
-                    title: window.title ?? "",
-                    frame: appKitFrame,
-                    layer: window.windowLayer,
-                    alpha: 1.0
-                )
-            }
-            if let picked = selectPrimaryWindowCandidate(from: scCandidates, screenFrames: screenFrames) {
-                targetSCWindow = scByID[CGWindowID(picked.windowID)]
-            }
-        }
-
-        guard let scWindow = targetSCWindow else {
-            throw ScreenshotCaptureError.windowNotFound
-        }
-
-        let cgImage = try await captureSingleWindow(scWindow, includeShadow: includeShadow, includeCursor: false)
-        let appName = scWindow.owningApplication?.applicationName
-            ?? fallbackAppName
-            ?? NSRunningApplication(processIdentifier: pid)?.localizedName
-            ?? L10n.text("应用窗口")
-        return CapturedWindowSnapshot(
-            image: cgImage,
-            ownerPID: pid,
-            appName: appName,
-            windowTitle: scWindow.title ?? ""
-        )
     }
 
     // MARK: - Helpers

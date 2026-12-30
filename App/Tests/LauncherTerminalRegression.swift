@@ -130,7 +130,7 @@ enum LauncherTerminalRegression {
             var didHide = false
             model.onHide = { didHide = true; controller.hide() }
             model.query = "> printf terminal-ok > handoff.txt"
-            model.submit(.executeSelection)
+            model.submit()
             for _ in 0..<50 {
                 if FileManager.default.fileExists(atPath: marker.path), didHide { break }
                 try await Task.sleep(for: .milliseconds(100))

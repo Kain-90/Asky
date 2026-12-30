@@ -1,14 +1,11 @@
 import AppKit
-import AVFoundation
-import Speech
 import EventKit
 @preconcurrency import Contacts
-import UserNotifications
 import UniformTypeIdentifiers
 import Contracts
 
 public enum SystemPermission: String, CaseIterable, Identifiable, Sendable {
-    case calendar, reminders, contacts, microphone, speechRecognition, screenRecording, accessibility, automation, notifications, fullDiskAccess
+    case calendar, reminders, contacts, screenRecording, accessibility, automation, fullDiskAccess
     public var id: String { rawValue }
     public var supportsAppDrag: Bool { self == .accessibility || self == .screenRecording || self == .fullDiskAccess }
     // These APIs report only a Boolean, so false cannot distinguish never requested from denied.
@@ -20,12 +17,9 @@ public enum SystemPermission: String, CaseIterable, Identifiable, Sendable {
         case .calendar: CoreLocalization.text("日历")
         case .reminders: CoreLocalization.text("提醒事项")
         case .contacts: CoreLocalization.text("通讯录")
-        case .microphone: CoreLocalization.text("麦克风")
-        case .speechRecognition: CoreLocalization.text("语音识别")
         case .screenRecording: CoreLocalization.text("屏幕录制")
         case .accessibility: CoreLocalization.text("辅助功能")
         case .automation: CoreLocalization.text("自动化")
-        case .notifications: CoreLocalization.text("通知")
         case .fullDiskAccess: CoreLocalization.text("完全磁盘访问")
         }
     }
@@ -34,12 +28,9 @@ public enum SystemPermission: String, CaseIterable, Identifiable, Sendable {
         case .calendar: "Privacy_Calendars"
         case .reminders: "Privacy_Reminders"
         case .contacts: "Privacy_Contacts"
-        case .microphone: "Privacy_Microphone"
-        case .speechRecognition: "Privacy_SpeechRecognition"
         case .screenRecording: "Privacy_ScreenCapture"
         case .accessibility: "Privacy_Accessibility"
         case .automation: "Privacy_Automation"
-        case .notifications: ""
         case .fullDiskAccess: "Privacy_AllFiles"
         }
     }
@@ -108,24 +99,13 @@ public enum SystemPermissions {
 
     /// One dispatch for a settings sweep. Even status-only TCC calls can block on IPC.
     public static func readStatuses(_ permissions: [SystemPermission]) async -> [SystemPermission: PermissionState] {
-        var result: [SystemPermission: PermissionState] = await withCheckedContinuation { continuation in
+        await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .utility).async {
                 var statuses: [SystemPermission: PermissionState] = [:]
-                for permission in permissions where permission != .notifications {
-                    statuses[permission] = readStatus(permission)
-                }
+                for permission in permissions { statuses[permission] = readStatus(permission) }
                 continuation.resume(returning: statuses)
             }
         }
-        if permissions.contains(.notifications) {
-            switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
-            case .notDetermined: result[.notifications] = .notDetermined
-            case .authorized, .provisional: result[.notifications] = .authorized
-            case .denied: result[.notifications] = .denied
-            @unknown default: result[.notifications] = .restricted
-            }
-        }
-        return result
     }
 
     private nonisolated static func readStatus(_ permission: SystemPermission) -> PermissionState {
@@ -134,27 +114,12 @@ public enum SystemPermissions {
         case .reminders: return eventState(EKEventStore.authorizationStatus(for: .reminder))
         case .contacts:
             return contactsState
-        case .microphone:
-            switch AVCaptureDevice.authorizationStatus(for: .audio) {
-            case .notDetermined: return .notDetermined
-            case .authorized: return .authorized
-            case .denied: return .denied
-            default: return .restricted
-            }
-        case .speechRecognition:
-            switch SFSpeechRecognizer.authorizationStatus() {
-            case .notDetermined: return .notDetermined
-            case .authorized: return .authorized
-            case .denied: return .denied
-            default: return .restricted
-            }
         case .screenRecording: return CGPreflightScreenCaptureAccess() ? .authorized : .denied
         case .accessibility: return AXIsProcessTrusted() ? .authorized : .denied
         case .automation: return .perTarget
         // There is no query API; the Messages database opening read-only is the only reliable signal.
         case .fullDiskAccess:
             return MessagesHistoryReader().isReadable ? .authorized : .denied
-        case .notifications: preconditionFailure("Notification status is asynchronous")
         }
     }
 
@@ -163,26 +128,11 @@ public enum SystemPermissions {
         let task = Task { @MainActor in
             let current = await state(permission)
             guard permission.canRequest(from: current) else { return current }
-            if permission == .microphone || permission == .speechRecognition {
-                let key = permission == .microphone ? "NSMicrophoneUsageDescription" : "NSSpeechRecognitionUsageDescription"
-                guard let usage = Bundle.main.object(forInfoDictionaryKey: key) as? String, !usage.isEmpty else {
-                    return .restricted
-                }
-                if permission == .microphone {
-                    _ = await AVCaptureDevice.requestAccess(for: .audio)
-                } else {
-                    await withCheckedContinuation { continuation in
-                        SFSpeechRecognizer.requestAuthorization { @Sendable _ in continuation.resume() }
-                    }
-                }
-                return await state(permission)
-            }
             NSApp.activate()
             switch permission {
             case .calendar: return try await events.requestFullAccessToEvents() ? .authorized : await state(permission)
             case .reminders: return try await events.requestFullAccessToReminders() ? .authorized : await state(permission)
             case .contacts: return try await contacts.requestAccess(for: .contacts) ? .authorized : await state(permission)
-            case .notifications: return try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) ? .authorized : await state(permission)
             case .screenRecording: _ = CGRequestScreenCaptureAccess()
             case .accessibility: _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
             default: break
@@ -235,9 +185,7 @@ public enum SystemPermissions {
     }
 
     public static func openSettings(_ permission: SystemPermission) throws {
-        let link = permission == .notifications
-            ? "x-apple.systempreferences:com.apple.Notifications-Settings.extension"
-            : "x-apple.systempreferences:com.apple.preference.security?\(permission.pane)"
+        let link = "x-apple.systempreferences:com.apple.preference.security?\(permission.pane)"
         guard let url = URL(string: link), NSWorkspace.shared.open(url) else {
             throw ToolError(.adapterFailure, CoreLocalization.format("无法打开系统设置。请手动进入系统设置 › 隐私与安全性 › %@。", String(describing: permission.title)))
         }

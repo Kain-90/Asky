@@ -1254,7 +1254,6 @@ private final class ChatMarkdownCache {
 enum ChatMarkdownCaches {
     static func purge() {
         ChatMarkdownCache.shared.purge()
-        ChatReplyContent.purge()
         ChatInlineTextMeasurer.shared.purge()
         ChatInlineNativeText.purgeViewPool()
     }
@@ -1779,8 +1778,6 @@ private final class ChatInlineTextMeasurer {
         let foreground: NSColor
         let background: NSColor
         let linkColor: NSColor
-        var badges: [String: SentCapabilityBadge] = [:]
-        var contrast: ColorSchemeContrast = .standard
 
         init(content: AttributedString, monospaced: Bool, monospacedDigits: Bool,
              weight: NSFont.Weight, bullet: ChatListBullet?, syntaxLanguage: SyntaxLanguage?,
@@ -1919,11 +1916,7 @@ private struct ChatInlineNativeText: NSViewRepresentable {
     var nonInteractive = false
     let colorScheme: ColorScheme
     let baselineBox: ChatInlineBaselineBox
-    @Environment(\.sentCapabilities) private var badges
-    @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.chatQuoteAction) private var quoteAction
     @Environment(\.chatCopyFeedbackAction) private var copyFeedbackAction
-    @Environment(\.chatBubbleContextActions) private var bubbleContextActions
     @Environment(\.chatSelectionGroup) private var selectionGroup
     @Environment(\.chatMarkdownEphemeralStreaming) private var isEphemeralStreaming
     let images: ChatInlineImages
@@ -2085,9 +2078,7 @@ private final class ChatSourceTextViewPool {
         guard let sourceView = view as? ChatSourceTextView else { return }
         sourceView.textStorage?.setAttributedString(NSAttributedString())
         sourceView.hasSourceBadges = false
-        sourceView.quoteAction = nil
         sourceView.copyFeedbackAction = nil
-        sourceView.contextActions = nil
         sourceView.selectionGroup = nil
         sourceView.isSelectable = true
         sourceView.setSelectedRange(NSRange(location: 0, length: 0))
@@ -2120,14 +2111,10 @@ private final class ChatSourceTextViewPool {
         view.isSelectable = !nonInteractive
         if let selectable = view as? ChatSelectableTextView {
             if nonInteractive {
-                selectable.quoteAction = nil
                 selectable.copyFeedbackAction = nil
-                selectable.contextActions = nil
                 selectable.selectionGroup = nil
             } else {
-                selectable.quoteAction = quoteAction
                 selectable.copyFeedbackAction = copyFeedbackAction
-                selectable.contextActions = bubbleContextActions
                 selectable.selectionGroup = selectionGroup
                 selectionGroup?.register(selectable)
                 selectable.selectedTextAttributes = ChatTextSelection.attributes(for: colorScheme)
@@ -2139,16 +2126,12 @@ private final class ChatSourceTextViewPool {
             .foregroundColor: linkColor,
             .underlineStyle: NSUnderlineStyle.single.rawValue
         ]
-        var renderKey = ChatInlineTextMeasurer.RenderKey(
+        let renderKey = ChatInlineTextMeasurer.RenderKey(
             content: content, monospaced: monospaced, monospacedDigits: monospacedDigits,
             weight: weight, bullet: bullet, syntaxLanguage: syntaxLanguage,
             fontSize: fontSize, isDark: colorScheme == .dark, imageRevision: images.revision, sourceName: sourceName,
             foreground: foreground, background: background, linkColor: linkColor
         )
-        if !badges.isEmpty {
-            renderKey.badges = badges
-            renderKey.contrast = contrast
-        }
         guard context.coordinator.lastRenderKey != renderKey else { return }
         context.coordinator.lastRenderKey = renderKey
 
@@ -2272,11 +2255,6 @@ private final class ChatSourceTextViewPool {
                     fragment.addAttributes([.link: first, .chatSources: sources, .cursor: NSCursor.arrow], range: NSRange(location: 0, length: fragment.length))
                     result.append(fragment)
                 }
-            }
-            for (marker, badge) in badges {
-                let range = (result.string as NSString).range(of: marker)
-                guard range.location != NSNotFound else { continue }
-                result.replaceCharacters(in: range, with: badge.fragment(scheme: colorScheme, contrast: contrast, paragraph: paragraph))
             }
             return (result, hasSources)
         }
@@ -2710,8 +2688,6 @@ struct ChatInlineImageProvider: InlineImageProvider {
     var fileDirectory: URL? = nil
     var fontSize: CGFloat = 14
 
-    var preloaded: [URL: CGImage]? = nil
-
     func image(with url: URL, label: String) async throws -> Image {
         if let fileDirectory {
             guard let image = await PreviewFile.loadMarkdownImage(at: url, in: fileDirectory, maxPixelSize: 56) else {
@@ -2727,19 +2703,6 @@ struct ChatInlineImageProvider: InlineImageProvider {
                 if let rendered = ChatInlineRun.render(formula, color: color, fontSize: fontSize) { return Image(nsImage: rendered.image) }
                 return Image(nsImage: ChatMathRenderer.sourceImage(formula.source, color: color))
             }
-        }
-        if let preloaded {
-            let image: CGImage
-            if let cached = preloaded[url] {
-                image = cached
-            } else {
-                let data = try await ChatImageService.shared.imageData(from: url)
-                guard let decoded = ChatShareCardRenderer.decodeCGImage(from: data) else {
-                    throw URLError(.cannotDecodeContentData)
-                }
-                image = decoded
-            }
-            return await MainActor.run { Image(nsImage: ChatInlineRun.image(image, height: fontSize)) }
         }
         do {
             let data = try await ChatImageService.shared.imageData(from: url)

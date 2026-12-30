@@ -1,5 +1,4 @@
 import AppKit
-import UserNotifications
 import SwiftUI
 import Resources
 import Carbon.HIToolbox
@@ -58,16 +57,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var model: AppModel!
     private var launcher: LauncherController!
     private var launcherModel: LauncherModel!
-    private var agentWindow: AgentWindowController!
     private var notepadWindow: NotepadWindowController!
     private var screenshotCoordinator: ScreenshotCoordinator!
     private var systemActionsMenuBar: SystemActionsMenuBarController!
-    private var replyNotifications: AgentReplyNotifications?
     private var clipboard: ClipboardMonitor!
     private var lastActivationRefresh: ContinuousClock.Instant?
     private let pluginBackground = PluginBackground()
     private var snippetExpander: SnippetExpansionService?
-    private var reminders: ProactiveReminders!
     private var activeWindowRoomRestoreTask: Task<OpenRouteOutcome, Never>?
     private var statusItem: NSStatusItem?
     private lazy var notepadMenu = makeNotepadStatusMenu(model: model)
@@ -91,13 +87,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             runLauncherPresentationDiagnostic()
             return
         }
-        if CommandLine.arguments.contains("--test-banner") || CommandLine.arguments.contains("--test-notification") {
-            // Preview only: no app data, permissions, scheduler or AI runtime are started.
-            ReminderBannerCenter.shared.showPreview()
-            return
-        }
         if CommandLine.arguments.contains("--test-confirmations") {
-            // Exercise the real shared UI without starting the model or executing tools.
+            // Exercise the real shared UI without executing tools.
             NSApp.setActivationPolicy(.regular)
             let previewWindow = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 720, height: 540),
                                          styleMask: [.titled, .closable], backing: .buffered, defer: false)
@@ -197,57 +188,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         EditMenu.install()
         launcherModel = LauncherModel(app: model)
         notepadWindow = NotepadWindowController(app: model)
-        model.notepadModel.onAddToChat = { [weak self] text in
-            guard let self else { return }
-            let draft = agentWindow.model.draft
-            notepadWindow.hide()
-            agentWindow.showPrefilling(prompt: draft.isEmpty ? text : draft + "\n\n" + text)
-        }
         launcherModel.onOpenNotepad = { [weak self] command in self?.openNotepad(command) }
         launcherModel.onOpenNotepadNote = { [weak self] id in self?.notepadWindow.showNote(id: id) }
         launcher = LauncherController(model: launcherModel)
         launcher.onOpenSettings = { [weak self] in self?.openSettings() }
-        launcherModel.onOpenNewChat = { [weak self] in self?.openNewAgentConversation() }
-        agentWindow = AgentWindowController(model: AgentModel(app: model), presentation: windowPresentation)
         clipboard = ClipboardMonitor(app: model)
         screenshotCoordinator = ScreenshotCoordinator(
             app: model,
-            agentWindow: agentWindow,
-            clipboard: clipboard,
-            resolveTargetExternalApp: { [weak self] preferredPID in
-                self?.resolveExternalAppForWindowCapture(preferredExternalPID: preferredPID)
-            }
-        ) { [weak self] in
-            self?.launcher.hide()
-        }
-        launcherModel.onExecuteScreenshot = { [weak self] command, afterHiding, preferredExternalPID in
-            self?.screenshotCoordinator.execute(
-                command,
-                afterHidingLauncher: afterHiding,
-                preferredExternalPID: preferredExternalPID
-            )
-        }
-        agentWindow.model.resolveLinkableExternalApp = { [weak self] in
-            self?.windowPresentation.linkableExternalApplication
-        }
-        agentWindow.model.onLinkExternalAppWindow = { [weak self] app in
-            self?.screenshotCoordinator.linkExternalAppWindow(app)
-        }
-        let notifications = AgentReplyNotifications(shouldNotify: { [weak self] in
-            guard let self, self.model.settings.agentReplyNotifications == true else { return false }
-            return !self.agentWindow.isFocused
-        }, openReply: { [weak self] id in
-            self?.openAgent()
-            self?.agentWindow.model.revealNotifiedReply(id)
-        })
-        replyNotifications = notifications
-        UNUserNotificationCenter.current().delegate = notifications
-        agentWindow.model.onReplyCompleted = { [weak notifications] id in
-            notifications?.post(replyID: id)
+            clipboard: clipboard
+        )
+        launcherModel.onExecuteScreenshot = { [weak self] command, afterHiding in
+            self?.screenshotCoordinator.execute(command, afterHidingLauncher: afterHiding)
         }
         launcherModel.ownSearchWindows = { [weak self] in
             guard let self else { return [] }
-            return [self.agentWindow.window, self.settingsWindow.window].compactMap { window in
+            return [self.settingsWindow.window].compactMap { window in
                 guard let window else { return nil }
                 return LauncherWindowSnapshot.OwnWindow(
                     window, application: "Asky",
@@ -257,31 +212,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             }
         }
-        model.onModelAuthenticationStarted = { [weak self] in
-            self?.agentWindow.prepareForAuthentication()
-        }
-        model.onModelAuthenticationFinished = { [weak self] in
-            self?.agentWindow.restoreAfterAuthentication()
-        }
-        launcherModel.onAskAI = { [weak self] prompt in
-            self?.launcher.hide()
-            self?.agentWindow.show(prompt: prompt)
-        }
-        launcherModel.onAskAIHandoff = { [weak self] handoff in
-            self?.launcher.hide()
-            self?.agentWindow.show(handoff: handoff)
-        }
-        launcher.clipboard.onAskAIHandoff = { [weak self] handoff in
-            self?.launcher.hide()
-            self?.agentWindow.show(handoff: handoff)
-        }
-
-        model.voiceInputController.onPermissionPrompt = { [weak self] in
-            self?.model.hotKeyManager?.releaseVoicePress()
-        }
-        model.hotKeyManager = HotKeyManager(app: model, performRelease: { [weak self] id in
-            if id == .global(.voiceInput) { self?.model.voiceInputController.release() }
-        }) { [weak self] in self?.performHotKey($0) }
+        model.hotKeyManager = HotKeyManager(app: model) { [weak self] in self?.performHotKey($0) }
         model.hotKeyManager?.syncAll()
         model.onChromeConfigurationChange = { [weak self] in
             guard let self else { return }
@@ -358,34 +289,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         model.onOpenLauncherForm = { [weak self] form in
             guard let self else { return }
             self.launcher.expireSuspendedSessionIfNeeded()
-            if case .calendar(let incoming) = form, let incomingID = incoming.draftSourceID,
-               case .calendar(let existing) = self.launcherModel.activeForm, existing.draftSourceID == incomingID {
-                self.launcher.showCommand()
-                return
-            }
             guard !self.launcherModel.isConfirmingPluginCommand else { return }
-            if case .calendar(let existing) = self.launcherModel.activeForm, existing.saving { return }
+            guard self.launcherModel.activeForm == nil else { return }
             if !self.launcher.isVisible {
                 self.launcher.discardSuspendedSession()
-            }
-            if self.launcherModel.activeForm != nil {
-                if case .calendar(let incoming) = form, incoming.draftSourceID != nil {
-                    self.launcherModel.closeActionsMenu()
-                    self.launcherModel.activeForm = nil
-                } else {
-                    return
-                }
             }
             if case .contact = form, !self.model.preferences.contactsEnabled { return }
             if case .snippet = form, !self.model.preferences.snippetsEnabled { return }
             self.launcherModel.closeActionsMenu()
             self.launcherModel.activeForm = form
             self.launcher.showCommand()
-        }
-        model.onQuickActionsChange = { [weak self] in
-            guard let self else { return }
-            self.model.quickActionRunner.dismiss()
-            if self.launcher.isVisible { self.launcherModel.update() }
         }
         model.onSystemSettingsEnabledChange = { [weak self] in
             guard let self else { return }
@@ -407,12 +320,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 rawURL, terminalKeyword: self.model.settings.terminalCommandKeyword
             ) else { return .notFound }
             return await self.performExternalURLRoute(route)
-        }
-        model.onOpenChatFromTool = { [weak self] prompt, _, startNew in
-            guard let self else { return false }
-            self.launcher.hide()
-            self.agentWindow.showPrefilling(prompt: prompt, startNewConversation: startNew)
-            return self.agentWindow.isVisible
         }
         model.onSearchAppsFromTool = { [weak self] query, limit in
             guard let self else { return [] }
@@ -441,9 +348,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         syncSnippetExpander()
-        reminders = ProactiveReminders(app: model)
         model.onSettingsChange = { [weak self] in
-            self?.reminders.schedule()
             if let files = self?.launcherModel.files {
                 Task.detached(priority: .utility) { files.refreshIndex() }
             }
@@ -476,7 +381,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Task {
             await model.start()
             model.cloudSync.start()
-            reminders.start()
         }
         if let firstLaunch { showOnboarding(firstLaunch) }
         let queuedURLs = pendingExternalURLs.markReadyAndDrain()
@@ -523,10 +427,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         notepadWindow?.releaseIfHidden()
         ClipboardAccess.purgeAllCaches()
         ToolService.purgeIconCaches()
-        ChatEmojiGlyphCache.shared.purge()
         ChatMathRenderer.purgeCache()
-        ChatLinkCard.purgeImageCache()
-        GeneratedFilePreviewCache.shared.purge()
         LauncherActionAppIconCache.purge()
         ScreenshotBackdropStore.shared.purge()
         PreviewGradients.purge()
@@ -535,13 +436,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             ChatMarkdownCaches.purge()
             Task { await ChatImageService.shared.purgeDataCache() }
         }
-        if let agentWindow, !agentWindow.isVisible {
-            agentWindow.releaseIfIdle()
-        }
     }
 
     #if DEBUG
-    /// Isolated renderer cold start: no live providers, permissions, updater or agent startup.
+    /// Isolated renderer cold start: no live providers, permissions, or updater startup.
     private func runLauncherPresentationDiagnostic() {
         let args = CommandLine.arguments
         guard let index = args.firstIndex(of: "--diagnostic-root"), args.indices.contains(index + 1),
@@ -586,8 +484,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var isQuietForUpdate: Bool {
         if onboardingWindow?.isOpen == true { return false }
         return !launcher.isVisible
-            && !agentWindow.isVisible && !agentWindow.model.isRunning
-            && !model.quickActionRunner.isActive
             && settingsWindow?.isVisible != true
             && model.confirmations.queue.isEmpty
             && !ContentPreviewWindow.shared.isVisible && !ContentPreviewWindow.quick.isVisible
@@ -617,7 +513,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         WindowDiagnostics.shared.record("app-reopen", window: target, extra: [
             ("hasVisible", flag ? "1" : "0"),
             ("settingsVisible", settingsWindow?.isVisible == true ? "1" : "0"),
-            ("agentVisible", agentWindow?.isVisible == true ? "1" : "0"),
         ])
         if let target {
             windowPresentation.reopenWindow {
@@ -659,13 +554,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             activeWindowRoomRestoreTask?.cancel()
             activeWindowRoomRestoreTask = nil
             pressure = nil // MemoryPressureMonitor cancels the dispatch source in deinit.
-            model.quickActionRunner.dismiss()
             snippetExpander?.stop()
             notepadWindow?.hide(force: true)
             screenshotCoordinator?.dismissTransientUI()
             model.notepadModel.flushPendingSave(wait: true)
             launcher?.hide()
-            reminders?.stop()
             model.confirmations.rejectAll()
         }) {
             async let commands: Void = ToolService.shutdownCommandProcesses()
@@ -689,8 +582,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             launcher.toggle()
         case .global(.windowSearch): launcher.toggleWindowSearch()
         case .global(.clipboard): launcher.toggleClipboard()
-        case .global(.agent): openNewAgentConversation()
-        case .global(.voiceInput): model.pressVoiceShortcut(in: agentWindow)
         case .menuSearch: openMenuSearch()
         case .panel(let panel): openPanel(panel)
         case .windowCommand(let command): handleWindowCommandHotKey(command)
@@ -711,11 +602,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard launcherModel.activeForm == nil, !model.preferences.isApplicationHidden(path: path) else { return }
             if launcher.isVisible { launcher.hide() }
             Task { try? await ToolService.toggleOrLaunchApplication(at: URL(fileURLWithPath: path)) }
-        case .quickAction(let id):
-            guard launcherModel.activeForm == nil else { return }
-            model.quickActionRunner.dismiss()
-            let target = launcher.isVisible ? launcherModel.snippetPasteTarget : ClipboardPasteTarget.capture()
-            launcherModel.runQuickAction(id: id, target: target)
         case .pluginCommand(let id):
             guard launcherModel.activeForm == nil, !launcherModel.isConfirmingPluginCommand,
                   model.preferences.pluginsEnabled,
@@ -783,43 +669,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let model else { return }
         AppAppearance.apply(model.preferences.appearance)
         settingsWindow?.refreshAppearanceIfLoaded()
-        reminders?.schedule()
         model.cloudSync.notifyLocalChange(.snippets)
         model.cloudSync.notifyLocalChange(.settings)
-    }
-
-    private func resolveExternalAppForWindowCapture(preferredExternalPID: pid_t?) -> NSRunningApplication? {
-        let ownPID = ProcessInfo.processInfo.processIdentifier
-        let frontmostPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
-        let fallbackPreferredPID = preferredExternalPID
-            ?? launcherModel.behindLauncherExternalPID
-            ?? windowPresentation.linkableExternalApplication?.processIdentifier
-        let primaryMaxY = ScreenshotCaptureEngine.primaryScreenMaxY(from: NSScreen.screens)
-        let candidates = ScreenshotCaptureEngine.currentWindowCandidates(
-            primaryMaxY: primaryMaxY,
-            excludingPIDs: [ownPID],
-            excludingWindowIDs: []
-        )
-        if let targetPID = ScreenshotTargetWindowResolver.resolveTargetPID(
-            ownPID: ownPID,
-            frontmostPID: frontmostPID,
-            preferredExternalPID: fallbackPreferredPID,
-            candidates: candidates
-        ), let running = NSRunningApplication(processIdentifier: targetPID), !running.isTerminated {
-            return running
-        }
-        if let frontmost = NSWorkspace.shared.frontmostApplication,
-           !frontmost.isTerminated,
-           frontmost.processIdentifier != ownPID {
-            return frontmost
-        }
-        if let preferredPID = fallbackPreferredPID,
-           preferredPID != ownPID,
-           let running = NSRunningApplication(processIdentifier: preferredPID),
-           !running.isTerminated {
-            return running
-        }
-        return windowPresentation.linkableExternalApplication
     }
 
     private func openPanel(_ panel: PanelCommand) {
@@ -1147,17 +998,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.bind(add(menu, "打开启动器", #selector(openLauncher)), shortcut: { model.preferences.launcherHotKey })
         menu.bind(add(menu, "搜索窗口", #selector(openWindowSearch)), shortcut: { model.preferences.windowSearchHotKey })
         menu.bind(add(menu, "剪贴板历史", #selector(openClipboard)), shortcut: { model.preferences.clipboardHotKey })
-        menu.bind(add(menu, "AI 对话", #selector(openAgent)), shortcut: { model.preferences.agentHotKey })
         menu.addItem(.separator())
         menu.bind(add(menu, "记录剪贴板历史", #selector(toggleClipboardRecording)), checked: { model.settings.clipboardEnabled })
-        menu.bind(add(menu, "允许 AI 搜索公开网页", #selector(toggleWebSearch)), checked: { model.settings.webSearchEnabled != false })
-        menu.bind(add(menu, "主动提醒", #selector(toggleProactiveReminders)), checked: { model.settings.proactiveReminders })
-        let approval = submenu(menu, "AI 审批模式")
-        for (option, title) in [(ApprovalMode.autoReview, "自动审批"), (.fullAccess, "完全访问")] {
-            let item = add(approval, title, #selector(selectApprovalMode(_:)))
-            item.representedObject = option.rawValue
-            menu.bind(item, checked: { (model.settings.approvalMode ?? .autoReview) == option })
-        }
         let appearance = submenu(menu, "外观")
         for (value, title) in [("system", "跟随系统"), ("light", "浅色"), ("dark", "深色")] {
             let item = add(appearance, title, #selector(selectAppearance(_:)))
@@ -1166,7 +1008,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.bind(add(menu, "登录时启动", #selector(toggleLaunchAtLogin(_:))), checked: { login.isEnabled })
         #if DEBUG
-        add(menu, "预览提醒卡片", #selector(previewReminderBanner))
         add(menu, "预览欢迎引导", #selector(previewOnboarding), table: .onboarding)
         #endif
         menu.addItem(.separator())
@@ -1201,11 +1042,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func toggleClipboardRecording() { model.settings.clipboardEnabled.toggle() }
-    @objc private func toggleWebSearch() { model.settings.webSearchEnabled = model.settings.webSearchEnabled == false }
-    @objc private func toggleProactiveReminders() { model.settings.proactiveReminders.toggle() }
     #if DEBUG
-    @objc private func previewReminderBanner() { ReminderBannerCenter.shared.showPreview() }
-
     @objc private func previewOnboarding() { showOnboarding(nil) }
     #endif
 
@@ -1217,10 +1054,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         onboardingWindow?.show(presentation: windowPresentation)
     }
 
-    @objc private func selectApprovalMode(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String, let mode = ApprovalMode(rawValue: raw) else { return }
-        model.settings.approvalMode = mode
-    }
     @objc private func selectAppearance(_ sender: NSMenuItem) {
         guard let value = sender.representedObject as? String else { return }
         model.preferences.appearance = value
@@ -1248,16 +1081,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func openWindowSearch() { launcher.showWindowSearch() }
     @objc private func openMenuSearch() { launcher.toggleMenuSearch() }
     @objc private func openClipboard() { launcher.showClipboard() }
-    @objc private func openAgent() {
-        launcher.hide()
-        agentWindow.show()
-    }
-
-    private func openNewAgentConversation() {
-        launcher.hide()
-        agentWindow.showNewConversation()
-    }
-
     @objc private func openSettings() {
         launcher.hide()
         settingsWindow.show(presentation: windowPresentation)
@@ -1301,7 +1124,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                   await screenshotCoordinator?.executeFromRoute(command) ?? .notFound
                               },
                               settingsVisible: { [weak self] in self?.settingsWindow.isVisible == true },
-                              chatVisible: { [weak self] in self?.agentWindow.isVisible == true },
                               restoreRoom: { [weak self] room in
                                   guard let task = self?.restoreWindowRoom(room) else { return .cancelled }
                                   return await task.value
@@ -1334,10 +1156,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if let block = commandDispatcher.denial(route) { return block }
             launcher.showWindowSearch(query: query)
             return commandDispatcher.shown(launcher.isVisible && launcherModel.isWindowSearch)
-        case .chat(let prompt, let startNewConversation):
-            launcher.hide()
-            agentWindow.showPrefilling(prompt: prompt, startNewConversation: startNewConversation)
-            return commandDispatcher.shown(agentWindow.isVisible)
         case .settings(let tab):
             launcher.hide()
             if let tab { model.openSettings(.tab(tab.settingsTab)) }

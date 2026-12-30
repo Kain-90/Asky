@@ -170,7 +170,7 @@ extension LauncherModel {
         if matches(.copyPath), copySelectedPath() { return true }
         if matches(.launcherUp) { move(-1); return true }
         if matches(.launcherDown) { move(1); return true }
-        // Answer shortcuts take precedence over Ask AI on calculation-style results.
+        // Answer shortcuts take precedence over general actions on calculation-style results.
         if !isActionsMenuPresented, let answer = selectedCalculationAnswer {
             if Self.fillAnswerShortcut.matches(event) {
                 if !event.isARepeat { performLauncherAction(LauncherAction(title: "", icon: "", shortcut: nil, kind: .fillAnswer(answer.answer))) }
@@ -184,11 +184,10 @@ extension LauncherModel {
         if matches(.execute) {
             if !event.isARepeat {
                 if isActionsMenuPresented { performHighlightedAction() }
-                else { submit(.executeSelection) }
+                else { submit() }
             }
             return true
         }
-        if matches(.askAI) { if !event.isARepeat { submit(.submitToAI) }; return true }
         if isActionsMenuPresented {
             // Forward typing, editing, and backspace to the actions menu's bottom search field.
             return false
@@ -403,7 +402,6 @@ extension LauncherModel {
             if app.preferences.windowManagementEnabled || windowActionCanMoveDisplay ||
                 windowSnapshot?.isOwnWindow(result.target.identifier) != true { return .menu }
             if windowSnapshot?.isMinimized(result.target.identifier) != true && windowActionFullScreen != true { return .menu }
-            if hasScope && currentAICapabilityTag(includingSelection: false) != nil { return .menu }
             return .direct(LauncherAction(title: "关闭窗口", icon: "xmark", shortcut: nil, kind: .closeWindow, group: .process))
         }
         if result.actions.count > 2 || selectedCommandLinkURL != nil { return .menu }
@@ -414,10 +412,7 @@ extension LauncherModel {
 
     private var emptySelectionAction: LauncherAction? {
         if filter == .scriptSearch, scriptOperations.contains(.history) { return ScriptOperation.history.action }
-        if let createContactAction { return createContactAction }
-        guard hasScope, !isAIScope, currentAICapabilityTag(includingSelection: false) != nil else { return nil }
-        return LauncherAction(title: "询问 AI", icon: "sparkles", actionIcon: .command(.ai),
-                              shortcut: actionPreferences.shortcut(.askAI).label, kind: .askAIScoped, table: .launcher)
+        return createContactAction
     }
 
     var selectedCommandLinkURL: URL? {
@@ -459,20 +454,6 @@ extension LauncherModel {
         actions += pluginItemActions(for: result)
         let trailingGroupIndex: (LauncherAction) -> Bool = {
             $0.isNegative || $0.group == .process || $0.group == .destructive
-        }
-        if result.source != .askAI,
-           hasScope, !isAIScope,
-           currentAICapabilityTag(includingSelection: false) != nil {
-            let scopedGrouped = LauncherAction(
-                title: "询问 AI",
-                icon: "sparkles",
-                actionIcon: .command(.ai),
-                shortcut: actionPreferences.shortcut(.askAI).label,
-                kind: .askAIScoped,
-                table: .launcher,
-                group: .configure
-            )
-            actions.insert(scopedGrouped, at: actions.firstIndex(where: trailingGroupIndex) ?? actions.endIndex)
         }
         if let url = commandLinkURL(for: result) {
             let copy = linkAction(url)
@@ -659,11 +640,6 @@ extension LauncherModel {
             openPluginItem(id, create: create)
         case .pluginUI(let generation, let index):
             if pluginUI?.generation == generation { pluginUI?.invoke(index) }
-        case .askAIScoped:
-            let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
-            if let tag = currentAICapabilityTag(includingSelection: true) {
-                submitScopedAskAI(prompt: text, tag: tag)
-            }
         case .copyCommandLink(let url):
             guard selectedCommandLinkURL == url else { return }
             copyCommandLink(url)

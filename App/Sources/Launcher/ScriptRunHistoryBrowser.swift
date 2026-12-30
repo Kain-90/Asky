@@ -158,7 +158,7 @@ struct ScriptRunHistoryBrowser: View {
                 .padding(.bottom, LauncherLayout.actionBarHeight)
             } else {
                 LauncherListDetail {
-                    PluginList(selection: $model.selection, query: model.inputText, submit: { model.submit(.executeSelection) },
+                    PluginList(selection: $model.selection, query: model.inputText, submit: { model.submit() },
                                rows: model.scriptHistoryRows.map(Row.init),
                                iconBox: { $0.record.succeeded ? ScriptLauncherDomain.listGlyph : "octagon.exclamationmark" },
                                failed: { !$0.record.succeeded }) { row in

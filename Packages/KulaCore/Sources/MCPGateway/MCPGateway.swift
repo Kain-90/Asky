@@ -12,18 +12,15 @@ import MCPLink
 public struct MCPResourceContext: Sendable {
     public var settingsSnapshot: @Sendable () -> JSONValue
     public var quicklinks: @Sendable () -> JSONValue
-    public var memoryIndex: @Sendable () -> String
     public var runtimeStatus: @Sendable () async -> JSONValue
 
     public init(
         settingsSnapshot: @escaping @Sendable () -> JSONValue = { .object([:]) },
         quicklinks: @escaping @Sendable () -> JSONValue = { .array([]) },
-        memoryIndex: @escaping @Sendable () -> String = { "" },
         runtimeStatus: @escaping @Sendable () async -> JSONValue = { .object([:]) }
     ) {
         self.settingsSnapshot = settingsSnapshot
         self.quicklinks = quicklinks
-        self.memoryIndex = memoryIndex
         self.runtimeStatus = runtimeStatus
     }
 }
@@ -176,7 +173,7 @@ public struct MCPGateway: Sendable {
                 ],
                 "source": [
                     "type": "string",
-                    "description": .string(CoreLocalization.text("按数据源 ID 精确过滤，例如 notepad、calendar、memory、chrome、web")),
+                    "description": .string(CoreLocalization.text("按数据源 ID 精确过滤，例如 notepad、calendar、chrome、web")),
                 ],
                 "names": [
                     "type": "array",
@@ -490,7 +487,7 @@ public struct MCPGateway: Sendable {
         case .memory: ["记忆", "个人记忆", "偏好", "preference"]
         case .clipboard: ["剪贴板", "粘贴板", "pasteboard"]
         case .maps: ["地图", "路线", "导航", "地点", "route", "place"]
-        case .plugins: ["插件", "扩展", "技能", "skill", "extension", "cli"]
+        case .plugins: ["插件", "扩展", "extension", "cli"]
         case .web: ["网页", "联网", "搜索", "search", "fetch"]
         case .snippets: ["文本片段", "片段", "模板", "snippet"]
         case .quicklinks: ["快速链接", "快链", "链接", "quicklink"]
@@ -561,24 +558,6 @@ public struct MCPGateway: Sendable {
                 source: .quicklinks
             ))
         }
-        if await tools.isSourceAllowed(.conversations, for: origin) {
-            out.append(MCPResourceDescriptor(
-                uri: "asky://conversations",
-                name: CoreLocalization.text("Asky 历史对话"),
-                description: CoreLocalization.text("近期保存的 Asky AI 对话列表"),
-                mimeType: "application/json",
-                source: .conversations
-            ))
-        }
-        if await tools.isSourceAllowed(.memory, for: origin) {
-            out.append(MCPResourceDescriptor(
-                uri: "asky://memory/index",
-                name: CoreLocalization.text("memory.resourceName"),
-                description: CoreLocalization.text("memory.resourceDescription"),
-                mimeType: "text/markdown",
-                source: .memory
-            ))
-        }
         return out
     }
 
@@ -603,9 +582,6 @@ public struct MCPGateway: Sendable {
             }
             if await tools.isSourceAllowed(.snippets, for: origin) {
                 counts["snippets"] = .number(Double(SnippetStore(store).all().count))
-            }
-            if await tools.isSourceAllowed(.conversations, for: origin) {
-                counts["conversations"] = .number(Double(ConversationStore(store).list(limit: 500).count))
             }
             var obj: [String: JSONValue] = ["counts": .object(counts)]
             if case .object(let extra) = await tools.resourceSnapshot(for: origin, read: resources.runtimeStatus) {
@@ -670,27 +646,6 @@ public struct MCPGateway: Sendable {
                 return .failure(ToolError(.permissionDenied, CoreLocalization.text("该实例未获准访问此资源")))
             }
             return .success(MCPResourceContent(uri: uri, mimeType: "application/json", text: encodeJSON(resources.quicklinks())))
-        }
-
-        if uri == "asky://conversations" {
-            guard await tools.isSourceAllowed(.conversations, for: origin) else {
-                return .failure(ToolError(.permissionDenied, CoreLocalization.text("该实例未获准访问此资源")))
-            }
-            let items: [JSONValue] = ConversationStore(store).list(limit: 50).map { conv in
-                [
-                    "id": .string(conv.id),
-                    "title": .string(conv.title),
-                    "updatedAt": .string(iso.string(from: conv.updatedAt)),
-                ]
-            }
-            return .success(MCPResourceContent(uri: uri, mimeType: "application/json", text: encodeJSON(.array(items))))
-        }
-
-        if uri == "asky://memory/index" {
-            guard await tools.isSourceAllowed(.memory, for: origin) else {
-                return .failure(ToolError(.permissionDenied, CoreLocalization.text("该实例未获准访问此资源")))
-            }
-            return .success(MCPResourceContent(uri: uri, mimeType: "text/markdown", text: resources.memoryIndex()))
         }
 
         return .failure(ToolError(.targetNotFound, CoreLocalization.format("未找到资源：%@", uri)))

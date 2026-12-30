@@ -148,8 +148,6 @@ struct SnippetFormView: View {
     var body: some View {
         LauncherFormLayout(
             isPrompt: form.isPrompt, error: form.error,
-            askAIShortcut: form.isPrompt || !model.canAskAboutSnippets ? nil : model.actionPreferences.shortcut(.askAI).label,
-            askAI: form.isPrompt || !model.canAskAboutSnippets ? nil : { model.askAIFromSnippetForm(form) },
             cancel: model.closeForm, submit: { form.submit(model) }
         ) {
             let fields = nodes

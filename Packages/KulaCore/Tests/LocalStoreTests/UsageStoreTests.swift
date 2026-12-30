@@ -3,7 +3,7 @@ import Testing
 @testable import LocalStore
 
 @Suite struct UsageStoreTests {
-    @Test func migrationBackfillsOnlyRetainedUserMessagesOnce() throws {
+    @Test func migrationKeepsStoredConversations() throws {
         let db = try Database(path: ":memory:")
         try db.execute(Schema.migrations[0])
         try db.execute("PRAGMA user_version = 1")
@@ -14,41 +14,22 @@ import Testing
         }
         try Schema.migrate(db)
         try Schema.migrate(db)
-        let usage = UsageStore(db)
-        let days = try usage.days()
-        #expect(days.count == 1)
-        #expect(days.first?.launcher == 0)
-        #expect(days.first?.questions == 2)
-        try db.run("DELETE FROM messages")
-        #expect(try usage.days() == days)
+        #expect(try UsageStore(db).days().isEmpty)
+        #expect(try db.scalarInt("SELECT COUNT(*) FROM messages") == 4)
     }
 
-    @Test func promptsAndOpensShareLocalDaysAndRollbackWithMessages() throws {
+    @Test func launcherOpensAreCountedPerLocalDay() throws {
         let db = try Database(path: ":memory:")
         try Schema.migrate(db)
         let usage = UsageStore(db)
         #expect(try usage.days().isEmpty)
-        let store = ConversationStore(database: db)
-        let id = try store.create(title: "Test")
         let now = Date()
         let yesterday = try #require(Calendar.current.date(byAdding: .day, value: -1, to: now))
         try usage.recordLauncherOpen(at: yesterday)
         try usage.recordLauncherOpen(at: now)
         try usage.recordLauncherOpen(at: now)
-        try store.append(conversationID: id, role: "user", text: "Hello", now: now)
-        let source = try store.append(conversationID: id, role: "assistant", text: "Form", now: now)
-        _ = try store.appendFormReply(sourceID: source.id, sourceConversationID: id, conversationID: id,
-                                      text: "Answer", values: [:])
-        enum Aborted: Error { case cancelled }
-        do {
-            try db.transaction {
-                try store.append(conversationID: id, role: "user", text: "Failed")
-                throw Aborted.cancelled
-            }
-        } catch Aborted.cancelled {}
         let days = try usage.days()
         #expect(days.map(\.launcher) == [1, 2])
-        #expect(days.map(\.questions) == [0, 2])
         #expect(Calendar.current.isDate(try #require(days.first?.date), inSameDayAs: yesterday))
     }
 }

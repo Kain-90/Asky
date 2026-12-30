@@ -24,7 +24,6 @@ enum LauncherForm {
     case contact(ContactForm)
     case snippet(SnippetForm)
     case script(ScriptForm)
-    case quickAction(QuickActionForm)
     case quicklink(QuicklinkForm)
     case capture(WindowRoomCaptureForm)
     case pluginItem(PluginItemForm)
@@ -35,13 +34,6 @@ enum LauncherForm {
         }
         guard event.type == .keyDown, (event.window?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return false }
         let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
-        if case .snippet(let form) = self, !form.isPrompt, model.canAskAboutSnippets,
-           model.actionPreferences.shortcut(.askAI).matches(event) {
-            if !event.isARepeat {
-                model.askAIFromSnippetForm(form)
-            }
-            return true
-        }
         if case .quicklink(let form) = self, LauncherTokenMenu.shortcut.matches(event),
            let editor = form.editor, editor.window?.firstResponder === editor {
             if !event.isARepeat { LauncherTokenMenu.requestOpen() }
@@ -71,7 +63,6 @@ enum LauncherForm {
                 case .contact(let form): form.submit(model)
                 case .snippet(let form): form.submit(model)
                 case .script(let form): form.submit(model)
-                case .quickAction(let form): form.submit(model)
                 case .quicklink(let form): form.submit(model)
                 case .capture(let form): form.submit(model)
                 case .pluginItem(let form): form.submit(model)
@@ -122,8 +113,6 @@ struct LauncherFormLayout<Content: View>: View {
     var submitTitle = "保存"
     var canSubmit = true
     let error: String?
-    var askAIShortcut: String? = nil
-    var askAI: (() -> Void)? = nil
     let cancel: () -> Void
     let submit: () -> Void
     @ViewBuilder let content: Content
@@ -154,11 +143,6 @@ struct LauncherFormLayout<Content: View>: View {
                         LauncherActionLabel(title: cancelTitle, shortcut: "Esc", tableName: "Localizable")
                     }
                     .accessibilityIdentifier("launcher-form-cancel")
-                    if let askAI {
-                        Button(action: askAI) {
-                            LauncherActionLabel(title: "询问 AI", shortcut: askAIShortcut, tableName: "Launcher")
-                        }
-                    }
                     Button(action: submit) {
                         LauncherActionLabel(title: isPrompt ? "确定" : submitTitle, shortcut: isPrompt ? "↵" : "⌘ ↵",
                                             tableName: "Localizable", isPrimary: true)

@@ -353,9 +353,8 @@ struct LauncherMorphingAppMenu: View {
             focus.selectedIndex = 0
         }
         .background {
-            ChatLocalEventMonitor(
+            PopoverEventMonitor(
                 enabled: isPresented,
-                surface: .popover,
                 contentView: { menuAnchor.view },
                 dismiss: { setPresented(false) },
                 onKeyDown: handleKeyDown

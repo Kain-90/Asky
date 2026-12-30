@@ -44,25 +44,25 @@ private enum CalculatorHistoryRegression {
         }
         model.query = "128 * 0.85"
         try require(ToolService.calculatorHistory(in: app.store).isEmpty, "typing must not save intermediate expressions")
-        model.submit(.executeSelection)
+        model.submit()
         try require(ToolService.calculatorHistory(in: app.store).first?.result == "108.8", "confirming copy must save the calculation")
         model.query = "2 + 3"
-        model.submit(.executeSelection)
+        model.submit()
         model.query = "计算历史"
         try require(model.results.first?.target.identifier == "calculatorHistory", "legacy history name")
         model.query = "calc"
         try require(model.results.first?.target.identifier == "calculatorHistory", "calc must expose entry")
-        model.submit(.executeSelection)
+        model.submit()
         try await waitForHistory()
         try require(model.filter == .calculatorHistory && model.results.count == 2, "entry must show recent history")
         try require(model.results.first?.title == "2 + 3 = 5", "history must show expression and result newest first")
         let historyActions = model.secondaryActions
-        guard historyActions.count == 3, case .continueCalculation = historyActions[0].kind,
-              case .askAIScoped = historyActions[1].kind, case .deleteCalculation = historyActions[2].kind else {
+        guard historyActions.count == 2, case .continueCalculation = historyActions[0].kind,
+              case .deleteCalculation = historyActions[1].kind else {
             throw NSError(domain: "CalculatorHistory", code: 3, userInfo: [NSLocalizedDescriptionKey: "Missing history actions"])
         }
-        try require(historyActions[2].isNegative, "delete must use negative action styling")
-        model.submit(.executeSelection)
+        try require(historyActions[1].isNegative, "delete must use negative action styling")
+        model.submit()
         try require(copied == "5", "primary action must copy result")
         try require(ToolService.calculatorHistory(in: app.store).count == 2, "copying history must not add records")
         model.performLauncherAction(model.secondaryActions[0])
@@ -89,10 +89,10 @@ private enum CalculatorHistoryRegression {
         view.cacheDisplay(in: view.bounds, to: bitmap)
         try bitmap.representation(using: .png, properties: [:])?.write(to: URL(filePath: "build/calculator-history-\(appearance.rawValue).png"))
         try require(!panel.isVisible && !NSApp.isActive, "regression must stay offscreen")
-        model.performLauncherAction(historyActions[2])
+        model.performLauncherAction(historyActions[1])
         try await waitForHistory()
         try require(model.results.count == 1 && !model.isActionsMenuPresented, "delete must refresh and close menu")
-        model.performLauncherAction(historyActions[2])
+        model.performLauncherAction(historyActions[1])
         try await waitForHistory()
         try require(model.results.isEmpty && model.emptySearchTitle != nil, "last deletion must display empty state")
         try require(model.backspaceOnEmptyInput() && !model.hasScope, "empty backspace must leave history")
@@ -110,15 +110,15 @@ private enum CalculatorHistoryRegression {
             model.reset()
             model.query = trigger.uppercased()
             try require(model.results.first?.target.identifier == panel.id, "missing entry for \(trigger)")
-            model.submit(.executeSelection)
+            model.submit()
             try require(model.filter == panel.filter && model.inputText.isEmpty, "Return must enter \(trigger)")
             try require(model.backspaceOnEmptyInput(), "Backspace must exit \(trigger)")
             let custom = "custom" + trigger
             _ = try app.commandCoordinator.saveLauncherKeyword(custom, for: panel.id).get()
             model.query = custom + " test"
             try await waitForHistory()
-            try require(model.filter == panel.filter && model.results.map(\.target.kind) == ["scoped-ask-ai"],
-                        "Only the scoped AI fallback may appear for unmatched input")
+            try require(model.filter == panel.filter && model.results.isEmpty && model.emptySearchTitle == L10n.text("无匹配结果"),
+                        "unmatched input must show the empty state")
             model.reset()
             app.preferences.disabledSearchCommands.insert(panel.id)
             model.query = custom + " "
@@ -132,16 +132,16 @@ private enum CalculatorHistoryRegression {
         model.query = "math 3*4"
         try require(model.hasAnswerCard && model.results.count == 1 && model.calculation?.result == "12", "math scope")
         model.inputText = "2 km to m"
-        try require(model.results.map(\.target.kind) == ["scoped-ask-ai"] && !model.hasAnswerCard,
+        try require(model.results.isEmpty && model.emptySearchTitle == L10n.text("无匹配结果") && !model.hasAnswerCard,
                     "math scope must reject conversions")
         model.reset()
         model.query = "unit 2 km to m"
         try require(model.answerCardLabel == "2 km = 2000 m" && model.results.count == 1, "unit scope")
         let failedCopy = LauncherModel(app: app, searchProviders: [], resultCopier: { _ in false })
         failedCopy.query = "unit 2 km to m"
-        failedCopy.submit(.executeSelection)
+        failedCopy.submit()
         try require(ToolService.calculatorHistory(in: app.store).isEmpty, "a failed copy must not save")
-        model.submit(.executeSelection)
+        model.submit()
         try require(copied == "2000", "primary copy keeps the plain numeric value")
         model.reset()
         model.query = "fx 10 USD"
@@ -151,7 +151,7 @@ private enum CalculatorHistoryRegression {
         try require(copied == "10 USD = 70.00 CNY", "copy full conversion")
         model.reset()
         model.query = "2 km to m"
-        model.submit(.executeSelection)
+        model.submit()
         model.query = "calc "
         try await waitForHistory()
         try require(model.results.map(\.title) == ["2 km = 2000 m", "10 USD = 70.00 CNY"], "deduplicate and preserve units")
@@ -161,7 +161,7 @@ private enum CalculatorHistoryRegression {
                     "currency snapshots must not be labeled as unit conversions")
         model.inputText = "CNY"
         try require(model.results.count == 1, "search by implicit target currency")
-        model.submit(.executeSelection)
+        model.submit()
         try require(copied == "70.00" && ToolService.calculatorHistory(in: app.store).count == 2, "history copy must not save")
         model.performLauncherAction(model.secondaryActions[0])
         try require(model.filter == .all && model.answerCardLabel == "10 USD = 70.00 CNY", "replay currency query")
@@ -173,10 +173,10 @@ private enum CalculatorHistoryRegression {
             try await waitForHistory()
             try require(!model.usesSplitResultLayout && model.results.map(\.title) == [title], "filtered history for \(scope)")
             model.inputText = "partial"
-            try require(model.results.map(\.target.kind) == ["scoped-ask-ai"], "no stale calculation")
+            try require(model.results.isEmpty && model.emptySearchTitle == L10n.text("无匹配结果"), "no stale calculation")
             model.inputText = ""
             try require(model.results.first?.title == title, "clearing restores history")
-            model.submit(.executeSelection)
+            model.submit()
             try require(ToolService.calculatorHistory(in: app.store).count == 3, "history copy must not save again")
         }
         model.reset()
@@ -218,8 +218,8 @@ private enum CalculatorHistoryRegression {
         choice.selectItem(at: 0)
         try require(!window.isVisible && !NSApp.isActive, "settings regression must stay offscreen")
         try require(ToolService.calculatorHistory(in: app.store).map(\.id) == recent.map(\.id), "shortening retention must clean immediately")
-        try require(app.settings.clipboardRetention == .threeDays && app.settings.conversationRetention == .thirtyDays,
-                    "calculator retention must not change clipboard or chat retention")
+        try require(app.settings.clipboardRetention == .threeDays,
+                    "calculator retention must not change clipboard retention")
         app.store.setCodableSetting("launcher.calculatorHistory", recent + [oldRecord])
         app.settings.calculatorHistoryRetention = .sevenDays
         try require(ToolService.calculatorHistoryRecord(id: "old", in: app.store) == nil, "extending retention must not restore expired records")

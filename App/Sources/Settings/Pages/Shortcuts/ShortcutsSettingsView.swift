@@ -58,20 +58,15 @@ struct ShortcutsSettingsView: View {
         let title: String
         let actions: [LocalShortcutAction]
 
-        static var chat: Self {
-            Self(title: L10n.text("AI 对话"), actions: [.increaseReasoningEffort, .decreaseReasoningEffort, .closeChat])
-        }
     }
 
     private func localGroups(_ search: SettingsCommandSearch) -> [LocalGroup] {
         let groups: [LocalGroup] = [
             .init(title: L10n.text("通用"), actions: [.settings, .typeFilter]),
             .init(title: L10n.text("文件与应用"), actions: [.reveal, .copyPath, .copyFile, .copyName, .fileInfo, .launcherPreview]),
-            .init(title: L10n.text("启动器"), actions: [.askAI, .launcherMore, .copyCommandLink, .windowPreviousDisplay, .windowNextDisplay]),
+            .init(title: L10n.text("启动器"), actions: [.launcherMore, .copyCommandLink, .windowPreviousDisplay, .windowNextDisplay]),
             .init(title: L10n.text("剪贴板历史"), actions: [.clipboardCopy, .clipboardPasteKeepingOpen, .delete, .clipboardPreview, .clipboardMore]),
-            .init(title: L10n.text("快速预览"), actions: LocalShortcutAction.previewActions),
-            .init(title: L10n.text("快速操作", table: .quickActions), actions: [.quickInsert, .quickCopy, .quickRetry, .quickCompare]),
-            .chat
+            .init(title: L10n.text("快速预览"), actions: LocalShortcutAction.previewActions)
         ]
         guard !search.term.isEmpty else { return groups }
         return groups.compactMap { group in
@@ -95,7 +90,6 @@ struct ShortcutsSettingsView: View {
         let slots = GlobalHotKeySlot.allCases.filter { slot in
             if let id = slot.commandID {
                 return search.matchesCommand(id, app: app)
-                    || (slot == .agent && "aichat".localizedStandardContains(search.term))
             }
             return search.matchesTitle(slot.localizedTitle) || search.matchesTitle(slot.titleKey)
                 || search.matchesShortcut(slot.shortcut(in: app.preferences).label)
@@ -197,7 +191,6 @@ struct GlobalShortcutRow: View {
                 status: coordinator.status(for: slot),
                 allowsDoubleTapModifier: true,
                 onClear: { coordinator.clearGlobal(slot) },
-                showsClearMenuItem: slot == .voiceInput,
                 onRecordingChange: { app.onHotKeyRecordingChange?($0) },
                 apply: { code, modifiers, label in
                     coordinator.applyGlobal(slot, code: code, modifiers: modifiers, label: label)
@@ -213,16 +206,14 @@ struct GlobalShortcutRow: View {
 
 extension GlobalHotKeySlot {
     var linkURL: URL? {
-        if self == .voiceInput { return URL(string: "asky://settings/voiceInput") }
-        return URL(string: "asky://" + (self == .agent ? "chat?new=1" : commandID ?? "search"))
+        URL(string: "asky://" + (commandID ?? "search"))
     }
 
     var commandID: String? {
         switch self {
         case .clipboard: "clipboard"
         case .windowSearch: "windows"
-        case .launcher, .voiceInput: nil
-        case .agent: "newChat"
+        case .launcher: nil
         }
     }
 }

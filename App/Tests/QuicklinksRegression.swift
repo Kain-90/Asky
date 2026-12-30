@@ -43,44 +43,16 @@ enum QuicklinksRegression {
         try require(app.isStandaloneSearchCommand("link"), "Open Link belongs to general commands")
         model.setFilter(.all, query: "link")
         try require(model.results.first?.title == L10n.text("打开链接"), "Open Link label")
-        model.submit(.executeSelection)
+        model.submit()
         model.inputText = "example.com"
         try require(model.isLinkScope && model.results.first?.source == .link, "Open Link must parse a plain URL")
-        model.submit(.executeSelection)
+        model.submit()
         model.setFilter(.all, query: "ql")
         try require(model.results.first?.title == L10n.text("搜索快速链接"), "Search Quicklinks label")
-        model.submit(.executeSelection)
+        model.submit()
         try require(model.filter == .quickLinks && model.results.count == app.preferences.quicklinks.count,
                     "Search Quicklinks lists saved entries")
 
-        try require(!AppModel.searchCommands.contains { $0.2 == "@quicklinks" }
-                    && !PanelCommand.keywordCommands.contains { app.commandKeyword($0.id) == "@quicklinks" },
-                    "Quicklinks AI is a Launcher mention, not a configurable command")
-        var handoffs: [AgentDraftHandoff] = []
-        let originalAsk = model.onAskAI
-        model.onAskAI = { _ in preconditionFailure("Unexpected unscoped AI request") }
-        model.onAskAIHandoff = { handoffs.append($0) }
-        defer {
-            model.onAskAIHandoff = nil
-            model.onAskAI = originalAsk
-        }
-        model.setFilter(.all, query: "@quicklinks")
-        try require(model.results.first?.target.identifier == "source:quicklinks", "Quicklinks AI mention")
-        model.submit(.executeSelection)
-        model.setFilter(.all, query: "@quicklinks Linear")
-        let previousQuestion = model.results.first
-        model.submit(.executeSelection)
-        try require(handoffs.map(\.prompt) == ["", "Linear"]
-                    && handoffs.allSatisfy { $0.capabilityTags.map(\.source) == [.quicklinks] },
-                    "The mention and inline question must use Quicklinks context")
-        app.settings.enabledSources.remove(.quicklinks)
-        if let previousQuestion { model.execute(previousQuestion, action: previousQuestion.primaryAction) }
-        model.setFilter(.all, query: "@quicklinks")
-        try require(!model.results.contains { $0.target.identifier == "source:quicklinks" }, "Disabled AI source")
-        model.setFilter(.quickLinks, query: "")
-        try require(model.currentAICapabilityTag(includingSelection: true) == nil
-                    && handoffs.count == 2 && !model.results.isEmpty, "Disabled source must block AI only")
-        app.settings.enabledSources.insert(.quicklinks)
         model.setFilter(.all, query: "")
     }
 
@@ -212,7 +184,7 @@ enum QuicklinksRegression {
             try require(model.results.first?.target.identifier == createID, "creation command missing for " + query)
         }
         try require(model.results.filter { model.keyword(for: $0) == "qlc" }.count == 1, "unique default trigger")
-        model.submit(.executeSelection)
+        model.submit()
         guard case .quicklink(let draft) = model.activeForm else { throw CocoaError(.coderValueNotFound) }
         try require(draft.isNew && !draft.direct && settingsOpened == 0, "Return opens a nested creation form")
         draft.name = "Saved"
@@ -275,14 +247,14 @@ enum QuicklinksRegression {
         try require(AskyURLRoute.parse(scopedLink) == .success(.command(.init(.quicklink, webLink.id.uuidString,
                                                                              query: model.quicklinkText))),
                     "copy must include only typed input")
-        model.submit(.executeSelection)
+        model.submit()
         try require(openedURLs.last?.absoluteString.contains("q=C%2B%2B%20") == true, "Return must open encoded web URL")
 
         // 4b. Non-query clipboard quicklink discovered by Pinyin and executed directly.
         model.leaveCommand()
         model.query = "huacifanyi"
         try require(model.results.first?.target.identifier == clipLink.id.uuidString, "Pinyin search must discover quicklink")
-        model.submit(.executeSelection)
+        model.submit()
         let clipURL = try requireURL(openedURLs.last, "clipboard quicklink must open URL")
         try require(clipURL.absoluteString.contains("Swift%20%2B%20"), "clipboard placeholder must encode + as %2B")
         try require(clipURL.absoluteString.contains("&d=20"), "date placeholder must be expanded")
@@ -292,7 +264,7 @@ enum QuicklinksRegression {
         try require(model.quicklinkScope?.id == localLink.id, "local path keyword must enter scope")
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         try require(model.results.first?.subtitle == "\(home)/Projects/Asky", "local path must expand ~")
-        model.submit(.executeSelection)
+        model.submit()
         try require(openedURLs.last?.isFileURL == true && openedURLs.last?.path == "\(home)/Projects/Asky",
                     "local path must open file URL")
 
@@ -303,11 +275,11 @@ enum QuicklinksRegression {
         model.leaveCommand()
         model.query = "obs"
         try require(model.results.first?.target.identifier == deeplink.id.uuidString, "exact keyword must match deeplink")
-        model.submit(.executeSelection) // enters scope because deeplink contains {query}
+        model.submit() // enters scope because deeplink contains {query}
         try require(model.quicklinkScope?.id == deeplink.id, "selecting {query} quicklink must enter scope")
         model.inputText = "Weekly+Plan"
         try require(model.results.first?.subtitle.contains("Weekly%2BPlan") == true, "deeplink preview must encode +")
-        model.submit(.executeSelection)
+        model.submit()
         try await Task.sleep(for: .milliseconds(50))
         try require(openedWithApp.count == 1 && openedWithApp[0].1.path == "/Applications/Obsidian.app"
                     && openedWithApp[0].0.scheme == "obsidian",

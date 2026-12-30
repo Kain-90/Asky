@@ -39,12 +39,11 @@ extension StressRun {
                 entitlementChecker: StubCloudSyncEntitlementChecker(isEntitled: true),
                 transport: await server.makeTransport(deviceID: store.root.lastPathComponent))
             await coordinator.updatePreferences(.init(isEnabled: true, syncNotepad: true, syncSnippets: true,
-                                                      syncMemory: true, syncSettings: true))
+                                                      syncSettings: true))
             return coordinator
         }
         let push = await device(a, sa), pull = await device(b, sb)
         let notes = NotepadStore(store: a), remote = NotepadStore(store: b)
-        let memory = MarkdownMemoryFolder(a), replica = MarkdownMemoryFolder(b)
         let batch = full ? 64 : 16
         let probe = StressProbe(ping: false)
         var writes = [Double](), exports = [Double](), imports = [Double](), conflicts = [Double]()
@@ -55,7 +54,6 @@ extension StressRun {
                 try (0..<batch).map { j in
                     let key = "item-\(i)-\(j)"
                     SnippetStore(a).upsert(Snippet(id: key, name: key, content: "body \(key)"))
-                    try memory.add("Remember \(key)")
                     return try notes.createNote(content: "# \(key)\nfixture", now: now).id
                 }
             }
@@ -72,8 +70,7 @@ extension StressRun {
             for (j, id) in ids.enumerated() {
                 let key = "item-\(i)-\(j)"
                 guard remote.note(id: id)?.content == "# \(key)\nfixture",
-                      SnippetStore(b).snippet(id: key)?.content == "body \(key)",
-                      replica.read().contains("Remember \(key)") else {
+                      SnippetStore(b).snippet(id: key)?.content == "body \(key)" else {
                     throw StressFailure("Incomplete sync for \(key)")
                 }
             }

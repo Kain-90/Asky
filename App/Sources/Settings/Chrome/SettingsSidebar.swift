@@ -14,7 +14,7 @@ private struct SettingsChromeObserver: View {
             .onChange(of: app.settingsRouter.selectedPlugin?.id) { _, _ in updateChrome() }
             .onChange(of: app.settingsRouter.selectedTab) { _, _ in updateChrome() }
             .onChange(of: app.settingsRouter.extensionPath) { _, _ in updateChrome() }
-            .onChange(of: app.settingsRouter.dataAndMCPPath) { _, _ in updateChrome() }
+            .onChange(of: app.settingsRouter.mcpPath) { _, _ in updateChrome() }
             .onChange(of: app.preferences.appearance) { _, _ in updateChrome() }
     }
 }

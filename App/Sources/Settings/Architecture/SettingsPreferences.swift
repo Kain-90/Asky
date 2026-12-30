@@ -79,8 +79,6 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
     var quicklinkHotKeys: [String: LauncherActionShortcut]?
     var calculationHotKeys: [String: LauncherActionShortcut] = [:]
     var brandColor = BrandColor.purple.rawValue
-    var agentAvatar = AgentAvatar.defaultPreset.rawValue
-    var customAgentAvatar: AgentAvatarImage?
     var appearance = "system"
     var showMenuBarIcon = true
     var showDockIcon = false
@@ -88,7 +86,6 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
     var liquidGlass = true
     var automaticUpdates = true
     var language = ApplicationLanguage.system
-    var provider = "custom"
     var hotKeyCode: UInt32 = UInt32(kVK_Space)
     var hotKeyModifiers: UInt32 = UInt32(optionKey)
     var hotKeyLabel = "⌥ Space"
@@ -98,13 +95,6 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
     var clipboardHotKeyCode: UInt32 = Self.defaultClipboardHotKey.code
     var clipboardHotKeyModifiers: UInt32 = Self.defaultClipboardHotKey.modifiers
     var clipboardHotKeyLabel = Self.defaultClipboardHotKey.label
-    var voiceGlowStyle: VoiceGlowStyle = .aurora
-    var voiceModel = VoiceModelSettings()
-    var voiceInputEnabled = true
-    var voiceInputHotKey = Self.defaultVoiceInputHotKey
-    var agentHotKeyCode: UInt32 = Self.defaultAgentHotKey.code
-    var agentHotKeyModifiers: UInt32 = Self.defaultAgentHotKey.modifiers
-    var agentHotKeyLabel = Self.defaultAgentHotKey.label
     var revealInFinderHotKey = LauncherActionShortcut.revealInFinder
     var copyPathHotKey = LauncherActionShortcut.copyPath
     var localShortcuts: [String: LauncherActionShortcut] = [:]
@@ -112,10 +102,9 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
     var applicationHotKeys: [String: LauncherActionShortcut] = [:]
     var hiddenApplicationPaths: Set<String> = []
     var hiddenShortcutNames: Set<String> = []
-    var quickActions = QuickActionSettings()
     var quicklinks: [Quicklink] = []
     var commandKeywords: [String: String] = [:]
-    static let defaultDisabledBuiltInCommands: Set<String> = ["ds", "yt", "bd", "hb", "zh", "xhs", "wb"]
+    static let defaultDisabledBuiltInCommands: Set<String> = ["yt", "bd", "hb", "zh", "xhs", "wb"]
     var disabledBuiltInCommands = Self.defaultDisabledBuiltInCommands
     /// Search commands (screen picker, tabs, categories…) stay enabled by default.
     var disabledSearchCommands: Set<String> = []
@@ -188,6 +177,10 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
     var systemActionsHotKey: LauncherActionShortcut? = nil
     static let key = "app.preferences.v1"
 
+    /// Removed commands and pages can still appear in saved settings and older backups.
+    private static let retiredCommandIDs = ["quickActions", "newChat", "ai", "screenshotAskAI"]
+    private static let retiredSettingsPageIDs = ["model", "quickActions", "voiceInput", "aiCapabilities", "data", "sources"]
+
     /// Run before the first settings write and before PluginManager takes its snapshot.
     static func migrateBuiltInFeatures(in store: LocalStore) throws {
         let marker = "migration.builtInFeatures.v2"
@@ -235,11 +228,6 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
     static let defaultWindowSearchHotKey = (code: UInt32(kVK_ANSI_W), modifiers: UInt32(controlKey | shiftKey), label: "⌃⇧ W")
     static let defaultClipboardHotKey = (code: UInt32(kVK_ANSI_C), modifiers: UInt32(controlKey | shiftKey), label: "⌃⇧ C")
 
-    static let defaultVoiceInputHotKey = LauncherActionShortcut(
-        code: UInt32(kVK_Space), modifiers: UInt32(controlKey | shiftKey), label: "⌃⇧ Space"
-    )
-    static let defaultAgentHotKey = (code: UInt32(kVK_ANSI_A), modifiers: UInt32(controlKey | shiftKey), label: "⌃⇧ A")
-
     var launcherHotKey: LauncherActionShortcut {
         .init(code: hotKeyCode, modifiers: hotKeyModifiers, label: hotKeyLabel)
     }
@@ -250,10 +238,6 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
 
     var clipboardHotKey: LauncherActionShortcut {
         .init(code: clipboardHotKeyCode, modifiers: clipboardHotKeyModifiers, label: clipboardHotKeyLabel)
-    }
-
-    var agentHotKey: LauncherActionShortcut {
-        .init(code: agentHotKeyCode, modifiers: agentHotKeyModifiers, label: agentHotKeyLabel)
     }
 
     var windowTilingOptions: WindowTilingOptions {
@@ -410,15 +394,13 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
         case screenshotShowPreviewOverlay, screenshotPreviewPosition, screenshotPreviewAutoDismissSeconds
         case defaultCurrencyCode, defaultTimeZoneIdentifier, useNumberGroupingSeparator
         case searchCommandHotKeys, terminalHotKey, systemActionHotKeys, quicklinkHotKeys, calculationHotKeys
-        case brandColor, agentAvatar, customAgentAvatar, appearance, showMenuBarIcon, showDockIcon
-        case hasInitializedLoginItem, liquidGlass, automaticUpdates, language, provider
+        case brandColor, appearance, showMenuBarIcon, showDockIcon
+        case hasInitializedLoginItem, liquidGlass, automaticUpdates, language
         case hotKeyCode, hotKeyModifiers, hotKeyLabel
         case windowSearchHotKeyCode, windowSearchHotKeyModifiers, windowSearchHotKeyLabel
         case clipboardHotKeyCode, clipboardHotKeyModifiers, clipboardHotKeyLabel
-        case voiceModel, voiceInputEnabled, voiceInputHotKey, voiceGlowStyle
-        case agentHotKeyCode, agentHotKeyModifiers, agentHotKeyLabel
         case revealInFinderHotKey, copyPathHotKey, localShortcuts, aliases, applicationHotKeys
-        case hiddenApplicationPaths, hiddenShortcutNames, quickActions, quicklinks, commandKeywords
+        case hiddenApplicationPaths, hiddenShortcutNames, quicklinks, commandKeywords
         case disabledBuiltInCommands, disabledSearchCommands
         case windowManagementEnabled, windowManagementShowInLauncher, windowGap, windowCycleMode
         case windowWrapsDisplays, windowKeepsProportions, windowCommandHotKeys, disabledWindowCommands
@@ -476,8 +458,6 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
         calculationHotKeys = try c.decodeIfPresent([String: LauncherActionShortcut].self, forKey: .calculationHotKeys) ?? [:]
         useNumberGroupingSeparator = try c.decodeIfPresent(Bool.self, forKey: .useNumberGroupingSeparator) ?? d.useNumberGroupingSeparator
         brandColor = try c.decodeIfPresent(String.self, forKey: .brandColor) ?? d.brandColor
-        agentAvatar = try c.decodeIfPresent(String.self, forKey: .agentAvatar) ?? d.agentAvatar
-        customAgentAvatar = try c.decodeIfPresent(AgentAvatarImage.self, forKey: .customAgentAvatar)
         appearance = try c.decodeIfPresent(String.self, forKey: .appearance) ?? d.appearance
         showMenuBarIcon = try c.decodeIfPresent(Bool.self, forKey: .showMenuBarIcon) ?? d.showMenuBarIcon
         showDockIcon = try c.decodeIfPresent(Bool.self, forKey: .showDockIcon) ?? d.showDockIcon
@@ -487,7 +467,6 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
         automaticUpdates = try c.decodeIfPresent(Bool.self, forKey: .automaticUpdates) ?? d.automaticUpdates
         let savedLanguage = try c.decodeIfPresent(String.self, forKey: .language)
         language = savedLanguage.flatMap(ApplicationLanguage.init(rawValue:)) ?? .system
-        provider = try c.decodeIfPresent(String.self, forKey: .provider) ?? d.provider
         hotKeyCode = try c.decodeIfPresent(UInt32.self, forKey: .hotKeyCode) ?? d.hotKeyCode
         hotKeyModifiers = try c.decodeIfPresent(UInt32.self, forKey: .hotKeyModifiers) ?? d.hotKeyModifiers
         hotKeyLabel = try c.decodeIfPresent(String.self, forKey: .hotKeyLabel) ?? d.hotKeyLabel
@@ -497,13 +476,6 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
         clipboardHotKeyCode = try c.decodeIfPresent(UInt32.self, forKey: .clipboardHotKeyCode) ?? d.clipboardHotKeyCode
         clipboardHotKeyModifiers = try c.decodeIfPresent(UInt32.self, forKey: .clipboardHotKeyModifiers) ?? d.clipboardHotKeyModifiers
         clipboardHotKeyLabel = try c.decodeIfPresent(String.self, forKey: .clipboardHotKeyLabel) ?? d.clipboardHotKeyLabel
-        voiceModel = try c.decodeIfPresent(VoiceModelSettings.self, forKey: .voiceModel) ?? d.voiceModel
-        voiceGlowStyle = try c.decodeIfPresent(String.self, forKey: .voiceGlowStyle).flatMap(VoiceGlowStyle.init(rawValue:)) ?? d.voiceGlowStyle
-        voiceInputEnabled = try c.decodeIfPresent(Bool.self, forKey: .voiceInputEnabled) ?? d.voiceInputEnabled
-        voiceInputHotKey = try c.decodeIfPresent(LauncherActionShortcut.self, forKey: .voiceInputHotKey) ?? d.voiceInputHotKey
-        agentHotKeyCode = try c.decodeIfPresent(UInt32.self, forKey: .agentHotKeyCode) ?? d.agentHotKeyCode
-        agentHotKeyModifiers = try c.decodeIfPresent(UInt32.self, forKey: .agentHotKeyModifiers) ?? d.agentHotKeyModifiers
-        agentHotKeyLabel = try c.decodeIfPresent(String.self, forKey: .agentHotKeyLabel) ?? d.agentHotKeyLabel
         revealInFinderHotKey = try c.decodeIfPresent(LauncherActionShortcut.self, forKey: .revealInFinderHotKey) ?? d.revealInFinderHotKey
         copyPathHotKey = try c.decodeIfPresent(LauncherActionShortcut.self, forKey: .copyPathHotKey) ?? d.copyPathHotKey
         localShortcuts = try c.decodeIfPresent([String: LauncherActionShortcut].self, forKey: .localShortcuts) ?? [:]
@@ -511,16 +483,15 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
         applicationHotKeys = try c.decodeIfPresent([String: LauncherActionShortcut].self, forKey: .applicationHotKeys) ?? [:]
         hiddenShortcutNames = try c.decodeIfPresent(Set<String>.self, forKey: .hiddenShortcutNames) ?? []
         hiddenApplicationPaths = try c.decodeIfPresent(Set<String>.self, forKey: .hiddenApplicationPaths) ?? []
-        quickActions = try c.decodeIfPresent(QuickActionSettings.self, forKey: .quickActions) ?? QuickActionSettings()
-        for index in quickActions.actions.indices {
-            quickActions.actions[index].enabled = true
-        }
         quicklinks = try c.decodeIfPresent([Quicklink].self, forKey: .quicklinks) ?? d.quicklinks
         commandKeywords = try c.decodeIfPresent([String: String].self, forKey: .commandKeywords) ?? [:]
         disabledBuiltInCommands = try c.decodeIfPresent(Set<String>.self, forKey: .disabledBuiltInCommands) ?? d.disabledBuiltInCommands
         disabledSearchCommands = try c.decodeIfPresent(Set<String>.self, forKey: .disabledSearchCommands) ?? d.disabledSearchCommands
-        commandKeywords.removeValue(forKey: "quickActions")
-        disabledSearchCommands.remove("quickActions")
+        for command in Self.retiredCommandIDs {
+            commandKeywords.removeValue(forKey: command)
+            disabledSearchCommands.remove(command)
+            searchCommandHotKeys?.removeValue(forKey: command)
+        }
         windowManagementEnabled = try c.decodeIfPresent(Bool.self, forKey: .windowManagementEnabled) ?? d.windowManagementEnabled
         windowManagementShowInLauncher = try c.decodeIfPresent(Bool.self, forKey: .windowManagementShowInLauncher) ?? d.windowManagementShowInLauncher
         let savedGap = try c.decodeIfPresent(Int.self, forKey: .windowGap) ?? d.windowGap
@@ -572,6 +543,11 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
         settingsPageAliases = try c.decodeIfPresent([String: String].self, forKey: .settingsPageAliases) ?? [:]
         settingsPageHotKeys = try c.decodeIfPresent([String: LauncherActionShortcut].self, forKey: .settingsPageHotKeys) ?? [:]
         disabledSettingsPageCommands = try c.decodeIfPresent(Set<String>.self, forKey: .disabledSettingsPageCommands) ?? []
+        for page in Self.retiredSettingsPageIDs {
+            settingsPageAliases.removeValue(forKey: page)
+            settingsPageHotKeys.removeValue(forKey: page)
+            disabledSettingsPageCommands.remove(page)
+        }
         menuSearchHotKey = try c.decodeIfPresent(LauncherActionShortcut.self, forKey: .menuSearchHotKey) ?? d.menuSearchHotKey
         snippetCreateHotKey = try c.decodeIfPresent(LauncherActionShortcut.self, forKey: .snippetCreateHotKey)
         snippetManageHotKey = try c.decodeIfPresent(LauncherActionShortcut.self, forKey: .snippetManageHotKey)
@@ -579,10 +555,6 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
         windowManagementHotKey = try c.decodeIfPresent(LauncherActionShortcut.self, forKey: .windowManagementHotKey) ?? d.windowManagementHotKey
         systemActionsHotKey = try c.decodeIfPresent(LauncherActionShortcut.self, forKey: .systemActionsHotKey) ?? d.systemActionsHotKey
         // Move saved legacy defaults without overwriting custom bindings or creating conflicts.
-        if let saved = localShortcuts[LocalShortcutAction.askAI.rawValue],
-           saved.code == 36, [UInt32(256), UInt32(4096)].contains(saved.modifiers) {
-            _ = setShortcut(.askAI, LocalShortcutAction.askAI.defaultShortcut)
-        }
         if revealInFinderHotKey.hasSameKeys(as: .init(code: UInt32(kVK_Return), modifiers: UInt32(cmdKey), label: "")) {
             _ = setShortcut(.reveal, .revealInFinder)
         }
@@ -617,8 +589,6 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
         try c.encodeIfPresent(quicklinkHotKeys, forKey: .quicklinkHotKeys)
         try c.encode(calculationHotKeys, forKey: .calculationHotKeys)
         try c.encode(brandColor, forKey: .brandColor)
-        try c.encode(agentAvatar, forKey: .agentAvatar)
-        try c.encodeIfPresent(customAgentAvatar, forKey: .customAgentAvatar)
         try c.encode(appearance, forKey: .appearance)
         try c.encode(showMenuBarIcon, forKey: .showMenuBarIcon)
         try c.encode(showDockIcon, forKey: .showDockIcon)
@@ -626,7 +596,6 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
         try c.encode(liquidGlass, forKey: .liquidGlass)
         try c.encode(automaticUpdates, forKey: .automaticUpdates)
         try c.encode(language, forKey: .language)
-        try c.encode(provider, forKey: .provider)
         try c.encode(hotKeyCode, forKey: .hotKeyCode)
         try c.encode(hotKeyModifiers, forKey: .hotKeyModifiers)
         try c.encode(hotKeyLabel, forKey: .hotKeyLabel)
@@ -636,13 +605,6 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
         try c.encode(clipboardHotKeyCode, forKey: .clipboardHotKeyCode)
         try c.encode(clipboardHotKeyModifiers, forKey: .clipboardHotKeyModifiers)
         try c.encode(clipboardHotKeyLabel, forKey: .clipboardHotKeyLabel)
-        try c.encode(voiceModel, forKey: .voiceModel)
-        try c.encode(voiceGlowStyle, forKey: .voiceGlowStyle)
-        try c.encode(voiceInputEnabled, forKey: .voiceInputEnabled)
-        try c.encode(voiceInputHotKey, forKey: .voiceInputHotKey)
-        try c.encode(agentHotKeyCode, forKey: .agentHotKeyCode)
-        try c.encode(agentHotKeyModifiers, forKey: .agentHotKeyModifiers)
-        try c.encode(agentHotKeyLabel, forKey: .agentHotKeyLabel)
         try c.encode(revealInFinderHotKey, forKey: .revealInFinderHotKey)
         try c.encode(copyPathHotKey, forKey: .copyPathHotKey)
         try c.encode(localShortcuts, forKey: .localShortcuts)
@@ -650,7 +612,6 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
         try c.encode(applicationHotKeys, forKey: .applicationHotKeys)
         try c.encode(hiddenApplicationPaths, forKey: .hiddenApplicationPaths)
         try c.encode(hiddenShortcutNames, forKey: .hiddenShortcutNames)
-        try c.encode(quickActions, forKey: .quickActions)
         try c.encode(quicklinks, forKey: .quicklinks)
         try c.encode(commandKeywords, forKey: .commandKeywords)
         try c.encode(disabledBuiltInCommands, forKey: .disabledBuiltInCommands)
@@ -809,54 +770,6 @@ struct LauncherAlias: Codable, Equatable, Identifiable, Sendable {
     var hotKey: LauncherActionShortcut?
 }
 
-/// One credential read per account per app session; concurrent users share the read.
-actor ModelCredentialSession {
-    private var values: [String: String] = [:]
-    private var generations: [String: Int] = [:]
-    private var pending: [String: Task<String?, Error>] = [:]
-
-    func remember(_ value: String, account: String) {
-        generations[account, default: 0] += 1
-        values[account] = value
-    }
-
-    func forget(account: String) {
-        generations[account, default: 0] += 1
-        values.removeValue(forKey: account)
-    }
-
-    func read(account: String, keychain: Keychain,
-              started: @escaping @Sendable () async -> Void,
-              finished: @escaping @Sendable () async -> Void) async throws -> String? {
-        if let value = values[account] { return value }
-        if let task = pending[account] {
-            let value = try await task.value
-            return values[account] ?? value
-        }
-        let generation = generations[account, default: 0]
-        let task = Task.detached { () throws -> String? in
-            do { return try keychain.read(account: account, allowInteraction: false) }
-            catch let error as Keychain.KeychainError where error.requiresAuthentication {
-                await started()
-                do {
-                    let value = try keychain.read(account: account, allowInteraction: true)
-                    await finished()
-                    return value
-                } catch {
-                    await finished()
-                    throw error
-                }
-            }
-        }
-        pending[account] = task
-        defer { pending[account] = nil }
-        let value = try await task.value
-        if generation != generations[account, default: 0] { return values[account] }
-        if let value { values[account] = value }
-        return value
-    }
-}
-
 extension AskyFeature {
     var enabledKey: WritableKeyPath<SettingsPreferences, Bool> {
         switch self {
@@ -870,7 +783,6 @@ extension AskyFeature {
         case .screenshot: \.screenshotEnabled
         case .contacts: \.contactsEnabled
         case .plugins: \.pluginsEnabled
-        case .quickActions: \.quickActions.enabled
         }
     }
 }

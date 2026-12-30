@@ -84,7 +84,7 @@ struct CloudSyncResilienceTests {
             debounceNanoseconds: 20_000_000
         )
 
-        let prefs = CloudSyncPreferences(isEnabled: true, syncNotepad: true, syncSnippets: false, syncMemory: false, syncSettings: false)
+        let prefs = CloudSyncPreferences(isEnabled: true, syncNotepad: true, syncSnippets: false, syncSettings: false)
         await coordA.updatePreferences(prefs)
         await coordB.updatePreferences(prefs)
 
@@ -141,7 +141,7 @@ struct CloudSyncResilienceTests {
             debounceNanoseconds: 100_000_000
         )
 
-        let prefs = CloudSyncPreferences(isEnabled: true, syncNotepad: true, syncSnippets: false, syncMemory: false, syncSettings: false)
+        let prefs = CloudSyncPreferences(isEnabled: true, syncNotepad: true, syncSnippets: false, syncSettings: false)
         await coordA.updatePreferences(prefs)
         await coordB.updatePreferences(prefs)
         await server.resetCounters()
@@ -211,7 +211,6 @@ struct CloudSyncResilienceTests {
             isEnabled: true,
             syncNotepad: true,
             syncSnippets: false,
-            syncMemory: false,
             syncSettings: false
         )
         await coordA.updatePreferences(notepadOnlyPrefs)
@@ -242,7 +241,6 @@ struct CloudSyncResilienceTests {
             isEnabled: true,
             syncNotepad: false,
             syncSnippets: true,
-            syncMemory: false,
             syncSettings: false
         ))
         snippetsC.upsert(Snippet(id: "snip-shared", name: "Remote C", content: "Overwrite attempt", keyword: ";rc"))

@@ -17,7 +17,7 @@ extension LauncherModel {
         let hasQuery = !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         switch filter {
         case .calculator, .conversion, .currency:
-            return hasQuery ? nil : L10n.text("暂无记录", table: .launcher)
+            return hasQuery ? L10n.text("无匹配结果") : L10n.text("暂无记录", table: .launcher)
         case .colorHistory:
             return hasQuery ? L10n.text("无匹配结果") : L10n.text("暂无取色记录")
         case .calculatorHistory:
@@ -113,7 +113,7 @@ struct LauncherPendingConfirmationsSection: View {
                     LauncherPendingConfirmationRow(request: entry.request) {
                         model.onHide()
                         DispatchQueue.main.async {
-                            model.app.openPendingConfirmation(entry.request)
+                            model.app.confirmations.showPendingAlert()
                         }
                     }
                 }
@@ -146,15 +146,14 @@ private struct LauncherPendingConfirmationRow: View {
 
     private var originLabel: String {
         switch request.origin {
-        case .agent: "Asky AI"
         case .mcp: "Asky MCP"
-        case .launcher: "Asky"
+        case .agent, .launcher: "Asky"
         }
     }
 
     private var iconKind: LauncherFunctionIcon.Kind {
         switch request.origin {
-        case .agent, .launcher: .aiChat
+        case .agent, .launcher: .applications
         case .mcp: .searchCommand("plugins")
         }
     }

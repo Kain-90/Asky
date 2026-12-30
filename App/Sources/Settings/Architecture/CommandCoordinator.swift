@@ -4,7 +4,7 @@ import Router
 import ToolService
 
 enum KeywordOwner: Equatable {
-    case launcher(String), terminal, alias(UUID), quicklink(UUID), room(UUID), quickAction(String)
+    case launcher(String), terminal, alias(UUID), quicklink(UUID), room(UUID)
     case windowCommand(String), systemAction(String), systemSetting(String), settingsPage(String)
     case script(String), plugin(String), snippet(String?)
 }
@@ -46,10 +46,6 @@ struct CommandCoordinator {
         default: preconditionFailure("Expected a command alias")
         }
         return .success(value)
-    }
-
-    func quickActionAliasProblem(_ value: String, excluding id: String) -> String? {
-        validateKeyword(value, for: .quickAction(id))
     }
 
     func systemSettingAliasProblem(_ value: String, excluding id: SystemSettingID) -> String? {

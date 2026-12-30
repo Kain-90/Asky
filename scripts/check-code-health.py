@@ -99,10 +99,9 @@ def check_dead_assets(root: Path) -> list[Finding]:
             )
 
     # Dynamic prefix families resolved via string interpolation in App/Sources:
-    # - ModelProvider-\(id) in AgentView.swift
     # - Settings-\(rawValue), SettingsSidebar-\(rawValue), SettingsHeader-\(rawValue) in SettingsTab.swift
-    # - Launcher-quick-action-\(preset) and Launcher-\(key) in LauncherFunctionIcon.swift
-    dynamic_prefixes = ("ModelProvider-", "Settings-", "SettingsSidebar-", "SettingsHeader-", "Launcher-quick-action-", "Launcher-")
+    # - Launcher-\(key) in LauncherFunctionIcon.swift
+    dynamic_prefixes = ("Settings-", "SettingsSidebar-", "SettingsHeader-", "Launcher-")
 
     # SearchFeatureSettingsView and ScreenshotPreviewPositionCard compose exact
     # names. Check the lookup expressions too so deleted call sites surface again.
@@ -153,7 +152,6 @@ def load_app_strings_tables(root: Path) -> dict[str, str]:
         "windowManagement": "WindowManagement",
         "snippets": "Snippets",
         "notepad": "Notepad",
-        "quickActions": "QuickActions",
         "commands": "Commands",
         "onboarding": "Onboarding",
     }
@@ -414,32 +412,10 @@ def check_sqlite_and_hotpaths(root: Path) -> list[Finding]:
                         )
 
     # Check View.body synchronous DB / disk calls and cliff-edge cache clear
-    agent_model_path = root / "App/Sources/AgentModel.swift"
-    form_is_unguarded = True
-    if agent_model_path.exists():
-        am_src = strip_swift_comments(agent_model_path.read_text(encoding="utf-8"))
-        method = re.search(r'(?ms)^    func formIsActive\b.*?^    \}', am_src)
-        if method:
-            body = method[0]
-            has_fast_path = re.search(r'item\.text\.contains\(\s*(?:"asky-form"|AgentReplyTag\.form\.rawValue)\s*\)', body)
-            form_is_unguarded = not has_fast_path or bool(re.search(r'\bstore\s*\.\s*message\s*\(', body))
-
     cliff_re = re.compile(r"\.removeAll\(\s*keepingCapacity\s*:\s*true\s*\)")
     for p in iter_files(root, ["App/Sources", "Packages/KulaCore/Sources"], {".swift"}):
         src = strip_swift_comments(p.read_text(encoding="utf-8"))
         rel = p.relative_to(root)
-        if form_is_unguarded:
-            for m in re.finditer(r"\bformIsActive\s*\(", src):
-                if p.name != "AgentModel.swift":
-                    line = src.count("\n", 0, m.start()) + 1
-                    findings.append(
-                        Finding(
-                            category="hotpath-perf",
-                            severity="HIGH",
-                            location=f"{rel}:{line}",
-                            message="formIsActive(_:) must reject non-form text early and avoid synchronous store.message(...) on @MainActor",
-                        )
-                    )
         for m in cliff_re.finditer(src):
             window = src[max(0, m.start() - 160) : m.start()]
             if ".count >=" in window or ".count >" in window:
@@ -459,15 +435,11 @@ def check_sqlite_and_hotpaths(root: Path) -> list[Finding]:
 OVERSIZED_FILE_DEFAULT_CEILING = 1500
 # Ratchet ceilings for existing >1,500-line production Swift files (shrink-only; never allowed to grow).
 OVERSIZED_FILE_CEILINGS: dict[str, int] = {
-    'App/Sources/AgentModel.swift': 1953,
     'App/Sources/AppModel.swift': 1892,
     'App/Sources/ChatFormView.swift': 2053,
-    'App/Sources/ChatLinkCard.swift': 1738,
     'App/Sources/ChatMarkdownView.swift': 3149,
     'App/Sources/ChatShareCard.swift': 1567,
     'App/Sources/ClipboardWindow.swift': 2035,
-    'App/Sources/ComposerCardViews.swift': 1959,
-    'App/Sources/ComposerTextEditor.swift': 1568,
     'App/Sources/ContentPreviewWindow.swift': 1733,
     'App/Sources/LauncherModel.swift': 1883,
     'App/Sources/Notepad/NotepadEditorView.swift': 2300,

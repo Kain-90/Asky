@@ -35,15 +35,6 @@ import Testing
         #expect(try parse("asky://windows?q=Xcode") == .success(.windows(query: "Xcode")))
     }
 
-    @Test func validChatRoutes() throws {
-        #expect(try parse("asky://chat") == .success(.chat(prompt: nil, startNewConversation: false)))
-        #expect(try parse("asky://chat?prompt=hello") == .success(.chat(prompt: "hello", startNewConversation: false)))
-        #expect(try parse("asky://chat?prompt=hello&new=1") == .success(.chat(prompt: "hello", startNewConversation: true)))
-        #expect(try parse("asky://chat?new=true") == .success(.chat(prompt: nil, startNewConversation: true)))
-        #expect(try parse("asky://chat?prompt=hello&new=0") == .success(.chat(prompt: "hello", startNewConversation: false)))
-        #expect(try parse("asky://chat?prompt=hello&new=false") == .success(.chat(prompt: "hello", startNewConversation: false)))
-    }
-
     @Test(arguments: [
         ("general", AskyURLSettingsTab.general),
         ("usage", .usage),
@@ -51,7 +42,7 @@ import Testing
         ("systemSettings", .systemSettings), ("system-settings", .systemSettings),
         ("quicklinks", .quicklinks), ("scriptCommands", .scriptCommands), ("shortcutAliases", .shortcutAliases),
         ("snippets", .snippets), ("calendar", .calendar), ("windows", .windows), ("calculator", .calculator),
-        ("sources", .dataAndMCP), ("mcp", .mcp), ("backup", .backup),
+        ("sources", .mcp), ("mcp", .mcp), ("backup", .backup),
         ("extensions", .extensions),
         ("plugins", .extensions),
         ("search", .search),
@@ -59,13 +50,9 @@ import Testing
         ("clipboard", .clipboard),
         ("terminal", .terminal),
         ("shortcuts", .shortcuts),
-        ("model", .model),
-        ("quickActions", .quickActions),
-        ("agent", .agent),
-        ("voiceInput", .voiceInput),
-        ("dataAndMCP", .dataAndMCP),
-        ("dataandmcp", .dataAndMCP),
-        ("data-and-mcp", .dataAndMCP),
+        ("dataAndMCP", .mcp),
+        ("dataandmcp", .mcp),
+        ("data-and-mcp", .mcp),
         ("permissions", .permissions),
         ("about", .about),
     ])
@@ -83,7 +70,7 @@ import Testing
 
     // MARK: - Decoding and case normalization
 
-    @Test func decodesUTF8SpecialCharactersAndMultilineChatPrompts() throws {
+    @Test func decodesUTF8SpecialCharacters() throws {
         let encoded = "你好 世界 & a=b?c#d".addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)!
             .replacingOccurrences(of: "&", with: "%26")
             .replacingOccurrences(of: "=", with: "%3D")
@@ -91,13 +78,11 @@ import Testing
             .replacingOccurrences(of: "#", with: "%23")
         #expect(try parse("asky://search?q=\(encoded)") == .success(.search(query: "你好 世界 & a=b?c#d")))
         #expect(try parse("asky://clipboard?q=%E4%B8%AD%E6%96%87%20123") == .success(.clipboard(query: "中文 123")))
-        #expect(try parse("asky://chat?prompt=line1%0Aline2%09indented") == .success(.chat(prompt: "line1\nline2\tindented", startNewConversation: false)))
     }
 
     @Test func normalizesCaseAcrossSchemeRouteTabAndQueryKeys() throws {
         #expect(try parse("ASKY://SEARCH?Q=Swift") == .success(.search(query: "Swift")))
-        #expect(try parse("AsKy://Settings/DATAANDMCP") == .success(.settings(tab: .dataAndMCP)))
-        #expect(try parse("ASKY://CHAT?PROMPT=Hi&NEW=TRUE") == .success(.chat(prompt: "Hi", startNewConversation: true)))
+        #expect(try parse("AsKy://Settings/DATAANDMCP") == .success(.settings(tab: .mcp)))
         #expect(try parse("ASKY://COLOR-PICKER") == .success(.colorPicker))
     }
 
@@ -110,11 +95,6 @@ import Testing
         #expect(try parse("asky://search?q=\(overSearch)") == .failure(.queryTooLong(name: "q", limit: AskyURLRoute.maxSearchQueryLength)))
         #expect(try parse("asky://clipboard?q=\(overSearch)") == .failure(.queryTooLong(name: "q", limit: AskyURLRoute.maxSearchQueryLength)))
         #expect(try parse("asky://windows?q=\(overSearch)") == .failure(.queryTooLong(name: "q", limit: AskyURLRoute.maxSearchQueryLength)))
-
-        let maxPrompt = String(repeating: "p", count: AskyURLRoute.maxChatPromptLength)
-        #expect(try parse("asky://chat?prompt=\(maxPrompt)") == .success(.chat(prompt: maxPrompt, startNewConversation: false)))
-        let overPrompt = String(repeating: "p", count: AskyURLRoute.maxChatPromptLength + 1)
-        #expect(try parse("asky://chat?prompt=\(overPrompt)") == .failure(.queryTooLong(name: "prompt", limit: AskyURLRoute.maxChatPromptLength)))
 
         let hugeURL = "asky://search?q=" + String(repeating: "x", count: AskyURLRoute.maxURLLength)
         #expect(try parse(hugeURL) == .failure(.malformedURL))
@@ -138,20 +118,20 @@ import Testing
 
         #expect(try parse("asky://search?q=hello%00world") == .failure(.invalidParameter(name: "q")))
         #expect(try parse("asky://search?q=line1%0Aline2") == .failure(.invalidParameter(name: "q")))
-        #expect(try parse("asky://chat?prompt=hello%00world") == .failure(.invalidParameter(name: "prompt")))
-        #expect(try parse("asky://chat?prompt=hello&new=maybe") == .failure(.invalidParameter(name: "new")))
     }
 
     @Test func rejectsUnknownRoutesExtraPathsAndUnknownSettingsTabs() throws {
-        for forbiddenRoute in ["terminal", "exec", "run", "shell", "plugins", "delete", "quit", "unknown"] {
+        for forbiddenRoute in ["terminal", "exec", "run", "shell", "plugins", "delete", "quit", "unknown", "chat", "quick-action", "ai-extension"] {
             #expect(try parse("asky://\(forbiddenRoute)") == .failure(.unknownRoute(forbiddenRoute)))
         }
         #expect(try parse("asky://search/extra") == .failure(.unexpectedPath("/extra")))
         #expect(try parse("asky://clipboard/clear") == .failure(.unexpectedPath("/clear")))
         #expect(try parse("asky://windows/tile") == .failure(.unexpectedPath("/tile")))
-        #expect(try parse("asky://chat/send") == .failure(.unexpectedPath("/send")))
         #expect(try parse("asky://color-picker/copy") == .failure(.unexpectedPath("/copy")))
-        #expect(try parse("asky://settings/model/api-key") == .failure(.unexpectedPath("/model/api-key")))
+        #expect(try parse("asky://settings/mcp/api-key") == .failure(.unexpectedPath("/mcp/api-key")))
+        for removed in ["model", "agent", "quickActions", "voiceInput", "aiCapabilities"] {
+            #expect(try parse("asky://settings/\(removed)") == .failure(.unknownSettingsTab(removed)))
+        }
         #expect(try parse("asky://settings/nonexistent") == .failure(.unknownSettingsTab("nonexistent")))
     }
 
@@ -168,11 +148,6 @@ import Testing
         #expect(try parse("asky://search?q=%3Efoo") == .success(.search(query: ">foo")))
     }
 
-    @Test func chatRouteIgnoresAutoSendParametersAndNeverAutoSubmits() throws {
-        let result = try parse("asky://chat?prompt=summarize%20notes&send=1&auto_send=true&submit=1")
-        #expect(result == .success(.chat(prompt: "summarize notes", startNewConversation: false)))
-    }
-
     // MARK: - Cold-start URL buffering
 
     @Test func pendingURLBufferQueuesBeforeReadyCapsCapacityAndDispatchesWhenReady() throws {
@@ -180,7 +155,7 @@ import Testing
         let u1 = try #require(URL(string: "asky://search?q=first"))
         let u2 = try #require(URL(string: "asky://clipboard?q=second"))
         let u3 = try #require(URL(string: "asky://windows?q=third"))
-        let u4 = try #require(URL(string: "asky://settings/model"))
+        let u4 = try #require(URL(string: "asky://settings/mcp"))
 
         #expect(!buffer.isReady)
         #expect(buffer.receive([u1]).isEmpty)
@@ -203,8 +178,8 @@ import Testing
         case .plugin: "test_plugin/search"
         case .windowRoom, .quicklink, .quicklinkSelection, .script: UUID().uuidString
         case .shortcut: "早安 & Coffee #1?"
-        case .command, .snippet, .contact, .application, .shortcutID, .aiExtension, .fileSearch,
-             .windowCommand, .systemAction, .systemSetting, .quickAction: "example-id"
+        case .command, .snippet, .contact, .application, .shortcutID, .fileSearch,
+             .windowCommand, .systemAction, .systemSetting: "example-id"
         }
         let link = AskyCommandLink(kind, id)
         let url = try #require(link.url)
@@ -247,7 +222,7 @@ import Testing
         "command/files?q=a&Q=b", "command/files?q=a%0Ab", "command/files#x",
         "command/files/extra", "plugin/a", "plugin/a/b/c", "plugin/a%2Fb", "plugin/../b",
         "window-room/missing", "quicklink/123", "script/foo", "script/123?q=hello", "window-command/left-half?q=1",
-        "system-action/lock-screen?q=x", "snippet/%00", "shortcut/--help", "quick-action/"
+        "system-action/lock-screen?q=x", "snippet/%00", "shortcut/--help"
     ])
     func rejectsInvalidCommandLinks(_ path: String) {
         guard case .failure = AskyURLRoute.parse("asky://" + path) else {

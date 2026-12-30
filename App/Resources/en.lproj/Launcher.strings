@@ -25,7 +25,6 @@
 "打开链接" = "Open link";
 "运行命令" = "Run command";
 "运行快捷指令" = "Run shortcut";
-"询问 AI" = "Ask AI";
 "退出 Asky" = "Quit Asky";
 "复制路径" = "Copy path";
 "搜索书签" = "Search bookmarks";
@@ -137,7 +136,6 @@
 "表达式" = "Expression";
 "记录时间" = "Recorded";
 "目标" = "Target";
-"域名" = "Domain";
 "在 %@ 中搜索" = "Search in %@";
 
 "最近项目" = "Recent Items";
@@ -147,24 +145,6 @@
 "暂无可用应用" = "No apps available";
 "暂无快速链接" = "No Quicklinks yet";
 "暂无记录" = "No history yet";
-"AI 扩展" = "AI Extension";
-"询问文本片段" = "Ask Snippets";
-"询问书签与标签页" = "Ask Bookmarks & Tabs";
-"询问设置与计算换算" = "Ask Settings & Calculator";
-"询问剪贴板历史" = "Ask Clipboard";
-"询问快速链接" = "Ask Quicklinks";
-"询问窗口管理" = "Ask Window Management";
-"询问系统动作" = "Ask System Actions";
-"询问日历" = "Ask Calendar";
-"询问提醒事项" = "Ask Reminders";
-"询问备忘录" = "Ask Notes";
-"询问通讯录" = "Ask Contacts";
-"询问快捷指令" = "Ask Shortcuts";
-"询问路线时间" = "Ask Maps & Routes";
-"询问个人记忆" = "Ask Memory";
-"询问联网搜索" = "Ask Web Search";
-"询问信息" = "Ask Messages";
-"询问终端" = "Ask Terminal";
 
 "搜索操作…" = "Search for actions";
 "没有匹配的操作" = "No matching actions";
@@ -218,9 +198,6 @@
 "最近文件" = "Recent Files";
 "重置排序权重" = "Reset Ranking";
 "已重置排序权重" = "Ranking reset";
-"询问记事本" = "Ask Notepad";
-"询问对话历史" = "Ask History";
-"询问启动器" = "Ask Launcher";
 "Unix 时间戳" = "Unix timestamp";
 "本地时间" = "Local time";
 "新建" = "Create";

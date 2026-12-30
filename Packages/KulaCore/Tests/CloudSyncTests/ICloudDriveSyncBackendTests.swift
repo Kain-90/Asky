@@ -27,7 +27,7 @@ private actor MockDriveSettingsBridge: CloudSyncSettingsBridge {
 
 @Suite("ICloudDriveSyncBackend multi-device headless tests")
 struct ICloudDriveSyncBackendTests {
-    @Test("Mac A writes notepad+image, snippet, memory, settings and Mac B pulls incrementally without SQLite in sync folder")
+    @Test("Mac A writes notepad+image, snippet, settings and Mac B pulls incrementally without SQLite in sync folder")
     func twoMacFullDomainIncrementalSync() async throws {
         let base = FileManager.default.temporaryDirectory
             .appendingPathComponent("icloud-drive-sync-\(UUID().uuidString)", isDirectory: true)
@@ -39,8 +39,6 @@ struct ICloudDriveSyncBackendTests {
 
         let storeA = try LocalStore(root: base.appendingPathComponent("MacA", isDirectory: true))
         let storeB = try LocalStore(root: base.appendingPathComponent("MacB", isDirectory: true))
-        let memA = MarkdownMemoryFolder(storeA)
-        let memB = MarkdownMemoryFolder(storeB)
 
         let now = Date()
         let bridgeA = MockDriveSettingsBridge(initial: SyncedGeneralSettingsPayload(
@@ -59,7 +57,6 @@ struct ICloudDriveSyncBackendTests {
 
         let coordA = CloudSyncCoordinator(
             store: storeA,
-            memoryFolder: memA,
             settingsBridge: bridgeA,
             entitlementChecker: StubCloudSyncEntitlementChecker(isEntitled: false),
             transport: backendA,
@@ -67,7 +64,6 @@ struct ICloudDriveSyncBackendTests {
         )
         let coordB = CloudSyncCoordinator(
             store: storeB,
-            memoryFolder: memB,
             settingsBridge: bridgeB,
             entitlementChecker: StubCloudSyncEntitlementChecker(isEntitled: false),
             transport: backendB,
@@ -89,14 +85,11 @@ struct ICloudDriveSyncBackendTests {
         let snippet = Snippet(id: UUID().uuidString, name: "Greeting", content: "Hello from Mac A", keyword: ";hi", enabled: true)
         snippetsA.upsert(snippet)
 
-        // Write Memory SOUL.md on Mac A.
-        try memA.writeSoul("# Soul\nSynced via iCloud Drive")
-
-        let allOn = CloudSyncPreferences(isEnabled: true, syncNotepad: true, syncSnippets: true, syncMemory: true, syncSettings: true)
+        let allOn = CloudSyncPreferences(isEnabled: true, syncNotepad: true, syncSnippets: true, syncSettings: true)
         await coordA.updatePreferences(allOn)
         await coordB.updatePreferences(allOn)
 
-        // Verify Mac B received all 4 domains + image attachment.
+        // Verify Mac B received all 3 domains + image attachment.
         let notesB = NotepadStore(store: storeB)
         #expect(notesB.note(id: note.id)?.content == "# iCloud Drive Note\n![shot](NotepadImages/\(imageName))")
         let syncedImageURL = storeB.root
@@ -107,8 +100,6 @@ struct ICloudDriveSyncBackendTests {
         let snippetsB = SnippetStore(storeB)
         #expect(snippetsB.snippet(id: snippet.id)?.content == "Hello from Mac A")
 
-        #expect(memB.readSoul() == memA.readSoul())
-        #expect(memB.readSoul().contains("Synced via iCloud Drive"))
         #expect(await bridgeB.snapshot().appearance == "dark")
 
         let statusA = await coordA.currentStatus()
@@ -152,7 +143,7 @@ struct ICloudDriveSyncBackendTests {
             debounceNanoseconds: 20_000_000
         )
 
-        let prefs = CloudSyncPreferences(isEnabled: true, syncNotepad: true, syncSnippets: true, syncMemory: false, syncSettings: false)
+        let prefs = CloudSyncPreferences(isEnabled: true, syncNotepad: true, syncSnippets: true, syncSettings: false)
         await coordA.updatePreferences(prefs)
         await coordB.updatePreferences(prefs)
 
@@ -194,7 +185,7 @@ struct ICloudDriveSyncBackendTests {
             debounceNanoseconds: 20_000_000
         )
 
-        let prefs = CloudSyncPreferences(isEnabled: true, syncNotepad: true, syncSnippets: false, syncMemory: false, syncSettings: false)
+        let prefs = CloudSyncPreferences(isEnabled: true, syncNotepad: true, syncSnippets: false, syncSettings: false)
         await coordA.updatePreferences(prefs)
         await coordB.updatePreferences(prefs)
 
@@ -335,7 +326,7 @@ struct ICloudDriveSyncBackendTests {
             transport: ICloudDriveSyncBackend(cloudDocsURL: cloudDocs, syncRootURL: syncRoot, deviceID: "MacLegacy", reconciliationIntervalNanoseconds: 0),
             debounceNanoseconds: 20_000_000
         )
-        await coord.updatePreferences(CloudSyncPreferences(isEnabled: true, syncNotepad: true, syncSnippets: true, syncMemory: true, syncSettings: false))
+        await coord.updatePreferences(CloudSyncPreferences(isEnabled: true, syncNotepad: true, syncSnippets: true, syncSettings: false))
 
         let status = await coord.currentStatus()
         #expect(status.availability == .available)

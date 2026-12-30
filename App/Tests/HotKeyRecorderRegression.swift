@@ -14,7 +14,7 @@ extension ScriptCommandsRegression {
         let launcher = descendants(HotKeyRecorderField.self, in: onboarding).first!
         precondition(launcher.label == app.preferences.launcherHotKey.label)
         launcher.onClear?()
-        let actions: [LocalShortcutAction] = [.reveal, .copyPath, .settings, .closeChat, .copyFile]
+        let actions: [LocalShortcutAction] = [.reveal, .copyPath, .settings, .clipboardMore, .copyFile]
         for action in actions { coordinator.clearLocal(action) }
         let saved = try JSONDecoder().decode(SettingsPreferences.self, from: JSONEncoder().encode(app.preferences))
         try ConfigurationBackupCodec.validateShortcutPreferences(saved)

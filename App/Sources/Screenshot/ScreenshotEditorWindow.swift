@@ -114,7 +114,7 @@ final class ScreenshotMenuBarScrim: NSPanel {
 
 @MainActor
 final class ScreenshotEditorWindow: NSWindow, NSWindowDelegate {
-    enum Action { case copy, save, pin, askAI }
+    enum Action { case copy, save, pin }
     enum CloseReason { case dismiss, returnToSelection, pin }
 
     let id = UUID()
@@ -632,7 +632,6 @@ private struct ScreenshotEditorContent: View {
             onOCR: onOCR,
             onExitOCRForAnnotation: onExitOCRForAnnotation,
             onPin: { onExport(.pin) },
-            onAskAI: { onExport(.askAI) },
             onSave: { onExport(.save) },
             onCancel: onCancel,
             onCopy: { onExport(.copy) }

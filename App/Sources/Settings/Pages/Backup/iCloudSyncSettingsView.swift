@@ -17,7 +17,6 @@ struct iCloudSyncViewState: Equatable {
     var isEnabled: Bool
     var syncNotepad: Bool
     var syncSnippets: Bool
-    var syncMemory: Bool
     var syncSettings: Bool
     var displayState: iCloudSyncDisplayState
     var backendKind: CloudSyncBackendKind
@@ -31,7 +30,6 @@ struct iCloudSyncViewActions {
     var setEnabled: (Bool) -> Void
     var setSyncNotepad: (Bool) -> Void
     var setSyncSnippets: (Bool) -> Void
-    var setSyncMemory: (Bool) -> Void
     var setSyncSettings: (Bool) -> Void
     var syncNow: () -> Void
     var openSystemPermissionSettings: () -> Void
@@ -123,9 +121,6 @@ struct iCloudSyncSettingsView: View {
                 syncToggle(L10n.text("文本片段"), tab: .snippets, isOn: snippetsBinding)
                     .accessibilityIdentifier("icloud-sync-snippets")
 
-                syncToggle(L10n.text("AI 记忆"), tab: .agent, isOn: memoryBinding)
-                    .accessibilityIdentifier("icloud-sync-memory")
-
                 syncToggle(L10n.text("通用设置"), tab: .general, isOn: settingsBinding)
                     .accessibilityIdentifier("icloud-sync-settings")
             }
@@ -158,13 +153,6 @@ struct iCloudSyncSettingsView: View {
         Binding(
             get: { state.syncSnippets },
             set: { actions.setSyncSnippets($0) }
-        )
-    }
-
-    private var memoryBinding: Binding<Bool> {
-        Binding(
-            get: { state.syncMemory },
-            set: { actions.setSyncMemory($0) }
         )
     }
 

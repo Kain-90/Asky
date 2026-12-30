@@ -2,7 +2,7 @@
 
 - **Hotspot ID**: `H8-link-preview-cards`
 - **Historical Fix Commits**: `cdfc3a4f`, `6315d4bb`, `2d7483a9`, `1eb53f56`, `583e989e`, `de4f1f93`, `7e5e9f6e`
-- **Affected Paths**: `App/Sources/ChatLinkCard.swift`, `App/Sources/ChatLinkService*`, `Packages/KulaCore/Sources/ToolService/PublicFetchPolicy.swift`
+- **Affected Paths**: `Packages/KulaCore/Sources/ToolService/ChatLinkService.swift`, `Packages/KulaCore/Sources/ToolService/PublicFetchPolicy.swift`
 
 ## 故障现象（Symptoms）
 1. 长对话滚动或低内存位图回收时，链接预览卡片发生封面/头像高度伸缩抖动，导致聊天时间线滚动锚点回跳。
@@ -21,5 +21,4 @@
 ## 必跑验证命令（Verification）
 ```sh
 (cd Packages/KulaCore && swift test --filter PublicFetchPolicy)
-python3 App/Tests/run-agent-reply-regression.py
 ```

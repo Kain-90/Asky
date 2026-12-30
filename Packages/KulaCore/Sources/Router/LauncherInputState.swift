@@ -17,16 +17,14 @@ public struct LauncherInputState: Equatable {
     public private(set) var browserHistory = false
     public private(set) var terminal = false
     public private(set) var links = false
-    public private(set) var ai = false
     public var bookmarkToken = Self.bookmarkKeyword
     public var browserHistoryToken = Self.browserHistoryKeyword
     public var linkToken = "link"
-    public var aiToken = "ai"
     public var terminalKeyword = Self.defaultTerminalKeyword
 
     public init() {}
 
-    public var hasScope: Bool { command != nil || tabs || bookmarks || browserHistory || terminal || links || ai }
+    public var hasScope: Bool { command != nil || tabs || bookmarks || browserHistory || terminal || links }
 
     public var rawQuery: String {
         if terminal { return terminalKeyword + " " + text }
@@ -34,7 +32,6 @@ public struct LauncherInputState: Equatable {
         if bookmarks { return bookmarkToken + " " + text }
         if browserHistory { return browserHistoryToken + " " + text }
         if links { return linkToken + " " + text }
-        if ai { return aiToken + " " + text }
         return command.map { $0.keyword + " " + text } ?? text
     }
 
@@ -55,9 +52,6 @@ public struct LauncherInputState: Equatable {
             text = query
         } else if !hasScope, let query = Self.matchTerminal(value, keyword: linkToken) {
             links = true
-            text = query
-        } else if !hasScope, let query = Self.matchTerminal(value, keyword: aiToken) {
-            ai = true
             text = query
         } else if !hasScope, let (matched, query) = keywords.matchInput(value) {
             command = matched
@@ -105,12 +99,6 @@ public struct LauncherInputState: Equatable {
         text = query
     }
 
-    public mutating func enterAI(_ query: String) {
-        leaveCommand()
-        ai = true
-        text = query
-    }
-
     public mutating func enterLinks(_ query: String) {
         leaveCommand()
         links = true
@@ -125,7 +113,6 @@ public struct LauncherInputState: Equatable {
         browserHistory = false
         terminal = false
         links = false
-        ai = false
     }
 
     /// Native text editing calls this even when the field has no characters to delete.

@@ -41,24 +41,24 @@ enum DockReopenRegression {
             window.orderBack(nil)
             precondition(window.isVisible && !window.isKeyWindow)
         }
-        let agent = AgentWindow(contentRect: frame, styleMask: [.borderless, .miniaturizable],
-                                backing: .buffered, defer: false)
+        let other = NSWindow(contentRect: frame, styleMask: [.borderless, .miniaturizable],
+                             backing: .buffered, defer: false)
         guard let settings = settingsController.window,
               let panel = application.windows.first(where: { $0 is LauncherPanel }) else {
             preconditionFailure("Missing prewarmed windows")
         }
-        defer { agent.close(); settings.close() }
+        defer { other.close(); settings.close() }
         reopen(nil, flag: false) // Prewarmed but unordered windows.
-        placeBehind(agent)
-        reopen(agent, flag: false)
+        placeBehind(other)
+        reopen(other, flag: false)
         placeBehind(panel)
         precondition(launcher.isVisible)
-        reopen(agent, flag: true)
+        reopen(other, flag: true)
         agent.orderOut(nil)
         placeBehind(settings)
         reopen(settings, flag: true)
 
-        placeBehind(agent)
+        placeBehind(other)
         // No key history yet. The backmost window was just added behind Settings.
         reopen(settings, flag: true)
         for recent in [agent, settings, agent] {
@@ -79,10 +79,10 @@ enum DockReopenRegression {
                                         backing: .buffered, defer: false)
         defer { minimized.close() }
         reopen(minimized, flag: false)
-        placeBehind(agent)
-        agent.level = .floating
-        reopen(agent, flag: true)
-        precondition(agent.level == .floating && Keychain.systemOperationCount == 0)
-        print("PASS Dock reopen: AI, Settings, Z order, recent key, Launcher dismissal, hidden caches, pin/HUD, minimized fallback, pinned AI, system Keychain operations=0")
+        placeBehind(other)
+        other.level = .floating
+        reopen(other, flag: true)
+        precondition(other.level == .floating && Keychain.systemOperationCount == 0)
+        print("PASS Dock reopen: app windows, Settings, Z order, recent key, Launcher dismissal, hidden caches, pin/HUD, minimized fallback, pinned window, system Keychain operations=0")
     }
 }

@@ -31,14 +31,12 @@ final class SettingsRouter {
     }
     private(set) var selectedPlugin: (id: String, title: String)?
     var extensionPath: [SettingsExtensionRoute] = []
-    var dataAndMCPSection: DataAndMCPSection { selectedTab == .mcp ? .mcp : .sources }
-    var dataAndMCPPath: [DataAndMCPRoute] = []
+    var mcpPath: [MCPSettingsRoute] = []
     var shortcutScope: ShortcutScope = .global
     var commandsTab: CommandsAndAliasesTab {
         selectedTab.commandsTab
     }
 
-    var pendingAgentRoute: AgentSettingsDeepLink?
     var pendingCommandEditID: String?
     var pendingCommandEditToken = UUID()
     var pendingQuicklinkEditID: UUID?
@@ -76,13 +74,12 @@ final class SettingsRouter {
 
     func clearSubpageStacks() {
         extensionPath.removeAll()
-        dataAndMCPPath.removeAll()
+        mcpPath.removeAll()
     }
 
     private func resetNavigation() {
         clearSubpageStacks()
         selectedPlugin = nil
-        pendingAgentRoute = nil
         pendingCommandEditID = nil
         pendingQuicklinkEditID = nil
         pendingAppAliasTarget = nil
@@ -130,14 +127,10 @@ final class SettingsRouter {
                 triggerHighlight("quicklink-\(editQuicklinkID.uuidString)")
             }
 
-        case .dataAndMCP(let section, let route, let highlightID):
-            selectedTab = section == .mcp ? .mcp : .dataAndMCP
-            dataAndMCPPath = route.map { [$0] } ?? []
+        case .mcp(let route, let highlightID):
+            selectedTab = .mcp
+            mcpPath = route.map { [$0] } ?? []
             triggerHighlight(highlightID)
-
-        case .agent(let deepLink):
-            selectedTab = .agent
-            pendingAgentRoute = deepLink
         }
         onNavigationChange?()
     }
@@ -158,20 +151,14 @@ final class SettingsRouter {
             return SettingsPage.general.rawValue
         case .commands, .quicklinks, .apps, .builtIn, .shortcutAliases:
             return SettingsExtensionID.commands.descriptor.legacyTabID(router: self)
-        case .search, .clipboard, .screenshot, .terminal, .windows, .snippets, .notepad, .calendar, .contacts, .chrome, .colorPicker, .systemActions, .systemSettings, .calculator, .backup, .mcp, .quickActions, .aiCapabilities:
+        case .search, .clipboard, .screenshot, .terminal, .windows, .snippets, .notepad, .calendar, .contacts, .chrome, .colorPicker, .systemActions, .systemSettings, .calculator, .backup, .mcp:
             return selectedTab.rawValue
-        case .scriptCommands, .settingsPages, .usage, .iCloudSync, .voiceInput:
+        case .scriptCommands, .settingsPages, .usage, .iCloudSync:
             return selectedTab.rawValue
         case .extensions:
             return SettingsExtensionRegistry.legacyTabID(for: extensionPath.first, router: self)
         case .shortcuts:
             return SettingsPage.hotkey.rawValue
-        case .model:
-            return SettingsPage.model.rawValue
-        case .agent:
-            return SettingsPage.data.rawValue
-        case .dataAndMCP:
-            return SettingsPage.sources.rawValue
         case .permissions:
             return SettingsPage.permissions.rawValue
         case .about:
@@ -190,17 +177,7 @@ final class SettingsRouter {
             }
             return selectedTab.title
         case .mcp:
-            switch dataAndMCPPath.last {
-            case .askyMCP: return L10n.text("Asky MCP")
-            case .addExternalMCP: return L10n.text("添加 MCP 服务")
-            case .editExternalMCP: return L10n.text("编辑 MCP 服务")
-            default: return selectedTab.title
-            }
-        case .dataAndMCP:
-            if dataAndMCPPath.last == .notesFolders {
-                return NSLocalizedString("授权的备忘录文件夹", comment: "")
-            }
-            return selectedTab.title
+            return mcpPath.last == .notesFolders ? NSLocalizedString("授权的备忘录文件夹", comment: "") : selectedTab.title
         default:
             return selectedTab.title
         }

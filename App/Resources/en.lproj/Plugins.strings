@@ -30,7 +30,6 @@
 "%@ 可能会将无痕浏览中的标签页一并提供给 Asky。标签页信息仅用于本机搜索，不会保存到历史记录或提供给 AI" = "%@ may include tabs from Private Browsing. Asky uses tab information only for local search and never saves it to history or shares it with AI.";
 "请先打开 %@，再授权" = "Open %@ before granting access";
 "「%@」已关闭" = "“%@” is off";
-"打开数据来源" = "Open Data Sources";
 "启用浏览器搜索" = "Enable Browser Search";
 "搜索打开方式" = "Open Searches With";
 "系统默认浏览器" = "System Default Browser";

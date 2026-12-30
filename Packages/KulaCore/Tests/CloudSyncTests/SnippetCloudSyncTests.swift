@@ -37,7 +37,6 @@ struct SnippetCloudSyncTests {
             isEnabled: true,
             syncNotepad: false,
             syncSnippets: true,
-            syncMemory: false,
             syncSettings: false
         )
         await coordA.updatePreferences(prefs)

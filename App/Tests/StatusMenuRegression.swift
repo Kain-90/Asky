@@ -55,24 +55,20 @@ enum StatusMenuRegression {
         delegate.menuNeedsUpdate(menu)
         var expected = [
             ("打开启动器", "openLauncher"), ("搜索窗口", "openWindowSearch"),
-            ("剪贴板历史", "openClipboard"), ("AI 对话", "openAgent"), ("", ""),
-            ("记录剪贴板历史", "toggleClipboardRecording"), ("允许 AI 搜索公开网页", "toggleWebSearch"),
-            ("主动提醒", "toggleProactiveReminders"), ("AI 审批模式", ""), ("外观", ""),
+            ("剪贴板历史", "openClipboard"), ("", ""),
+            ("记录剪贴板历史", "toggleClipboardRecording"), ("外观", ""),
             ("登录时启动", "toggleLaunchAtLogin:")
         ]
         #if DEBUG
-        expected += [("预览提醒卡片", "previewReminderBanner"), ("预览欢迎引导", "previewOnboarding")]
+        expected += [("预览欢迎引导", "previewOnboarding")]
         #else
         precondition(!delegate.responds(to: NSSelectorFromString("previewOnboarding")))
         #endif
         expected += [("", ""), ("设置…", "openSettings"), ("", ""), ("退出 Asky", "terminate:")]
         check(menu, expected)
         let items = menu.items
-        let approval = items[8].submenu!
-        let appearance = items[9].submenu!
-        check(approval, [("自动审批", "selectApprovalMode:"), ("完全访问", "selectApprovalMode:")])
+        let appearance = items[5].submenu!
         check(appearance, [("跟随系统", "selectAppearance:"), ("浅色", "selectAppearance:"), ("深色", "selectAppearance:")])
-        precondition(approval.items.map { $0.representedObject as? String } == [ApprovalMode.autoReview.rawValue, ApprovalMode.fullAccess.rawValue])
         precondition(appearance.items.map { $0.representedObject as? String } == ["system", "light", "dark"])
         check(actions, [
             ("打开开关面板", "openSystemActionsPanelFromStatusBar"), ("在启动器中搜索系统动作", "openSystemActionsSearchFromStatusBar"),
@@ -87,11 +83,11 @@ enum StatusMenuRegression {
         precondition(settings.keyEquivalent == "," && settings.keyEquivalentModifierMask == .command)
         precondition(items.last?.keyEquivalent == "q" && items.last?.keyEquivalentModifierMask == .command)
         for (item, shortcut) in zip(items, [app.preferences.launcherHotKey, app.preferences.windowSearchHotKey,
-                                          app.preferences.clipboardHotKey, app.preferences.agentHotKey]) {
+                                          app.preferences.clipboardHotKey]) {
             precondition(item.keyEquivalent == shortcut.menuKeyEquivalent && item.keyEquivalentModifierMask == shortcut.modifierFlags)
         }
 
-        precondition(items[10].state == .on)
+        precondition(items[6].state == .on)
         login.refresh()
         login.refresh()
         let deadline = ContinuousClock.now + .seconds(5)
@@ -100,9 +96,6 @@ enum StatusMenuRegression {
         }
         precondition(login.status == .notRegistered && queries.withLock { $0 } == 1)
         app.settings.clipboardEnabled = false
-        app.settings.webSearchEnabled = false
-        app.settings.proactiveReminders = false
-        app.settings.approvalMode = .fullAccess
         app.preferences.appearance = "dark"
         app.preferences.hotKeyCode = LauncherActionShortcut.unassignedGlobal.code
         app.preferences.hotKeyLabel = ""
@@ -111,8 +104,7 @@ enum StatusMenuRegression {
         delegate.menuNeedsUpdate(notepad)
         precondition(items[0].keyEquivalent.isEmpty && items[0].keyEquivalentModifierMask.isEmpty)
         precondition(notepad.items[0].keyEquivalent.isEmpty)
-        precondition([5, 6, 7, 10].allSatisfy { items[$0].state == .off })
-        precondition(approval.items.map(\.state) == [.off, .on])
+        precondition([4, 6].allSatisfy { items[$0].state == .off })
         precondition(appearance.items.map(\.state) == [.off, .off, .on])
 
         app.preferences.hotKeyCode = LauncherActionShortcut.copyPath.code
@@ -120,9 +112,6 @@ enum StatusMenuRegression {
         app.preferences.hotKeyLabel = LauncherActionShortcut.copyPath.label
         app.preferences.notepadHotKey = .defaultNotepad
         app.settings.clipboardEnabled = true
-        app.settings.webSearchEnabled = nil
-        app.settings.proactiveReminders = true
-        app.settings.approvalMode = nil
         app.preferences.appearance = "light"
         await withCheckedContinuation { completion in
             login.setEnabled(true) { status, error in
@@ -130,15 +119,14 @@ enum StatusMenuRegression {
                 completion.resume()
             }
             delegate.menuNeedsUpdate(menu)
-            precondition(items[10].state == .on)
+            precondition(items[6].state == .on)
         }
         delegate.menuNeedsUpdate(menu)
         delegate.menuNeedsUpdate(notepad)
         precondition(items[0].keyEquivalent == "c" && items[0].keyEquivalentModifierMask == [.command, .option])
         precondition(notepad.items[0].keyEquivalent == "n" && notepad.items[0].keyEquivalentModifierMask == .option)
-        precondition([5, 6, 7].allSatisfy { items[$0].state == .on })
-        precondition(items[10].state == .off)
-        precondition(approval.items.map(\.state) == [.on, .off])
+        precondition(items[4].state == .on)
+        precondition(items[6].state == .off)
         precondition(appearance.items.map(\.state) == [.off, .on, .off])
 
         func press(_ type: NSEvent.EventType, _ modifiers: NSEvent.ModifierFlags = []) -> NSEvent {
@@ -174,7 +162,7 @@ enum StatusMenuRegression {
             delegate.menuNeedsUpdate(menu)
         }
         precondition(menu.items.elementsEqual(items, by: { $0 === $1 }))
-        precondition(items[8].submenu === approval && items[9].submenu === appearance)
+        precondition(items[8].submenu === approval && items[5].submenu === appearance)
         precondition(queries.withLock { $0 } == 1)
         precondition(!NSApp.isActive)
         precondition(Keychain.systemOperationCount == 0)

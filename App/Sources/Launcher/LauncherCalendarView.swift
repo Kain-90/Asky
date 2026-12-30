@@ -28,8 +28,7 @@ struct LauncherCalendarView: View {
                 do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
             }
             await form.load(enabled: enabled) { request in
-                await model.submitCalendar(request, for: form.command,
-                                           bypassSearchCommandDisable: form.draftSubmission != nil)
+                await model.submitCalendar(request, for: form.command)
             }
             if !Task.isCancelled, form.events.count < 10 { form.requestPage(.later) }
         }

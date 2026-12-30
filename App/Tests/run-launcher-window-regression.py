@@ -77,9 +77,6 @@ if "--browser-history" in sys.argv or "--bookmarks" in sys.argv:
         sys.argv.append("--offscreen")
 if "--unified-clipboard" in sys.argv:
     command += ["-j", "4"]
-if "--quick-actions" in sys.argv:
-    test_source = "QuickActionsRegression.swift"
-    command += ["-j", os.environ.get("ASKY_BUILD_JOBS", "2")]
 if "--menu-search" in sys.argv:
     test_source = "MenuSearchRegression.swift"
 test_files = [root / "App/Tests" / test_source]
@@ -105,7 +102,7 @@ executable = bundle / "MacOS/LauncherWindowRegression"
 executable.unlink(missing_ok=True)
 shutil.copy2(binary, executable)
 shutil.copy2(products / "Asky.app/Contents/Resources/Assets.car", bundle / "Resources/Assets.car")
-if "--deep-links" in sys.argv or "--file-preview" in sys.argv or "--calendar" in sys.argv or "--color-picker" in sys.argv or "--plugin-ui" in sys.argv or "--forms" in sys.argv or "--empty-search" in sys.argv or "--plugins" in sys.argv or "--snippets" in sys.argv or "--quick-actions" in sys.argv:
+if "--deep-links" in sys.argv or "--file-preview" in sys.argv or "--calendar" in sys.argv or "--color-picker" in sys.argv or "--plugin-ui" in sys.argv or "--forms" in sys.argv or "--empty-search" in sys.argv or "--plugins" in sys.argv or "--snippets" in sys.argv:
     for language in ("en", "zh-Hans"):
         source = root / "App/Resources" / (language + ".lproj")
         shutil.copytree(source, bundle / "Resources" / source.name, dirs_exist_ok=True)
@@ -118,7 +115,7 @@ if "--plugin-ui" in sys.argv:
     shutil.copytree(products / "Asky.app/Contents/XPCServices", bundle / "XPCServices", dirs_exist_ok=True)
     subprocess.run(["codesign", "--force", "-s", "-", str(bundle.parent)], check=True)
 if ("--window-snap" in sys.argv or "--deep-links" in sys.argv or "--menu-scroll" in sys.argv
-        or "--forms" in sys.argv or "--quick-actions" in sys.argv
+        or "--forms" in sys.argv
         or ("--offscreen" in sys.argv and ("--file-preview" in sys.argv or "--screenshot-annotation" in sys.argv))):
     with tempfile.TemporaryDirectory(prefix="Asky-Link-") as home:
         environment.update(ASKY_ISOLATED_CREDENTIALS="1", HOME=home, CFFIXED_USER_HOME=home, TMPDIR=home)
