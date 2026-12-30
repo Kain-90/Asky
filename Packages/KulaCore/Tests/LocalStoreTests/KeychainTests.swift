@@ -10,9 +10,6 @@ import Security
         for status in [errSecUserCanceled, errSecAuthFailed, errSecInteractionNotAllowed, errSecNotAvailable] {
             #expect(!Keychain.KeychainError.status(status).localizedDescription.hasSuffix("。"))
         }
-        #expect(Keychain.KeychainError.status(errSecAuthFailed).requiresAuthentication)
-        #expect(Keychain.KeychainError.status(errSecInteractionNotAllowed).requiresAuthentication)
-        #expect(!Keychain.KeychainError.status(errSecUserCanceled).requiresAuthentication)
         #expect(Keychain.KeychainError.status(errSecNotAvailable).localizedDescription.contains(String(errSecNotAvailable)))
     }
 

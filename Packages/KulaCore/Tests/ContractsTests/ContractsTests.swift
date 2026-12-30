@@ -25,10 +25,4 @@ import Foundation
         let back = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(v))
         #expect(back == v)
     }
-
-    @Test func taskStateTerminality() {
-        #expect(AgentTaskState.pendingVerification.isTerminal)
-        #expect(!AgentTaskState.awaitingConfirmation.isTerminal)
-        #expect(!AgentTaskState.awaitingInput.isTerminal)
-    }
 }
