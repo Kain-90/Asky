@@ -676,9 +676,9 @@ private enum LauncherFormRegression {
             panel.contentView = view
             try await capture("plugin-form")
         }
-        precondition(dismissed == 6)
+        precondition(dismissed == 4)
         model.editSnippet(nil, direct: true)
-        precondition(press(kVK_Escape) && dismissed == 7)
+        precondition(press(kVK_Escape) && dismissed == 5)
 
         model.isPresented = true
         model.query = "scrc"
@@ -713,7 +713,7 @@ private enum LauncherFormRegression {
         script.alias = "bad keyword"
         precondition(press(kVK_Return, .command) && script.error != nil && app.scriptCommands.isEmpty)
         script.alias = "scriptdraft"
-        precondition(press(kVK_Return, .command) && model.activeForm == nil && model.query == "scrc" && dismissed == 10)
+        precondition(press(kVK_Return, .command) && model.activeForm == nil && model.query == "scrc" && dismissed == 5)
         guard let savedScript = app.scriptCommands.first else { throw CocoaError(.coderValueNotFound) }
         precondition(app.preferences.scriptAliases[savedScript.id.uuidString] == "scriptdraft")
         let direct = ScriptForm(app: app, editing: savedScript, direct: true)
@@ -723,7 +723,7 @@ private enum LauncherFormRegression {
         changed.script = "#!/opt/local/bin/lua -v\nprint(42)"
         try app.scriptStore.upsert(changed)
         precondition(press(kVK_Return, .command) && direct.error != nil)
-        precondition(press(kVK_Escape) && dismissed == 11)
+        precondition(press(kVK_Escape) && dismissed == 6)
         precondition(Keychain.systemOperationCount == 0)
     }
 }
