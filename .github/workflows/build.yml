@@ -48,4 +48,6 @@ jobs:
       - name: Offscreen UI regressions
         continue-on-error: true
         timeout-minutes: 60
-        run: ASKY_DERIVED_DATA="$RUNNER_TEMP/DerivedData" scripts/check-gui-regressions.sh
+        run: |
+          mkdir -p build # Two suites link straight into build/, which a clean checkout does not have.
+          ASKY_DERIVED_DATA="$RUNNER_TEMP/DerivedData" scripts/check-gui-regressions.sh
