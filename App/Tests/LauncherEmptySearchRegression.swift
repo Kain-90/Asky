@@ -105,7 +105,6 @@ private enum LauncherEmptySearchRegression {
         try require(model.results.contains { $0.target.kind == "search-command" && $0.target.identifier == "contacts" })
         try require(model.results.contains { $0.target.identifier == "contacts-create" })
         try require(model.results.contains { $0.target.identifier == "contacts-manage" })
-        try require(model.results.contains { $0.target.identifier == "source:contacts" })
         model.query = "co"
         try require(!model.results.contains { $0.target.identifier == "contacts-create" })
         for query in ["quicklink", "quicklinks"] {
@@ -136,8 +135,6 @@ private enum LauncherEmptySearchRegression {
             model.query = query
             try require(model.results.contains { $0.target.kind == "search-command" && $0.target.identifier == "contacts" })
         }
-        model.query = "@contacts"
-        try require(model.results.first?.target.identifier == "source:contacts")
         for state in [PermissionState.notDetermined, .denied, .restricted] {
             permission = state
             model.query = "Alex"
@@ -308,9 +305,6 @@ private enum LauncherEmptySearchRegression {
         try await settle()
         try require(model.results.first == application && model.results.filter { $0.source == .contact }.count == 4)
         try require(!model.usesSplitResultLayout && model.selectedSplitResult == nil)
-        model.query = "@contacts"
-        try await settle()
-        try require(model.results.first?.target.identifier == "source:contacts")
         model.setFilter(.contacts, query: "Alex")
         model.reset()
         try await Task.sleep(for: .milliseconds(120))
@@ -353,8 +347,7 @@ private enum LauncherEmptySearchRegression {
         ToolService.saveCalculatorHistory(expression: "2 + 3", result: "5", in: app.store)
         model.inputText = "阿飞"
         await model.calculatorHistoryTask?.value
-        try require(model.results.map(\.target.kind) == ["scoped-ask-ai"])
-        try require(model.emptySearchTitle == nil && model.status == nil)
+        try require(model.results.isEmpty && model.emptySearchTitle == L10n.text("无匹配结果") && model.status == nil)
 
         let presentation = LauncherPresentationState()
         presentation.isPresented = true
@@ -468,7 +461,7 @@ private enum LauncherEmptySearchRegression {
         model.inputText = ""
         view.layoutSubtreeIfNeeded()
         try require(abs(textOrigin(rootField) - titleX) <= 1)
-        for (prefix, placeholder) in [("go ", "Google 搜索"), ("> ", "终端命令"), ("ai ", "询问 AI")] {
+        for (prefix, placeholder) in [("go ", "Google 搜索"), ("> ", "终端命令")] {
             model.inputText = prefix
             view.layoutSubtreeIfNeeded()
             try require(!model.showsBackButton && model.showsScopeIcon)
@@ -548,11 +541,7 @@ private enum LauncherEmptySearchRegression {
             try await snapshot(secondary, "browse-" + prefix, expanded: false)
             browser.inputText = "not-a-match-xyz"
             try await settle()
-            if prefix == "sc" || prefix == "bm" || prefix == "st" {
-                try require(browser.results.map(\.target.kind) == ["scoped-ask-ai"] && browser.emptySearchTitle == nil)
-            } else {
-                try require(browser.results.isEmpty && browser.emptySearchTitle == L10n.text("无匹配结果"))
-            }
+            try require(browser.results.isEmpty && browser.emptySearchTitle == L10n.text("无匹配结果"))
             browser.inputText = ""
             try await settle()
             try require(browser.results.count == count && browser.selection == 0)

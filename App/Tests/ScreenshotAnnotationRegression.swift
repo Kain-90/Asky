@@ -523,7 +523,7 @@ private enum ScreenshotAnnotationRegression {
 
         let context = CGContext(data: nil, width: 400, height: 200, bitsPerComponent: 8, bytesPerRow: 0,
                                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-        let expectedTitles = [L10n.text("编辑标注"), L10n.text("美化"), L10n.text("提取文字"), L10n.text("问 Asky"),
+        let expectedTitles = [L10n.text("编辑标注"), L10n.text("美化"), L10n.text("提取文字"),
                               L10n.text("透明度"), L10n.text("缩放比例"), L10n.text("关闭全部贴图")]
         let screenFrame = NSScreen.main!.visibleFrame
         for width: CGFloat in [170, 220, 322, 340, 480] {
@@ -546,7 +546,7 @@ private enum ScreenshotAnnotationRegression {
             canvas.layoutSubtreeIfNeeded()
             if let contextMenu = canvas.menu(for: NSEvent()) {
                 let titles = contextMenu.items.filter { !$0.isSeparatorItem }.map(\.title)
-                precondition(titles.count == 10 && titles.suffix(2) == [L10n.text("关闭贴图"), L10n.text("关闭全部贴图")])
+                precondition(titles.count == 9 && titles.suffix(2) == [L10n.text("关闭贴图"), L10n.text("关闭全部贴图")])
                 let opacity = contextMenu.item(withTitle: L10n.text("透明度"))!.submenu!
                 let zoom = contextMenu.item(withTitle: L10n.text("缩放比例"))!.submenu!
                 precondition(opacity.items.map(\.title) == ["100%", "80%", "60%", "40%", "20%"])

@@ -165,7 +165,7 @@ enum ApplicationLanguageRegression {
                 model.browserSearch.tabsEnabled = [.chrome]
                 model.browserSearch.bookmarkEnabled = [.chrome]
                 let launcher = LauncherModel(app: model, searchProviders: [LanguageBrowserProvider(source: .chromeTab), LanguageBrowserProvider(source: .bookmark)], chromeBookmarkAccessAllowed: true)
-                for (trigger, expected) in [("st", "Search Open Tabs"), ("bm", "Search bookmarks"), ("link", "Open link"), ("ai", "Ask AI")] {
+                for (trigger, expected) in [("st", "Search Open Tabs"), ("bm", "Search bookmarks"), ("link", "Open link")] {
                     launcher.query = trigger
                     try await Task.sleep(for: .milliseconds(200))
                     guard let row = launcher.results.first, let action = launcher.primaryLauncherAction,
@@ -184,9 +184,7 @@ enum ApplicationLanguageRegression {
                         fatalError("website suggestion localization mismatch: \(command.keyword)")
                     }
                     launcher.query = command.keyword + " 原样 query"
-                    let title = command.supportsQuery
-                        ? (english ? "\(name): 原样 query" : "\(name)：原样 query")
-                        : (english ? "Open \(name)" : "打开 \(name)")
+                    let title = english ? "\(name): 原样 query" : "\(name)：原样 query"
                     guard launcher.results.first?.title == title else { fatalError("website result localization mismatch") }
                 }
                 if textOnly {

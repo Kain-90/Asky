@@ -160,20 +160,13 @@ enum LauncherCommandArtworkRegression {
                                      "Incorrect card artwork for \(source)")
                     }
                 }
-                for (source, icon) in nativeIcons {
+                // Sources with a command icon use it instead of the application icon, and are checked above.
+                for (source, icon) in nativeIcons where DataSourceIcon.commandIcon(for: source) == nil {
                     let card = DataSourceIcon(source: source).frame(width: 24, height: 24)
                     let expected = Image(nsImage: icon).renderingMode(.original).resizable().scaledToFit()
                         .frame(width: 24, height: 24)
                     precondition(pixels(card, scheme, scale) == pixels(expected, scheme, scale),
                                  "Incorrect native card artwork for \(source)")
-                }
-                for source in [DataSourceID.plugins, nil] {
-                    let tile = DataSourceIcon(source: source)
-                    let image = NSBitmapImageRep(data: pixels(tile, scheme, scale))!
-                    precondition(image.pixelsWide == 24 * scale && image.pixelsHigh == 24 * scale)
-                    let backing = image.colorAt(x: 3 * scale, y: 12 * scale)!
-                    precondition(backing.alphaComponent > 0 && backing.alphaComponent < 0.5)
-                    precondition(image.colorAt(x: 0, y: 0)!.alphaComponent < backing.alphaComponent)
                 }
                 for kind in kinds {
                     let view = LauncherFunctionIcon(kind: kind)

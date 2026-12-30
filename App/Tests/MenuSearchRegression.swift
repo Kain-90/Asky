@@ -69,7 +69,7 @@ private enum MenuSearchRegression {
         // 2. Custom trigger word, shared keyword, reset, and disable toggle.
         let saveResult = app.commandCoordinator.saveLauncherKeyword("mbar", for: "menuItems")
         try require(saveResult == .success("mbar"), "Custom trigger save must succeed")
-        try require(app.commandCoordinator.launcherKeywordProblem("mbar", excludingCommandID: "ai") == nil,
+        try require(app.commandCoordinator.launcherKeywordProblem("mbar", excludingCommandID: "clipboard") == nil,
                     "Custom menu triggers can be shared")
         model.inputText = "mbar pdf"
         try require(model.filter == .menuItems && model.inputText == "pdf", "Custom trigger must enter menu search")

@@ -2,7 +2,6 @@ import AppKit
 import Carbon.HIToolbox
 import Contracts
 import DirectActions
-import Scheduler
 import SwiftUI
 import ToolService
 

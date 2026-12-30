@@ -648,15 +648,15 @@ enum SettingsRegression {
                     print("Dock visibility: legacy defaults, persistence, live changes with settings open, settings focus, window close and relaunch passed")
                     exit(0)
                 }
-                guard model.keywords.commands.map(\.keyword) == ["go", "chat", "dy", "tb", "jd", "bl", "gh", "x"],
+                guard model.keywords.commands.map(\.keyword) == ["go", "dy", "tb", "jd", "bl", "gh", "x"],
                       model.keywords.match("go hello")?.0.urlTemplate.contains("google.com") == true,
-                      model.keywords.match("chat hello")?.0.url(for: "hello")?.host == "chatgpt.com",
+                      model.keywords.match("chat hello") == nil,
                       SettingsPage.allCases.contains(.keywords),
                       SettingsPage.resolve("keywords") == .keywords else {
                     fatalError("legacy settings changed fixed presets or command settings are missing")
                 }
                 let legacyCommands = try JSONDecoder().decode(SettingsPreferences.self, from: Data("{}".utf8))
-                let defaults: Set<String> = ["ds", "yt", "bd", "hb", "zh", "xhs", "wb"]
+                let defaults: Set<String> = ["yt", "bd", "hb", "zh", "xhs", "wb"]
                 precondition(SettingsPreferences().disabledBuiltInCommands == defaults)
                 precondition(legacyCommands.disabledBuiltInCommands == defaults)
                 precondition(SettingsPreferences().disabledSearchCommands.isEmpty)
@@ -2223,7 +2223,7 @@ enum SettingsRegression {
                     let menu = views.compactMap { $0 as? SettingsMoreMenuAnchorView }.first(where: aligned)
                     precondition(recorder.bounds.width > 0 && recorder.allowsDoubleTapModifier && !recorder.allowsPlainKey)
                     precondition(rect.maxX < recorder.convert(recorder.bounds, to: host).minX)
-                    let hasDefault = ["cb", "sw", "newchat"].contains(keyword)
+                    let hasDefault = ["cb", "sw"].contains(keyword)
                     let action = hasDefault ? L10n.text("恢复默认快捷键") : L10n.text("清除快捷键", table: .windowManagement)
                     if tab == .quicklinks && ["gm", "ex"].contains(keyword) {
                         guard let menu else { fatalError("Missing Quicklink menu for \(keyword)") }

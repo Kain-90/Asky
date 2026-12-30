@@ -464,8 +464,7 @@ private enum SnippetLauncherRegression {
         precondition(!model.tagMenu.isPresented)
         press(kVK_ANSI_K)
         precondition(model.isActionsMenuPresented
-            && model.secondaryActions.count == 6
-            && model.secondaryActions.contains { $0.title == "询问 AI" }
+            && model.secondaryActions.count == 5
             && model.secondaryActions.contains { $0.title == "复制深层链接" })
         try await capture("actions")
         press(kVK_ANSI_E)

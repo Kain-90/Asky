@@ -17,7 +17,7 @@ extension LauncherModel {
         let hasQuery = !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         switch filter {
         case .calculator, .conversion, .currency:
-            return hasQuery ? nil : L10n.text("暂无记录", table: .launcher)
+            return hasQuery ? L10n.text("无匹配结果") : L10n.text("暂无记录", table: .launcher)
         case .colorHistory:
             return hasQuery ? L10n.text("无匹配结果") : L10n.text("暂无取色记录")
         case .calculatorHistory:

@@ -117,8 +117,8 @@ private enum CalculatorHistoryRegression {
             _ = try app.commandCoordinator.saveLauncherKeyword(custom, for: panel.id).get()
             model.query = custom + " test"
             try await waitForHistory()
-            try require(model.filter == panel.filter && model.results.map(\.target.kind) == ["scoped-ask-ai"],
-                        "Only the scoped AI fallback may appear for unmatched input")
+            try require(model.filter == panel.filter && model.results.isEmpty && model.emptySearchTitle == L10n.text("无匹配结果"),
+                        "unmatched input must show the empty state")
             model.reset()
             app.preferences.disabledSearchCommands.insert(panel.id)
             model.query = custom + " "
@@ -132,7 +132,7 @@ private enum CalculatorHistoryRegression {
         model.query = "math 3*4"
         try require(model.hasAnswerCard && model.results.count == 1 && model.calculation?.result == "12", "math scope")
         model.inputText = "2 km to m"
-        try require(model.results.map(\.target.kind) == ["scoped-ask-ai"] && !model.hasAnswerCard,
+        try require(model.results.isEmpty && model.emptySearchTitle == L10n.text("无匹配结果") && !model.hasAnswerCard,
                     "math scope must reject conversions")
         model.reset()
         model.query = "unit 2 km to m"
@@ -173,7 +173,7 @@ private enum CalculatorHistoryRegression {
             try await waitForHistory()
             try require(!model.usesSplitResultLayout && model.results.map(\.title) == [title], "filtered history for \(scope)")
             model.inputText = "partial"
-            try require(model.results.map(\.target.kind) == ["scoped-ask-ai"], "no stale calculation")
+            try require(model.results.isEmpty && model.emptySearchTitle == L10n.text("无匹配结果"), "no stale calculation")
             model.inputText = ""
             try require(model.results.first?.title == title, "clearing restores history")
             model.submit()

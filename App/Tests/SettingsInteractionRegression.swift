@@ -855,7 +855,7 @@ enum SettingsInteractionRegression {
             guard aliases() == ["clipqa"] else { throw Failure("Custom alias") }
             _ = app.commandCoordinator.resetLauncherKeyword(for: "clipboard")
             try await wait("Alias reset") { empty() }
-            for (term, alias) in [("jiantie", "cb"), (" SW ", "sw"), ("CB", "cb"), ("newchat", "newchat"), ("aichat", "newchat"),
+            for (term, alias) in [("jiantie", "cb"), (" SW ", "sw"), ("CB", "cb"),
                                   ("menu", "menu"), ("math", "math"), ("unit", "unit"), ("fx", "fx"), ("calc", "calc")] {
                 try await filter(term)
                 guard aliases().contains(alias) else { throw Failure("Alias \(term) -> \(aliases())") }
@@ -876,12 +876,6 @@ enum SettingsInteractionRegression {
             try await pause(100)
             let local = recorders().count
             guard local == LocalShortcutAction.allCases.filter(\.isConfigurable).count else { throw Failure("Local rows \(local)") }
-            for term in ["关闭对话", "Cmd+W", "⌘ W"] {
-                try await filter(term)
-                guard recorders().map(\.label) == ["⌘ W"] else { throw Failure("Local filter \(term)") }
-            }
-            try await filter("W")
-            guard recorders().contains(where: { $0.label == "⌘ W" }) else { throw Failure("Key W") }
             try await filter("Cmd")
             let labels = recorders().map(\.label).sorted()
             try await filter("⌘")

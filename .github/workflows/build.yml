@@ -49,5 +49,8 @@ jobs:
         continue-on-error: true
         timeout-minutes: 60
         run: |
+          # The suites search and match the app's Chinese interface text; hosted Macs start in English.
+          defaults write -g AppleLanguages -array zh-Hans
+          defaults write -g AppleLocale zh_CN
           mkdir -p build # Two suites link straight into build/, which a clean checkout does not have.
           ASKY_DERIVED_DATA="$RUNNER_TEMP/DerivedData" scripts/check-gui-regressions.sh

@@ -5,7 +5,6 @@ import SwiftUI
 import AVKit
 import Carbon.HIToolbox
 import Contracts
-import Scheduler
 import Search
 import LocalStore
 import Adapters
@@ -2218,7 +2217,7 @@ enum LauncherWindowRegression {
 
     /// Slow scoped provider whose rows are query-specific, so a superseded query is
     /// recognisable if it ever lands. Cancellation is deliberately ignored.
-    /// The primary action is `askAI`, which only reaches the injected observer and therefore
+    /// The primary action opens a URL that only reaches the injected observer and therefore
     /// never writes the pasteboard, opens a browser or changes any other user-visible state.
     private struct ScopedDelayProvider: SearchProvider {
         let source: SearchSource

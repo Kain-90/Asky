@@ -528,7 +528,15 @@ enum ConfigurationBackupRegression {
         // 2. Export JSON and assert schema, readability, zero Keychain secrets, and zero bookmark leakage.
         let exportedData = try ConfigurationBackupService.exportData(from: sourceApp, exportedAt: fixedDate, appVersion: "1.2.3")
         let exportedText = String(decoding: exportedData, as: UTF8.self)
-        try require(exportedText.contains("\"schemaVersion\" : 1"), "exported JSON must include schemaVersion: 1")
+        // Full exports list their sections too, since version 1 implies the retired AI settings.
+        let exportedRoot = try JSONSerialization.jsonObject(with: exportedData) as! [String: Any]
+        try require(exportedRoot["schemaVersion"] as? Int == 2, "exported JSON must include schemaVersion: 2")
+        try require(Set(exportedRoot["sections"] as? [String] ?? []) == Set(BackupSection.allCases.map(\.rawValue)),
+                    "a full export must list every section")
+        // Complete backups written by earlier releases: version 1, no section list.
+        var versionOneRoot = exportedRoot
+        versionOneRoot["schemaVersion"] = 1
+        versionOneRoot.removeValue(forKey: "sections")
         try require(exportedText.contains("\"appVersion\" : \"1.2.3\""), "exported JSON must include appVersion")
         try require(exportedText.contains("\"exportedAt\" : \"2026-12-11T10:00:00Z\""), "exported JSON must include ISO8601 exportedAt")
         try require(!exportedText.contains("chromeBookmarkFolderAccess"), "chromeBookmarkFolderAccess key must never be exported")
@@ -554,7 +562,7 @@ enum ConfigurationBackupRegression {
                         snapshot.mcpApplications == [BackupMCPApplication(customClient)!], "incorrect MCP application or access")
         }
         try verifyNewFields(try AppModel(root: fresh.store.root))
-        var legacy = try JSONSerialization.jsonObject(with: exportedData) as! [String: Any]
+        var legacy = versionOneRoot
         legacy.removeValue(forKey: "webSearchBrowserID")
         legacy.removeValue(forKey: "mcpApplications")
         let oldFile = try ConfigurationBackupCodec.decodeAndValidate(JSONSerialization.data(withJSONObject: legacy))
@@ -650,7 +658,7 @@ enum ConfigurationBackupRegression {
         try require(reopenedTarget.snippets.count == 1 && reopenedTarget.snippets[0].id == "snip-1", "snippets must persist across restart")
 
         // 4. Legacy action settings are ignored and imported bookmarks never overwrite local access.
-        var craftedDict = try JSONSerialization.jsonObject(with: exportedData) as! [String: Any]
+        var craftedDict = versionOneRoot
         var legacyPreferences = craftedDict["preferences"] as! [String: Any]
         legacyPreferences.removeValue(forKey: "launcherInputSourceID")
         legacyPreferences["quickActionsHotKey"] = ["code": 12, "modifiers": 256, "label": "⌘ Q"]
@@ -909,7 +917,7 @@ enum ConfigurationBackupRegression {
                           machineBoundKeys: ["chromeBookmarkFolderAccess", "mcpEnabled", "mcpCapabilities"])
         try checkCoverage(SettingsPreferences(), keys: projectedPreferences, machineBoundKeys: ["hasInitializedLoginItem"])
         try require(partialApp.preferences.pluginHotKeys == srcPrefs.pluginHotKeys, "v2 commands lost plugin bindings")
-        let full = try JSONSerialization.jsonObject(with: exportedData) as! [String: Any]
+        let full = exportedRoot
         try require(Set((full["appSettings"] as! [String: Any]).keys).isSubset(of: projectedSettings), "unassigned settings")
         try require(Set((full["preferences"] as! [String: Any]).keys).subtracting(["hasInitializedLoginItem"])
             .isSubset(of: projectedPreferences), "unassigned preferences")
@@ -932,7 +940,7 @@ enum ConfigurationBackupRegression {
                     "selective merge must preserve other categories")
         try ConfigurationBackupService.applyImport(preview.backup, mode: .replace, into: partialApp, selection: [.quicklinks])
         try require(partialApp.preferences.appearance == "light" && partialApp.preferences.quicklinks == srcPrefs.quicklinks,
-                    "selective restore from a full v1 file must preserve other categories")
+                    "selective restore from a full file must preserve other categories")
         var withBindings = preview.backup
         for (index, slot) in optionalSlots.enumerated() {
             withBindings.preferences[keyPath: slot] = .init(code: UInt32(index), modifiers: 6912, label: "Key \(index)")

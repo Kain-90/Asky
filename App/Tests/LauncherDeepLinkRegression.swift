@@ -306,7 +306,7 @@ private enum LauncherDeepLinkRegression {
                 }
                 // Only execute injected callbacks. Never activate a panel or run a system command.
                 if link.kind == .windowCommand || (link.kind == .command && (
-                    ["newChat", "notepad", "notepad-create"].contains(link.id) || ScreenshotCommand(rawValue: link.id) != nil
+                    ["notepad", "notepad-create"].contains(link.id) || ScreenshotCommand(rawValue: link.id) != nil
                 )) {
                     delivered = nil
                     let approved = try await dispatcher.authorizedCommand(link, grants: grants) { _, _, _ in .alertSecondButtonReturn }
@@ -662,7 +662,7 @@ extension LauncherDeepLinkRegression {
             let code = UInt32(index.isMultiple(of: 2) ? kVK_F16 : kVK_F17)
             let mask = UInt32(cmdKey | optionKey | controlKey | shiftKey)
             try check(coordinator.applyGlobal(.launcher, code: code, modifiers: mask, label: "Test") == .accepted, "register")
-            try check(coordinator.applyGlobal(.agent, code: code, modifiers: mask, label: "Test") != .accepted, "conflict")
+            try check(coordinator.applyGlobal(.windowSearch, code: code, modifiers: mask, label: "Test") != .accepted, "conflict")
             coordinator.clearGlobal(.launcher)
         }
         try check(probes == 100, "registration probes")

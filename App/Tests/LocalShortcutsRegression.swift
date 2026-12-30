@@ -389,7 +389,7 @@ enum LocalShortcutsRegression {
             precondition(coordinator.applyPanelHotKey(panel, code: code, modifiers: modifiers, label: label) == .accepted)
             precondition(panel.hotKey(in: app.preferences)?.label == label)
             precondition(coordinator.conflictMessage(for: .panel(panel), code: code, modifiers: modifiers) == nil)
-            for other in [ShortcutBindingID.global(.agent), .local(.launcherMore), .panel(.snippets),
+            for other in [ShortcutBindingID.global(.windowSearch), .local(.launcherMore), .panel(.snippets),
                           .panel(panel == .calculator ? .currency : .calculator), .menuSearch, .windowRoom(UUID())] {
                 precondition(coordinator.conflictMessage(for: other, code: code, modifiers: modifiers) != nil)
             }
@@ -448,7 +448,7 @@ enum LocalShortcutsRegression {
         // Rebinding the same page is not a conflict; another page or an app binding the same key is.
         precondition(app.shortcutCoordinator.conflictMessage(for: .settingsPage(SettingsTab.shortcuts.rawValue),
                                                              code: binding.code, modifiers: binding.modifiers) == nil)
-        let pageConflict = app.shortcutCoordinator.conflictMessage(for: .settingsPage(SettingsTab.model.rawValue),
+        let pageConflict = app.shortcutCoordinator.conflictMessage(for: .settingsPage(SettingsTab.snippets.rawValue),
                                                                    code: binding.code, modifiers: binding.modifiers)
         precondition(pageConflict?.contains(SettingsTab.shortcuts.title) == true, "got \(String(describing: pageConflict))")
         precondition(app.shortcutCoordinator.conflictMessage(for: .applicationHotKey("/Applications/Safari.app"),
@@ -459,11 +459,11 @@ enum LocalShortcutsRegression {
         // Aliases are trimmed, reject whitespace and may be shared across pages.
         precondition(app.setSettingsPageAlias("  kbd ", for: .shortcuts) == nil)
         precondition(app.preferences.settingsPageAlias(.shortcuts) == "kbd")
-        precondition(app.setSettingsPageAlias("kbd", for: .model) == nil)
-        precondition(app.setSettingsPageAlias("a b", for: .model) != nil)
+        precondition(app.setSettingsPageAlias("kbd", for: .snippets) == nil)
+        precondition(app.setSettingsPageAlias("a b", for: .snippets) != nil)
         precondition(app.setSettingsPageAlias("", for: .shortcuts) == nil)
-        precondition(app.preferences.settingsPageAlias(.model) == "kbd")
-        precondition(app.setSettingsPageAlias("", for: .model) == nil)
+        precondition(app.preferences.settingsPageAlias(.snippets) == "kbd")
+        precondition(app.setSettingsPageAlias("", for: .snippets) == nil)
         precondition(app.preferences.settingsPageAliases.isEmpty)
 
         // Older saved preferences without the new fields still decode.
