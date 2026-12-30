@@ -1,8 +1,6 @@
 name: Build
 
 on:
-  push:
-    branches-ignore: [main]
   pull_request:
 
 permissions:
@@ -46,3 +44,8 @@ jobs:
             -IDEBuildingContinueBuildingAfterErrors=YES build > "$RUNNER_TEMP/build.log" 2>&1 \
             || { grep -E 'error:|warning: unre' "$RUNNER_TEMP/build.log" | sort -u | head -300; tail -40 "$RUNNER_TEMP/build.log"; exit 1; }
           tail -3 "$RUNNER_TEMP/build.log"
+      # Report only: these suites were written for a developer's Mac and may depend on its permissions or display.
+      - name: Offscreen UI regressions
+        continue-on-error: true
+        timeout-minutes: 60
+        run: ASKY_DERIVED_DATA="$RUNNER_TEMP/DerivedData" scripts/check-gui-regressions.sh
