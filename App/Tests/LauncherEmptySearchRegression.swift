@@ -178,8 +178,6 @@ private enum LauncherEmptySearchRegression {
         try require(model.selectedSplitResult == people[1] && model.selectedActionResult == people[1])
         model.move(-1)
         try require(model.selectedSplitResult == people[0])
-        model.onAskAI = { _ in preconditionFailure("Contacts must stay local") }
-        model.submit(.submitToAI)
         let view = NSHostingView(rootView: LauncherView(model: model, presentation: presentation)
             .background(Color(nsColor: .windowBackgroundColor)))
         panel.contentView = view
@@ -269,7 +267,7 @@ private enum LauncherEmptySearchRegression {
         try await settle()
         try require(model.usesSplitResultLayout && model.selectedSplitResult == people[0])
         try require(model.primaryLauncherAction?.actionIcon == .application(bundleID: "com.apple.AddressBook"))
-        model.submit(.executeSelection)
+        model.submit()
         try require(opened.map(\.absoluteString) == ["addressbook://fixture-0"])
         try require(model.toggleActionsMenu())
         model.actionSearchQuery = "two+tag"
@@ -460,7 +458,7 @@ private enum LauncherEmptySearchRegression {
         model.reset()
         try require(!model.handleActionKey(key(35, .command)) && !model.typeMenu.isPresented)
         model.query = "unmatched-\(UUID())"
-        try require(model.results.first?.source == .askAI && model.emptySearchTitle == nil)
+        try require(model.results.first?.source == .keyword && model.emptySearchTitle == nil)
 
         view.layoutSubtreeIfNeeded()
         guard let rootField = searchField else { throw CocoaError(.coderValueNotFound) }

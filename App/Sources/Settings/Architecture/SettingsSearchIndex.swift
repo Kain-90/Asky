@@ -135,7 +135,7 @@ enum SettingsSearchIndex {
                 title: SettingsTab.usage.title,
                 breadcrumb: SettingsSidebarGroup.system.title,
                 iconAsset: SettingsTab.usage.iconAsset,
-                keywords: [loc("使用统计"), loc("每日使用量"), loc("活跃天数"), loc("AI 提问次数"), loc("启动器呼出次数"), "热力图", "usage", "statistics", "heatmap"],
+                keywords: [loc("使用统计"), loc("每日使用量"), loc("活跃天数"), loc("启动器呼出次数"), "热力图", "usage", "statistics", "heatmap"],
                 destination: .tab(.usage)
             ),
             SettingsSearchItem(

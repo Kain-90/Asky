@@ -237,8 +237,7 @@ enum GUICrashSmokeRegression {
         monitor.start()
         defer { monitor.stop() }
         let coordinator = ScreenshotCoordinator(
-            app: app, agentWindow: AgentWindowController(model: AgentModel(app: app), presentation: WindowPresentation()),
-            clipboard: monitor, hideLauncher: {}
+            app: app, clipboard: monitor
         )
         let rect = CGRect(x: 0, y: 0, width: 320, height: 240)
         let candidate = ScreenshotWindowCandidate(windowID: 1, ownerPID: 1, ownerName: "Editor",
@@ -417,14 +416,10 @@ enum GUICrashSmokeRegression {
         precondition(SettingsSearchIndex.search(L10n.text("配置分屏指令与快捷键"), app: app).contains {
             $0.id == "windows-commands" && $0.destination == .extensionPath([.module(.windows), .windowTilingCommands])
         })
-        precondition(SettingsSearchIndex.search("SKILL.md", app: app).contains { $0.destination == .tab(.aiCapabilities) })
         let cliMatches = SettingsSearchIndex.search("cli", app: app)
-        precondition(!cliMatches.contains { $0.destination == .tab(.aiCapabilities) })
         precondition(cliMatches.contains { $0.destination == .extensionModule(.terminal) })
-        precondition(SettingsTab.allCases.count == 35 && SettingsSidebarGroup.launcher.tabs.contains(.scriptCommands))
+        precondition(SettingsTab.allCases.count == 29 && SettingsSidebarGroup.launcher.tabs.contains(.scriptCommands))
         precondition(SettingsSearchIndex.search("Raycast", app: app).contains { $0.destination == .tab(.scriptCommands) })
-        precondition(SettingsSidebarGroup.intelligence.tabs.contains(.voiceInput))
-        precondition(SettingsSearchIndex.search("ASR", app: app).contains { $0.destination == .tab(.voiceInput) })
         precondition(!SettingsTab.allCases.contains(.builtIn) && !SettingsPageCommands.allTabs.contains(.builtIn))
         app.settingsRouter.navigate(legacyTabID: "builtIn")
         precondition(app.settingsRouter.selectedTab == .chrome && app.settingsRouter.extensionPath == [.builtInWebSearch])
@@ -432,17 +427,6 @@ enum GUICrashSmokeRegression {
             app.settingsRouter.selectTab(tab)
             pumpRunLoop(0.04)
             window.contentView?.layoutSubtreeIfNeeded()
-            if tab == .voiceInput {
-                for source in VoiceModelSource.allCases {
-                    app.preferences.voiceModel.source = source
-                    for provider in VoiceProvider.allCases where source == .dedicated {
-                        app.preferences.voiceModel.provider = provider
-                        pumpRunLoop(0.05)
-                        window.contentView?.layoutSubtreeIfNeeded()
-                    }
-                    pumpRunLoop(0.05)
-                }
-            }
             window.displayIfNeeded()
             precondition(!window.isVisible && !NSApp.isActive)
         }
@@ -558,16 +542,11 @@ enum GUICrashSmokeRegression {
         ClipboardController(app: app, pasteTargetProvider: { .unavailable }).show()
         assertOffscreen()
 
-        let agent = AgentWindowController(model: AgentModel(app: app), presentation: presentation)
-        agent.showNewConversation()
-        agent.showPrefilling(prompt: "draft")
-        precondition(agent.hasLoadedWindow && !agent.isVisible)
         let settings = SettingsWindowController(app: app)
         settings.onOpenChange = { _ in preconditionFailure("Must not promote a prohibited process to regular") }
         let window = settings.show(presentation: presentation)
         precondition(!window.isVisible)
         NotepadWindowController(app: app).showNewNote()
-        QuickActionPanel().show(keepingFocusOn: nil)
         SystemActionsMenuBarController(app: app, statusItemProvider: { nil }, onOpenLauncherSystemActions: {}).toggle()
         assertOffscreen()
 

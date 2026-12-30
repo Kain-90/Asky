@@ -431,20 +431,6 @@ private enum LauncherFormRegression {
             SettingsChoicePresenter.shared.dismiss(animated: false)
             precondition(press(kVK_Escape) && model.activeForm == nil)
             app.calendarEnabled = true
-            let action = QuickActionForm(nil)
-            model.activeForm = .quickAction(action)
-            precondition(!action.canSubmit && model.snippetForm == nil)
-            try await capture("action")
-            precondition(!press(kVK_Return))
-            precondition(press(kVK_Return, .command) && model.activeForm != nil)
-            precondition(press(kVK_Escape) && model.activeForm == nil)
-            precondition(!app.preferences.quickActions.actions.contains { $0.id == action.draft.id })
-            for item in app.preferences.quickActions.actions {
-                let form = QuickActionForm(item)
-                model.activeForm = .quickAction(form)
-                precondition(form.canSubmit && form.draft.prompt == item.instructions)
-                try await capture(item.id)
-            }
             let link = QuicklinkForm()
             model.activeForm = .quicklink(link)
             try await capture("quicklink")
@@ -691,30 +677,8 @@ private enum LauncherFormRegression {
             try await capture("plugin-form")
         }
         precondition(dismissed == 6)
-        let new = QuickActionForm(nil)
-        model.activeForm = .quickAction(new)
-        new.draft.name = " Mail "
-        new.draft.prompt = " Preserve names. "
-        new.draft.alias = " maildraft "
-        precondition(press(kVK_Return, .command) && model.activeForm == nil && dismissed == 7)
-        guard let saved = app.preferences.quickActions.active(new.draft.id) else { throw CocoaError(.coderValueNotFound) }
-        precondition(saved.name == "Mail" && saved.prompt == "Preserve names." && saved.alias == "maildraft")
-        let editing = QuickActionForm(saved)
-        model.activeForm = .quickAction(editing)
-        editing.draft.alias = String(repeating: "x", count: 513)
-        precondition(press(kVK_Return, .command) && editing.error != nil && model.activeForm != nil)
-        editing.draft.alias = "editmail"
-        precondition(press(kVK_Return, .command) && app.preferences.quickActions.active(saved.id)?.alias == "editmail")
-        let preset = app.preferences.quickActions.actions.first { $0.preset == .rewrite }!
-        let rewrite = QuickActionForm(preset)
-        model.activeForm = .quickAction(rewrite)
-        rewrite.draft.alias = "bad alias"
-        precondition(press(kVK_Return, .command) && rewrite.error != nil && model.activeForm != nil)
-        rewrite.draft.alias = "editmail"
-        precondition(press(kVK_Return, .command) && app.preferences.quickActions.active(preset.id)?.alias == "editmail")
         model.editSnippet(nil, direct: true)
-        precondition(press(kVK_Escape) && dismissed == 10)
-        precondition(QuickActionBubble.radius == LauncherLayout.shellCornerRadius)
+        precondition(press(kVK_Escape) && dismissed == 7)
 
         model.isPresented = true
         model.query = "scrc"

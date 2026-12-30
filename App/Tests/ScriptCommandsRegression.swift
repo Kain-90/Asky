@@ -66,14 +66,6 @@ enum ScriptCommandsRegression {
             print("Path    ", url.path)
             print("Query   ", url.query)
             """, interpreter: .python, outputMode: .previewPanel, argumentPlaceholder: "输入网址")
-        for tool in ["scripts_create", "scripts_update"] {
-            let request = ConfirmationRequest(requestID: tool, tool: tool, target: item.title,
-                changes: [item.effectiveInterpreter], argumentsDigest: "fixture", origin: .agent(sessionID: "local"),
-                title: L10n.text("快捷脚本"), details: item.script)
-            let card = ApprovalCardPresentation.build(for: request, title: ConfirmationCenter.title(for: request), remaining: 0)
-            precondition(!ConfirmationCenter.allowsSessionApproval(for: request))
-            precondition(card.commandBlock == item.script && card.headline == item.title && !card.rows.isEmpty)
-        }
         let rows = [
             (ScriptCommand(title: "查看工具版本", script: "orca --version"), "ver"),
             (ScriptCommand(title: "查看磁盘空间", script: "df -h ~", outputMode: .previewPanel), "disk"),

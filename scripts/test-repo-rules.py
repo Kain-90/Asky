@@ -277,7 +277,6 @@ class ScrollEdgeFadeTests(unittest.TestCase):
         self.reject('Settings/Components/SettingsSearchField.swift', 'compact: true', 'compact: false')
         self.reject('Settings/Chrome/SettingsSidebar.swift',
                     '.scrollEdgeFade(fade)', '')
-        self.reject('Agent/TranscriptView.swift', '.scrollEdgeFade(fade)', '')
 
     def test_settings_only_fade_under_header(self):
         settings = 'Settings/Components/SettingsForm.swift'
@@ -398,7 +397,6 @@ class MoreActionsScrollTests(unittest.TestCase):
                     'if current == 0 && delta < 0 { return count - 1 }; let (next, overflow)')
         self.reject('Launcher/LauncherTypeMenu.swift', 'highlighted = next',
                     'highlighted = next == rows.last ? rows.first : next')
-        self.reject('Agent/AgentComposerView.swift', 'next != mentionSelectionIndex', 'true')
         self.reject('Launcher/LauncherModel+Navigation.swift', 'selection = order[next]',
                     'selection = order[next == order.count - 1 ? 0 : next]')
 
@@ -437,7 +435,6 @@ class MoreActionsScrollTests(unittest.TestCase):
 
     def test_menu_targets_keep_focus_clear(self):
         self.reject('MoreActionsList.swift', 'MenuScrollReader { proxy in', 'ScrollViewReader { proxy in')
-        self.reject('AgentCapabilityTagSupport.swift', '.menuScrollTarget(option.id)', '.id(option.id)')
         self.reject('Launcher/LauncherTypeMenu.swift', '.onMenuPointerMove(index: index)', '.onHover')
         self.reject('Settings/Components/SettingsSearchField.swift', 'var boundsVerticalScroll = true',
                     'var boundsVerticalScroll = false')
@@ -503,7 +500,7 @@ class LauncherLinkTests(unittest.TestCase):
             (0, 'return .init(.snippet, id)', 'return nil'),
             (0, 'return .init(.command, "files", query: id)', 'return .init(.command, "ghost", query: id)'),
             (1, 'case AppModel.scriptCreate.0:', 'case "missing":'),
-            (9, '("newChat",', '("future",'),
+            (9, '("tabs",', '("future",'),
             (0, 'case .systemSetting:', 'case .unused:'),
             (0, 'asky://settings/', 'asky://unhandled/'),
             (1, 'case .windowCommand:', 'case .missing:'),
@@ -621,7 +618,7 @@ class SigningTests(unittest.TestCase):
         self.assertEqual([call.args[0][-1] for call in read.call_args_list], [str(self.runtime), str(self.app)])
 
 
-class CardTemplateRuleTests(unittest.TestCase):
+class SharedCardStyleTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -632,98 +629,15 @@ class CardTemplateRuleTests(unittest.TestCase):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(source, encoding='utf-8')
 
-    def errors(self, text, name='ChatReviewCard.swift'):
+    def errors(self, text, name):
         self.write('App/Sources/' + name, text)
-        errors = rules.check_chat_card_templates(self.root)
+        errors = rules.check_shared_card_styles(self.root)
         self.assertTrue(all('[E36]' in error for error in errors))
         return '\n'.join(errors)
 
-    def test_shell_is_required_per_type_even_with_a_valid_neighbor(self):
-        self.assertIn('ChatWildCard must compose', self.errors('''
-            struct ChatSafeCard: View { var body: some View { ChatCardShell(identifier: "ok") { header } } }
-            struct ChatWildCard: View { var body: some View { Text("no shell") } }
-        ''', 'Unrelated.swift'))
-
-    def test_raw_material_cannot_hide_behind_a_filename_or_comments(self):
-        errors = self.errors('''let shape = UnevenRoundedRectangle(cornerRadii: radii)
-            .fill(SolidWindowPalette /* bypass */ .chatBubble(scheme))''', 'Other.swift')
-        self.assertIn('Other.swift:2: [E36]', errors)
-        self.assertIn('grouped corners', self.errors('UnevenRoundedRectangle(cornerRadii: radii)'))
-        self.assertIn('bottom inset', self.errors('content.padding(.bottom, 12)'))
-
-    def test_unprefixed_agent_card_and_shared_copy_bar_are_covered(self):
-        self.assertIn('must compose', self.errors('struct ReceiptCard: View { var body: some View { header } }',
-                                                  'Agent/Receipt.swift'))
-        self.assertIn('iconActions', self.errors('Button("Copy", action: copy)', 'ChatRichBlockActionBar.swift'))
-
-    def test_shell_and_token_geometry_cannot_regress(self):
-        shell = 'Agent/CardTemplates/ChatCardShell.swift'
-        self.assertIn('bottom inset', self.errors('content.padding(.bottom, 12)', shell))
-        self.assertEqual('', self.errors('header.padding(.bottom, headerGap)\n'
-                                         'shell.padding(.bottom, ChatCardTokens.bottomPadding)', shell))
-        values = dict(standardMaxWidth=360, outerCornerRadius=24, linkedCornerRadius=6, horizontalPadding=16,
-                      bottomPadding=16, dividerHeight=1, headerIconSize=24)
-        tokens = '\n'.join(f'static let {k}: CGFloat = {v}' for k, v in values.items())
-        path = 'Agent/CardTemplates/ChatCardTokens.swift'
-        self.assertEqual('', self.errors(tokens, path))
-        self.assertIn('bottomPadding', self.errors(tokens.replace('bottomPadding: CGFloat = 16',
-                                                                  'bottomPadding: CGFloat = 12'), path))
-
-    def test_link_cover_exception_is_path_scoped(self):
-        stage = 'UnevenRoundedRectangle(cornerRadii: radii).fill(ChatCardTokens.background(scheme))'
-        self.assertEqual('', self.errors(stage, 'ChatLinkCard.swift'))
-        self.assertIn('grouped corners', self.errors(stage, 'Other/ChatLinkCard.swift'))
-
-    def test_destructive_actions_fail_even_in_diff_templates(self):
-        for style in ('.foregroundColor(.red)', '.background(Color.red)', '.tint( .red )',
-                      '.foregroundStyle(ThemeColor.kTextNegative)', '.buttonStyle(.destructive)'):
-            with self.subTest(style=style):
-                self.assertIn('[E36]', self.errors('ChatCardActionButton(title: "删除") {}' + style,
-                                                   'Agent/CardTemplates/ChatCardDiffView.swift'))
-        self.assertIn('primary or secondary', self.errors('Button(role: .destructive) {}'))
-
-    def test_diff_semantics_and_footer_titles_are_allowed(self):
-        self.assertEqual('', self.errors('''
-            case .removed: ThemeColor.kTextNegative.color(for: scheme)
-            case .added: ThemeColor.kTextPositive.color(for: scheme)
-            ChatCardHeaderTrailing.iconActions([.copy(text: after, accessibilityLabel: L10n.text("复制新内容"))])
-        ''', 'Agent/CardTemplates/ChatCardDiffView.swift'))
-        self.assertEqual('', self.errors('''
-            struct ChatReviewCard: View {
-                var body: some View {
-                    ChatCardShell(identifier: "sample") {
-                        ChatCardHeader(title: .plain(title), icon: .dataSource(.memory), trailing: .badge("修改"))
-                    } footer: {
-                        .passive(.single(.init(title: "复制内容", identifier: "copy", action: copy)))
-                    }.contextMenu { Button("Copy", action: copy) }
-                }
-            }
-            // Image(mingCute: "copy")
-            /* Button("复制") { } */
-            let example = "Color.red, .destructive, SolidWindowPalette.chatBubble(scheme)"
-        '''))
-
-    def test_header_escape_hatches_are_rejected(self):
-        for source in ('Image(\n mingCute: "copy", size: 24)', 'Button("Copy", action: copy)',
-                       'Button(\n NSLocalizedString("复制新内容", comment: "")) { copy() }',
-                       'Button { copy() } label: { Text(L10n.text("复制")) }'):
-            with self.subTest(source=source):
-                self.assertIn('[E36]', self.errors('var header: some View { ' + source + ' }'))
-        self.assertIn('closed enums', self.errors('struct ChatCardHeader<I: View>: View {}',
-                                                  'Agent/CardTemplates/ChatCardSlots.swift'))
-
-    def test_titles_are_clean_without_restricting_body_questions_or_extensions(self):
-        for text in ('创建？', 'What?', '同步！', 'Done!', '完成。', 'Done.', '日期 · 天气', '¿Crear'):
-            with self.subTest(text=text):
-                self.assertIn('punctuation', self.errors(f'ChatCardHeader(title: .plain("{text}"))'))
-        self.assertIn('typed ChatCardTitle', self.errors('ChatCardHeader(title: "文件")'))
-        self.assertEqual('', self.errors('ChatCardHeader(title: .fileName("v1.2.md"))\nText("可以吗？")'))
-        self.assertIn('punctuation', self.errors('let headerTitle: String = "修改？"', 'Agent/ApprovalCardPresentation.swift'))
-
-    def test_multiline_and_indirect_card_titles(self):
-        self.assertIn('punctuation', self.errors('ChatCardHeader(title: .plain(\n L10n.text("继续？")))'))
-        self.assertIn('punctuation', self.errors('let title = "进度 · 天气"\nChatCardHeader(title: .plain(title))'))
-        self.assertIn('punctuation', self.errors('var categoryTitle: String {\n return "完成!"\n}', 'ToolResultCardView.swift'))
+    def test_markdown_blocks_use_shared_surfaces(self):
+        self.assertIn('tintedDataBlock', self.errors('struct ChatMarkdownView { /* .tintedDataBlock */ }', 'ChatMarkdownView.swift'))
+        self.assertEqual('', self.errors('struct ChatMarkdownView { let style = Style.tintedDataBlock }', 'ChatMarkdownView.swift'))
 
     def test_confirmation_and_translated_titles(self):
         name = 'ConfirmationCenter.swift'
@@ -733,116 +647,17 @@ class CardTemplateRuleTests(unittest.TestCase):
         self.write('App/Resources/en.lproj/Localizable.strings', '"修改" = "Edit";')
         self.assertEqual('', self.errors('func title(for request: Request) { ["key": "修改"] }', name))
 
-    def test_header_group_counts_top_level_actions_only(self):
-        for values in ('', 'a, b, c, d', '.copy(text: x, accessibilityLabel: y), a, b, c,'):
-            self.assertIn('one to three', self.errors(f'.iconActions([{values}])'))
-        self.assertEqual('', self.errors('.iconActions([.action(symbol: "x", accessibilityLabel: "a,b", action: { f(a,b) }), b, c,])'))
-        self.assertIn('dynamic header', self.errors('struct ChatRichBlockActionBar {}', 'ChatRichBlockActionBar.swift'))
 
-    def test_decisions_and_passive_buttons_have_fixed_emphasis(self):
-        for args in ('primary: a, primary: b, secondary: []', 'primary: a, secondary: [b,c,d]'):
-            self.assertIn('one primary', self.errors(f'.decision({args})'))
-        self.assertIn('ChatCardFooter', self.errors('ChatCardAction(title: x, role: .primary)'))
-        self.assertIn('Passive footers', self.errors('.passive(.stacked(a, b, c))'))
-        self.assertEqual('', self.errors('.decision(primary: a, secondary: [.init(title: b, action: run), c])'))
-        self.assertIn('Only the first', self.errors('return [(a, .primary), (b, .primary)]',
-                                                   'Agent/CardTemplates/ChatCardActions.swift'))
-
-    def test_body_styles_and_shared_fade(self):
-        self.assertIn('shared ChatCardBody', self.errors('content.mask(LinearGradient(stops: []))'))
-        self.assertEqual('', self.errors('content.chatCardBody(.openContent)'))
-        self.assertIn('four shared', self.errors('let stops = [Stop(location: 0.2)]',
-                                                'Agent/CardTemplates/ChatCardBody.swift'))
-        self.write('App/Sources/ChatFormView.swift', 'struct ChatFormView { /* .interactiveForm */ }')
-        self.assertIn('interactiveForm', '\n'.join(rules.check_chat_card_templates(self.root)))
-
-    def test_unknown_kinds_cannot_be_swallowed(self):
-        self.assertIn('default branch', self.errors('switch source { case .web: .link; default: nil }',
-                                                    'DataSourceIcon.swift'))
-        self.assertIn('default branch', self.errors('switch field.type { default: EmptyView() }', 'ChatFormView.swift'))
-
-    def test_catalog_checks_raw_and_grouped_cases_without_counting_examples(self):
-        self.write('Packages/KulaCore/Sources/Contracts/ToolResultCard.swift',
-                   'enum Kind: CaseIterable { case note, memory } struct Action { enum Kind { case copy } }')
-        self.write('Packages/KulaCore/Sources/Contracts/Tools.swift', 'enum DataSourceID: CaseIterable { case web }')
-        self.write('App/Sources/ChatForm.swift', 'enum Kind: String, CaseIterable { case range = "time_range" }')
-        catalog = 'App/Tests/ChatCardCatalogRegression.swift'
-        self.write(catalog, 'card("sample", .note, .notes) // field(.range, "time")')
-        errors = rules.check_chat_card_templates(self.root)
-        self.assertEqual(len(errors), 3)
-        self.assertIn('samples: memory.', errors[0])
-        self.assertIn('samples: range.', errors[1])
-        self.assertIn('samples: web.', errors[2])
-        self.write(catalog, '''card("sample", .note, .notes)
-            card("second", .memory, .memory)
-            field(.range, "time")
-            let tools = [.web: "web_search"]''')
-        self.assertEqual([], rules.check_chat_card_templates(self.root))
-        renderer = 'App/Sources/ToolResultCardView.swift'
-        self.write(renderer, 'switch model.kind { case .note: contents }')
-        self.assertIn('rendering cases: memory', rules.check_chat_card_templates(self.root)[0])
-        self.write(renderer, 'switch model.kind { case .note, .memory: contents }')
-        self.assertEqual([], rules.check_chat_card_templates(self.root))
-
-
-class ProtocolRuleTests(unittest.TestCase):
+class ScanTargetTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        for rel in (rules._PROTOCOL_SOURCE, rules._PROTOCOL_TEST, *rules._PROTOCOL_ROUTES):
-            self.write(rel, (rules.ROOT / rel).read_text(encoding='utf-8'))
 
     def write(self, rel, text):
         path = self.root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding='utf-8')
-
-    def errors(self):
-        return rules.check_reply_protocol(self.root)
-
-    def test_e37_registered_prompts_and_safe_routes(self):
-        self.write('Extra/Prompt.swift', 'let p = "<asky-reaction>👍</asky-reaction><think>private</think>"')
-        self.write('Resources/Prompts/form.md', '```asky-form\n{}\n```')
-        self.write('App/Sources/View.swift', '// Text(item.text)\nText(AgentReplyProtocol.visible(item.text))')
-        self.assertEqual(self.errors(), [])
-
-    def test_e37_unknown_tags_and_prompt_containers(self):
-        self.write('Extra/Prompt.swift', 'let p = "<asky-foo>👍</asky-foo><private_task>abc</private_task>"')
-        self.write('Nested/Prompts/rules.txt', '```asky-new_form\nsecret\n```')
-        self.write('Other/Model.swift', 'let p = "</asky-future>"')
-        self.write('Extra/Client.swift', 'let systemPrompt = "<private_block>abc</private_block><no_output/>"')
-        errors = self.errors()
-        self.assertEqual(len(errors), 6, errors)
-        for name in ('asky-foo', 'private_task', 'asky-new_form', 'asky-future', 'private_block', 'no_output'):
-            self.assertTrue(any('[E37]' in e and name in e for e in errors))
-
-    def test_e37_private_regex_and_raw_sinks(self):
-        self.write('App/Sources/Agent/Another.swift', '''let pattern = #"^<asky-reaction>(.*)</asky-reaction>$"#
-            let re = try Regex("<asky-form>")
-            MessageClipboard.copy(item.text)
-            ChatMarkdownView(text: message.text)
-            preview.showCode(text: reply.text)
-        ''')
-        errors = self.errors()
-        self.assertEqual(len(errors), 5, errors)
-        self.assertTrue(all('[E37]' in e for e in errors))
-
-    def test_e37_bypassed_routes_missing_handler_and_missing_test(self):
-        for rel, before, after in [
-            ('App/Sources/Agent/AgentReplyNotifications.swift', 'AgentReplyProtocol.visible(body)', 'body'),
-            ('App/Sources/Agent/ReplyBubbleStream.swift', 'AgentMessageSplit.preview(source)', '[source]'),
-            ('App/Sources/ChatShareCard.swift', 'ChatFormParser.parse(text, streaming: false)', '[text]'),
-            ('App/Sources/ChatMarkdownTableView.swift', 'headers: tableData.headers,', 'headers: raw,'),
-            ('App/Sources/ChatMarkdownView.swift', 'showCode(text: codeContent,', 'showCode(text: raw,'),
-            (rules._PROTOCOL_SOURCE, 'case .reaction:', 'case .think:'),
-            (rules._PROTOCOL_TEST, 'AgentReplyTag.allCases', '[.form]'),
-        ]:
-            path = self.root / rel
-            original = path.read_text(encoding='utf-8')
-            self.write(rel, original.replace(before, after) + '\n// ' + before)
-            self.assertTrue(any(str(rel) in e and '[E37]' in e for e in self.errors()), rel)
-            self.write(rel, original)
 
     def test_e7_translated_readme_and_nested_guides(self):
         for rel in ('README.zh-CN.md', 'App/.agent-guides/chat.md', 'Packages/KulaCore/AGENTS.md'):
@@ -857,42 +672,25 @@ class ProtocolRuleTests(unittest.TestCase):
     def test_required_paths_cannot_disappear_silently(self):
         self.assertEqual(rules.check_rule_targets(rules.ROOT), [])
         errors = rules.check_rule_targets(self.root)
-        for gate in ('E5', 'E17', 'E28', 'E35', 'E36'):
+        for gate in ('E5', 'E17', 'E28', 'E36'):
             self.assertTrue(any('[' + gate + ']' in e for e in errors), gate)
 
     def test_relocated_components_and_duplicate_basenames(self):
         for rel, snippet, check in [
             ('Packages/KulaCore/Sources/DirectActions/Other/Terminal.swift', 'let p = Process()', rules.check_toolservice_boundary),
-            ('App/Sources/Agent/Bubbles.swift', 'struct X: View { var body: some View { Data(contentsOf: url) } }', rules.check_toolservice_boundary),
+            ('App/Sources/Notepad/Bubbles.swift', 'struct X: View { var body: some View { Data(contentsOf: url) } }', rules.check_toolservice_boundary),
             ('App/Sources/Settings/Plugins/UI.swift', 'executeTool()', rules.check_plugin_settings_isolation),
-            ('App/Sources/Agent/SurfaceWindow.swift', 'NSGlassEffectView()', rules.check_glass_surface_invariants),
-            ('App/Sources/Agent/BrandColor.swift', 'Color(red: 0, green: 0, blue: 0)', rules.check_color_token_discipline),
-            ('App/Sources/SentMessageCards.swift', 'struct SentHeroImageCard: View { image.shadow(radius: 2) }', rules.check_sent_card_invariants),
+            ('App/Sources/Notepad/SurfaceWindow.swift', 'NSGlassEffectView()', rules.check_glass_surface_invariants),
+            ('App/Sources/Notepad/BrandColor.swift', 'Color(red: 0, green: 0, blue: 0)', rules.check_color_token_discipline),
             ('App/Sources/HotKeyManager.swift', 'func syncAll() { try HotKey() }', rules.check_shortcut_coordination_invariants),
-            ('App/Sources/AgentModel+AttachmentsAndCards.swift', 'NSWorkspace.shared.open(url)', rules.check_wkwebview_preview_security),
-            ('App/Sources/Launcher/Controls.swift', 'struct ModelPicker: View { let i = k % xs.count }', rules.check_menu_navigation_and_settings_bindings),
-            ('App/Sources/Agent/Row.swift', 'ChatReplyView(active: !model.isRunning)', rules.check_subagent_and_parallel_invariants),
+            ('App/Sources/GeneratedFileActions.swift', 'NSWorkspace.shared.open(url)', rules.check_wkwebview_preview_security),
+            ('App/Sources/Launcher/Controls.swift', 'struct TagPicker: View { let i = k % xs.count }', rules.check_menu_navigation_and_settings_bindings),
         ]:
             self.write(rel, snippet)
             self.assertTrue(any(rel in e for e in check(self.root)), rel)
 
 
 class RepoRulesTests(unittest.TestCase):
-    def test_voice_permissions_require_app_descriptions_and_every_locale(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            project = root / 'project.yml'
-            project.write_text('  Other:\n    info:\n        NSMicrophoneUsageDescription: Other\n'
-                               '  Asky:\n    info:\n        NSMicrophoneUsageDescription: ""\n'
-                               '        NSSpeechRecognitionUsageDescription: Speech\n'
-                               '    entitlements:\n        com.apple.security.device.audio-input: false\n')
-            table = root / 'App/Resources/en.lproj/InfoPlist.strings'
-            table.parent.mkdir(parents=True)
-            table.write_text('"NSMicrophoneUsageDescription" = "Record";\n')
-            errors = rules.check_voice_permissions(root)
-            self.assertEqual(len(errors), 2 + len(rules.BUNDLED_LANGUAGES) * 2 - 1)
-            self.assertTrue(any('en.lproj' in e and 'NSSpeechRecognitionUsageDescription' in e for e in errors))
-
     def test_e1_toolservice_boundary_catches_direct_system_calls(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -1357,34 +1155,6 @@ class RepoRulesTests(unittest.TestCase):
             self.assertTrue(any('.matchedGeometry' in e for e in errs))
             self.assertTrue(any('.glassEffectID' in e for e in errs))
             self.assertTrue(any('FloatingPanel' in e for e in errs))
-
-    def test_e15_sent_card_invariants_rejects_shadow_hover_lift_and_recolor(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            cards = root / 'App/Sources/ComposerCardViews.swift'
-            cards.parent.mkdir(parents=True)
-            cards.write_text(
-                'private struct SentDogEarNoteCard: View {\n'
-                '    @State var hovering = false\n'
-                '    var body: some View {\n'
-                '        Color.clear\n'
-                '            .shadow(radius: 4)\n'
-                '            .offset(y: hovering ? -1.5 : 0)\n'
-                '    }\n'
-                '}\n',
-                encoding='utf-8',
-            )
-            link = root / 'App/Sources/ChatLinkCard.swift'
-            link.write_text(
-                'struct ChatLinkCard: View {\n'
-                '    var body: some View {\n'
-                '        Color.clear.glassHoverFeedback(in: shape)\n'
-                '    }\n'
-                '}\n',
-                encoding='utf-8',
-            )
-            errs = rules.check_sent_card_invariants(root)
-            self.assertEqual(len(errs), 3)
 
     def test_e16_all_more_menus_require_launcher_action_icon_view(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -2181,97 +1951,6 @@ class RuntimeSafetyTests(unittest.TestCase):
         self.assertTrue(any('BadCanvas.swift:4:' in e and 'CGEventType' in e for e in errors))
         self.assertTrue(any('ChatMarkdownView.swift' in e and 'maxNestingDepth' in e for e in errors))
         self.assertTrue(any('PluginFields.swift' in e and 'maxDepth' in e for e in errors))
-
-    def test_e35_guards_subagent_boundaries_bounded_taskgroups_and_suspended_forms(self):
-        self.swift('''actor NativeSubagentRunner {
-            static let forbiddenSubagentToolNames: Set<String> = ["ask_user"]
-            static func eligibleTools(from parent: [ToolDefinition]) -> [ToolDefinition] {
-                parent.filter { $0.agentExposable && $0.effect == .read }
-            }
-            func build() { _ = definitions(catalogue, includeBuiltins: true) }
-            func fanout() async {
-                await withTaskGroup(of: Void.self) { group in
-                    group.addTask { await doWork() }
-                }
-            }
-        }''', 'Packages/KulaCore/Sources/AgentHost/NativeSubagentRunner.swift')
-        self.swift('''public struct SoulUpdateTool {
-            let def = ToolDefinition(externallyExposable: true)
-        }''', 'Packages/KulaCore/Sources/Adapters/SoulUpdateTool.swift')
-        self.swift('''public enum Schema {
-            public static let migrations: [String] = ["CREATE TABLE IF NOT EXISTS suspended_agent_tasks (id TEXT);"]
-            public static func ensureRequiredTables(_ db: Database) throws {}
-        }''', 'Packages/KulaCore/Sources/LocalStore/Schema.swift')
-        self.swift('''public enum ManagedStorageSweeper {
-            public static func sweep() {}
-        }''', 'Packages/KulaCore/Sources/ToolService/ManagedStorageSweeper.swift')
-        self.swift('''struct Transcript {
-            func row() { _ = FormSnapshot(id: id, answers: [:], active: !isRunning && item.canAnswerForm) }
-        }''', 'App/Sources/Agent/TranscriptView.swift')
-        self.swift('''struct ChatBubble {
-            func row() { _ = ChatReplyView(active: hasForm && !model.isRunning, submit: {}) }
-        }''', 'App/Sources/Agent/ChatBubbleView.swift')
-
-        errors = rules.check_subagent_and_parallel_invariants(self.root)
-        self.assertEqual(len(errors), 9, errors)
-        self.assertTrue(any('forbiddenSubagentToolNames' in e for e in errors))
-        self.assertTrue(any('eligibleTools' in e for e in errors))
-        self.assertTrue(any('includeBuiltins: false' in e for e in errors))
-        self.assertTrue(any('ConcurrencyLimiter' in e for e in errors))
-        self.assertTrue(any('SoulUpdateTool' in e for e in errors))
-        self.assertTrue(any('ensureRequiredTables' in e for e in errors))
-        self.assertTrue(any('ManagedStorageSweeper' in e for e in errors))
-        self.assertTrue(any('TranscriptView.swift' in e for e in errors))
-        self.assertTrue(any('ChatBubbleView.swift' in e for e in errors))
-
-        self.swift('''actor NativeSubagentRunner {
-            static let forbiddenSubagentToolNames: Set<String> = [
-                NativeRuntime.researchSubtaskToolName, "soul_update", "ask_user",
-                "file_create", "memory_save", "memory_correct", "memory_forget"
-            ]
-            static func eligibleTools(from parent: [ToolDefinition]) -> [ToolDefinition] {
-                parent.filter {
-                    $0.agentExposable && $0.effect == .read && $0.confirmation == .never
-                        && !forbiddenSubagentToolNames.contains($0.name)
-                }
-            }
-            private static func withTimeout<T: Sendable>(_ d: Duration, op: @escaping @Sendable () async throws -> T) async throws -> T {
-                try await withThrowingTaskGroup(of: T.self) { group in
-                    group.addTask { try await op() }
-                    return try await group.next()!
-                }
-            }
-            func build() { _ = definitions(catalogue, includeBuiltins: false) }
-            func fanout() async throws {
-                try await withThrowingTaskGroup(of: Void.self) { group in
-                    group.addTask {
-                        try await ConcurrencyLimiter.globalLeafExecutionSlots.withCancellablePermit {
-                            await doWork()
-                        }
-                    }
-                }
-            }
-        }''', 'Packages/KulaCore/Sources/AgentHost/NativeSubagentRunner.swift')
-        self.swift('''public struct SoulUpdateTool {
-            let def = ToolDefinition(externallyExposable: false)
-        }''', 'Packages/KulaCore/Sources/Adapters/SoulUpdateTool.swift')
-        self.swift('''public enum Schema {
-            private static let suspendedDDL = """
-                CREATE TABLE IF NOT EXISTS suspended_agent_tasks (id TEXT);
-                """
-            public static let migrations: [String] = [suspendedDDL]
-            public static func ensureRequiredTables(_ db: Database) throws { try db.execute(suspendedDDL) }
-        }''', 'Packages/KulaCore/Sources/LocalStore/Schema.swift')
-        self.swift('''public enum ManagedStorageSweeper {
-            public static func sweep(_ store: LocalStore) { _ = try? SuspendedTaskStore(store).purgeExpired() }
-        }''', 'Packages/KulaCore/Sources/ToolService/ManagedStorageSweeper.swift')
-        self.swift('''struct Transcript {
-            func row() { _ = FormSnapshot(id: id, answers: [:], active: model.formIsActive(item.id)) }
-        }''', 'App/Sources/Agent/TranscriptView.swift')
-        self.swift('''struct ChatBubble {
-            func row() { _ = ChatReplyView(active: hasForm && model.formIsActive(item.id), submit: {}) }
-        }''', 'App/Sources/Agent/ChatBubbleView.swift')
-        self.assertEqual(rules.check_subagent_and_parallel_invariants(self.root), [])
 
 
 if __name__ == '__main__':

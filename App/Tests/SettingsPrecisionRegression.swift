@@ -32,13 +32,7 @@ extension SettingsInteractionRegression {
                         .settingsCardSurface()
                     }
                     section {
-                        ExternalMCPToolsHeader(app: app, state: MCPServerState(), id: "offline")
-                    } rows: {
-                        ExternalMCPToolsSection(app: app, state: MCPServerState(), id: "offline")
-                            .settingsCardRow().settingsCardSurface()
-                    }
-                    section {
-                        Text(L10n.text("技能目录"))
+                        Text(L10n.text("快捷脚本"))
                     } rows: {
                         SettingsDialogCard {
                             SettingsListAddRow {}.settingsCardRow()

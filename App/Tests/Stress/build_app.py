@@ -40,12 +40,11 @@ def compile_bundle(cache, configuration):
         command += ["-I", str(DERIVED / "SourcePackages/checkouts/swift-cmark" / folder / "include")]
     inputs = [p for p in sorted((ROOT / "App/Sources").rglob("*.swift")) if p.stem != "AskyApp"]
     if configuration == "Release":
-        # The voice suite needs @testable ToolService, unavailable in signed Release builds.
         inputs += [Path(__file__).parent / name for name in ("AppStress.swift", "InteractionStress.swift")]
         inputs.append(SHARED / "StressMetrics.swift")
     else:
         inputs += sorted(Path(__file__).parent.glob("*.swift"))
-        inputs += [SHARED / name for name in ("StressMetrics.swift", "StressFixtures.swift", "StressForms.swift")]
+        inputs += [SHARED / name for name in ("StressMetrics.swift", "StressFixtures.swift")]
     inputs += sorted(products.glob("*.o"))
     resources = [products / "Asky.app/Contents/Resources/Assets.car", products / "KulaCore_Contracts.bundle",
                  products / "SwiftMath_SwiftMath.bundle"]

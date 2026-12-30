@@ -7,7 +7,7 @@ import ToolService
 struct ScreenshotExtensionDescriptor: SettingsExtensionDescriptor {
     let id: SettingsExtensionID = .screenshot
     let titleKey = "截图"
-    let subtitleKey = "区域、窗口与长图截图，支持标注、贴图、取字和 AI 联动"
+    let subtitleKey = "区域、窗口与长图截图，支持标注、贴图和取字"
     var iconAsset: String { id.sidebarTab.iconAsset }
 
     func searchItems(app: AppModel, hubBreadcrumb: String) -> [SettingsSearchItem] {

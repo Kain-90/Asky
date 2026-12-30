@@ -45,7 +45,6 @@ TABLE_CASE_MAP = {
     'windowManagement': 'WindowManagement',
     'snippets': 'Snippets',
     'notepad': 'Notepad',
-    'quickActions': 'QuickActions',
     'commands': 'Commands',
     'onboarding': 'Onboarding',
 }
@@ -76,46 +75,6 @@ class HotspotRule:
 
 
 HOTSPOT_RULES: tuple[HotspotRule, ...] = (
-    HotspotRule(
-        id='H1-quick-actions',
-        title='Quick Actions selection, focus retention & non-activating glass',
-        patterns=(
-            r'^App/Sources/QuickActions/',
-            r'^Packages/KulaCore/Sources/ToolService/SelectionCopyTarget\.swift$',
-            r'^Packages/KulaCore/Sources/ToolService/ClipboardPasteTarget\.swift$',
-        ),
-        history='d268a75f, f63085ac, 5defbd84, 043ed131, eed336c0, e8d222eb, 7d876329, d16245b4',
-        checklist=(
-            'Verify non-activating panel keeps `matchesActiveAppearance` / `\\.matchesActiveGlassAppearance` synced so glass never renders washed-out.',
-            'Verify `CGEvent.tapCreateForPid` ignores `ClipboardPasteTarget.syntheticEventUserData` so pasted keystrokes do not recurse into the tap.',
-            'Verify Return keyUp consumes repeats and WeChat/Feishu selection/focus is preserved without triggering Send.',
-        ),
-        tests=(
-            '(cd Packages/KulaCore && swift test --filter ClipboardPasteTargetTests)',
-            'python3 App/Tests/run-launcher-window-regression.py --quick-actions',
-        ),
-    ),
-    HotspotRule(
-        id='H2-composer-and-chat-scroll',
-        title='AI Composer IME layout, header drag & transcript scroll stability',
-        patterns=(
-            r'^App/Sources/ComposerTextEditor\.swift$',
-            r'^App/Sources/AgentView\.swift$',
-            r'^App/Sources/Agent/.*\.swift$',
-            r'^App/Sources/ComposerCardViews\.swift$',
-            r'^App/Sources/ChatMarkdownView\.swift$',
-            r'^App/Sources/ChatTextSelection\.swift$',
-        ),
-        history='47873caf, 1931e4ff, 2a8886c1, 0f8e15b2, ed23f6bd, 2328d07f, bdf52801, b2e520da',
-        checklist=(
-            'Check single-line IME marked text does not trigger temporary wrap/height bounce or blank line on expand.',
-            'Keep `WindowDragArea()` + `.actionArrowCursor()` on the header and opaque backing on `SolidSurfaceContainerView`.',
-            'Sent attachment/note/image cards must stay flat (no `.shadow`, no hover lift/scale).',
-        ),
-        tests=(
-            'python3 App/Tests/run-agent-reply-regression.py',
-        ),
-    ),
     HotspotRule(
         id='H3-shortcuts',
         title='Global/plugin/local shortcut conflict checks & presets',
@@ -150,7 +109,7 @@ HOTSPOT_RULES: tuple[HotspotRule, ...] = (
         ),
         history='9b2b7ffc, fb2bb7fe, d82740e2, ddd7a929, 2e82a87e, 9f223602',
         checklist=(
-            'Closing a front window must not auto-promote a background Settings/AI window (`WindowPresentation.allowsAutomaticKeyPromotion`).',
+            'Closing a front window must not auto-promote a background Settings window (`WindowPresentation.allowsAutomaticKeyPromotion`).',
             'Keep native Settings corners, a clear sidebar backing, an opaque detail pane and on-demand toast overlays.',
         ),
         tests=(
@@ -165,7 +124,6 @@ HOTSPOT_RULES: tuple[HotspotRule, ...] = (
         patterns=(
             r'^App/Sources/SurfaceWindow\.swift$',
             r'^App/Sources/NativeGlassBackground\.swift$',
-            r'^App/Sources/AgentHeaderMenu\.swift$',
             r'^App/Sources/ChatBubbleMenu\.swift$',
             r'^App/Sources/Settings/Components/SettingsChoiceMenu\.swift$',
             r'^App/Sources/Settings/Components/SettingsMoreMenu\.swift$',
@@ -173,8 +131,6 @@ HOTSPOT_RULES: tuple[HotspotRule, ...] = (
             r'^App/Sources/LauncherActions\.swift$',
             r'^App/Sources/Screenshot/.*\.swift$',
             r'^App/Sources/SystemActions/SystemActionsMenuBarPanel\.swift$',
-            r'^App/Sources/ReminderBanner\.swift$',
-            r'^App/Sources/ProactiveReminders\.swift$',
         ),
         history='1922a561, 648651ef, 321c10d9, c7684fe3, d16245b4, dc772741, 871c107b',
         checklist=(
@@ -184,7 +140,6 @@ HOTSPOT_RULES: tuple[HotspotRule, ...] = (
         ),
         tests=(
             'python3 App/Tests/run-settings-regression.py',
-            'python3 App/Tests/run-launcher-window-regression.py --quick-actions',
             'python3 App/Tests/run-launcher-window-regression.py --screenshot-annotation',
         ),
     ),
@@ -195,7 +150,6 @@ HOTSPOT_RULES: tuple[HotspotRule, ...] = (
             r'^App/Sources/AppDialogModifier\.swift$',
             r'^App/Sources/AppDialogPresenter\.swift$',
             r'^App/Sources/Settings/Components/SettingsDialog\.swift$',
-            r'^App/Sources/ChatDeleteConfirmDialog\.swift$',
             r'^App/Sources/Launcher/SnippetForm\.swift$',
             r'^App/Sources/ContentPreviewWindow\.swift$',
         ),
@@ -206,7 +160,7 @@ HOTSPOT_RULES: tuple[HotspotRule, ...] = (
             'Keep icons on expanded menu rows and left-side footer actions except Cancel. Forms and right-side actions use text and shortcuts only. Confirmation dialogs omit top-right close buttons.',
         ),
         tests=(
-            'python3 App/Tests/run-settings-regression.py --model-delete-dialog',
+            'python3 App/Tests/run-settings-regression.py --dialog-surfaces',
             'python3 App/Tests/run-launcher-window-regression.py --file-preview',
             'python3 App/Tests/run-launcher-window-regression.py --snippets',
         ),
@@ -249,40 +203,6 @@ HOTSPOT_RULES: tuple[HotspotRule, ...] = (
         ),
     ),
     HotspotRule(
-        id='H8-link-preview-cards',
-        title='Link preview cards, Weibo avatars & scroll-anchor stability',
-        patterns=(
-            r'^App/Sources/ChatLinkCard\.swift$',
-            r'^App/Sources/ChatLinkService',
-            r'^Packages/KulaCore/Sources/ToolService/PublicFetchPolicy\.swift$',
-        ),
-        history='cdfc3a4f, 6315d4bb, 2d7483a9, 1eb53f56, 583e989e, de4f1f93, 7e5e9f6e',
-        checklist=(
-            'Preserve cached cover/avatar aspect dimensions across bitmap eviction so cards never jitter height while scrolling.',
-            'Only allow synthetic DNS answers (198.18.0.0/15 and 100.64.0.0/10) on the selected proxy route. Keep all other address checks on both routes.',
-        ),
-        tests=(
-            '(cd Packages/KulaCore && swift test --filter PublicFetchPolicy)',
-            'python3 App/Tests/run-agent-reply-regression.py',
-        ),
-    ),
-    HotspotRule(
-        id='H9-agent-prompts-and-tools',
-        title='Agent prompt discipline, citations, memory gating & tool loops',
-        patterns=(
-            r'^Packages/KulaCore/Sources/AgentHost/',
-            r'^Packages/KulaCore/Sources/Memory/',
-        ),
-        history='928ca3ba, 8067cee4, 756f20a5, 17604d67, af8fed4d, abe94b5c',
-        checklist=(
-            'Verify follow-up tool rounds do not leak transition bubbles and memory cards appear only on explicit user memory operations.',
-            'Verify search list items preserve source links and citations fold cleanly without stripping query parameters.',
-        ),
-        tests=(
-            '(cd Packages/KulaCore && swift test --filter AgentHostTests)',
-        ),
-    ),
-    HotspotRule(
         id='H10-localization-and-icons',
         title='8-language localization parity & command icon rules',
         patterns=(
@@ -318,9 +238,8 @@ HOTSPOT_RULES: tuple[HotspotRule, ...] = (
     ),
     HotspotRule(
         id='H13-external-mcp',
-        title='External MCP, OAuth & MCPGateway IPC',
+        title='MCPGateway IPC and the MCP bridge',
         patterns=(
-            r'^Packages/KulaCore/Sources/ToolService/ExternalMCP',
             r'^Packages/KulaCore/Sources/MCPGateway/',
             r'^Packages/KulaCore/Sources/MCPLink/',
             r'^MCPBridge/',
@@ -328,12 +247,9 @@ HOTSPOT_RULES: tuple[HotspotRule, ...] = (
         history='cc0100b5, a51aacf9, 272d7f8c, a321e353',
         checklist=(
             'Keep socket writes non-blocking and off the Swift cooperative pool. Evict idle connections.',
-            'Reject loopback and private-IP SSRF in proxy mode and on remote OAuth endpoints and redirects.',
-            'Block `cli_*` for read-only MCP. Require a local trust decision before accepting a remote `readOnlyHint`.',
-            'Terminate the entire stdio server process tree, including descendants of npx, uvx and shell wrappers.',
+            'Block `cli_*` for read-only MCP. Keep the server off until the user enables it.',
         ),
         tests=(
-            '(cd Packages/KulaCore && swift test --filter ExternalMCP)',
             '(cd Packages/KulaCore && swift test --filter MCPGateway)',
         ),
     ),
@@ -496,14 +412,6 @@ def collect_required_tests(matched_hotspots: list[tuple[HotspotRule, list[str]]]
 
     if any(f.endswith('.swift') or f.endswith('.strings') or f == 'project.yml' for f in changed_files):
         add('./scripts/check.sh')
-    if any(f in {'App/Sources/ChatForm.swift', 'App/Sources/ModelProviderPreset.swift',
-                 'App/Tests/ChatFormParserRegression.swift', 'App/Tests/ModelProviderRegression.swift',
-                 'App/Tests/run-agent-reply-regression.py'} for f in changed_files):
-        add('python3 App/Tests/run-agent-reply-regression.py --chat-form-parser --model-provider')
-    if any(f in {'App/Sources/ReminderBanner.swift', 'App/Sources/ProactiveReminders.swift',
-                 'App/Tests/ReminderBannerRegression.swift',
-                 'App/Tests/run-reminder-banner-regression.py'} for f in changed_files):
-        add('python3 App/Tests/run-reminder-banner-regression.py')
     for rule, _ in matched_hotspots:
         for cmd in rule.tests:
             add(cmd)

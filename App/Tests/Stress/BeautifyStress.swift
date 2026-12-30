@@ -102,7 +102,7 @@ extension VisualToolsStress {
         let callbacks = ScreenshotPinCallbacks(onEdit: { _, _, original, _, _, finish in
             edited = original?.image === image
             finish(.dismiss)
-        }, onCopy: { _ in }, onSave: { _, _ in }, onAskAI: { _, _ in })
+        }, onCopy: { _ in }, onSave: { _, _ in })
         let pin = ScreenshotPinWindowController(id: UUID(), image: image, artwork: source, label: nil,
             initialScreenRect: rect, callbacks: callbacks, makePanel: { _ in panel },
             onClose: { _ in closed += 1 }, onCloseAll: {})

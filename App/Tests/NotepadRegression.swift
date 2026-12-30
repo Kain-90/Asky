@@ -546,10 +546,6 @@ enum NotepadRegression {
         try require(model.selectedNoteID == original && model.canPerform(.forward), "Back navigation lost selection")
         model.perform(.forward)
         try require(model.selectedNoteID == copy && !model.canPerform(.forward), "Forward navigation lost selection")
-        var prompt = ""
-        model.onAddToChat = { prompt = $0 }
-        model.perform(.chat)
-        try require(prompt == source, "AI draft handoff must preserve the original note")
         model.perform(.back)
         if let copy { model.performDelete(id: copy) }
         try require(!model.canPerform(.forward), "Deleted notes must be removed from navigation history")
@@ -726,13 +722,13 @@ enum NotepadRegression {
             scrollView.layoutSubtreeIfNeeded()
             let wideCaret = try indicator(in: editor)
             let expectedX = editor.textContainerOrigin.x + container.lineFragmentPadding
-            try require(expectedX > AgentLayout.headerControlInset &&
+            try require(expectedX > FloatingHeaderLayout.headerControlInset &&
                         abs(wideCaret.frame.minX - expectedX) <= 2,
                         "Caret must follow the centered column on wide windows: caret=\(wideCaret.frame), expectedX=\(expectedX)")
             scrollView.setFrameSize(originalFrame.size)
             scrollView.layoutSubtreeIfNeeded()
             let margin = editor.textContainerOrigin.x + container.lineFragmentPadding
-            try require(abs(margin - AgentLayout.headerControlInset) < 0.5,
+            try require(abs(margin - FloatingHeaderLayout.headerControlInset) < 0.5,
                         "Narrowing the window must realign text with toolbar controls")
         }
         for picker in [NotepadModel.Picker.notes, .actions] {
@@ -762,7 +758,7 @@ enum NotepadRegression {
         try require(panel.canBecomeKey && panel.canBecomeMain, "NotepadPanel must become key and main")
         try require(!panel.styleMask.contains(.titled) && !panel.isOpaque && panel.backgroundColor == .clear,
                     "A system title bar or opaque window would cover the frosted surface")
-        try require(panel.contentView?.layer?.cornerRadius == AgentLayout.radius &&
+        try require(panel.contentView?.layer?.cornerRadius == FloatingHeaderLayout.radius &&
                     panel.contentView?.layer?.cornerCurve == .circular,
                     "Notepad must share the AI window shell radius and curve")
         guard let frosted = panel.contentView as? FrostedSurfaceContainerView else {
@@ -1053,7 +1049,7 @@ enum NotepadRegression {
                         L10n.text("有序列表", table: .notepad),
                         L10n.text("任务列表", table: .notepad),
                     ], "List menu titles must stay clean without inline shortcut text: \(anchor.itemTitles)")
-                    try require(initial.size == CGSize(width: 46, height: AgentLayout.headerControlSize),
+                    try require(initial.size == CGSize(width: 46, height: FloatingHeaderLayout.headerControlSize),
                                 "The list and chevron must share the entire glass capsule: \(initial)")
                     anchor.hoverAction?(true)
                     try await Task.sleep(for: .milliseconds(50))
@@ -1082,15 +1078,15 @@ enum NotepadRegression {
                 if mode.name == "edit", let editor = model.editor {
                     try require(editor.usesFindBar, "Find must stay inside the note")
                     let expectedTopInset = NotepadView.headerInset
-                    try require(expectedTopInset >= AgentLayout.headerControlInset + AgentLayout.headerControlSize + 12,
+                    try require(expectedTopInset >= FloatingHeaderLayout.headerControlInset + FloatingHeaderLayout.headerControlSize + 12,
                                 "Notepad header inset must keep breathing room below top buttons: \(expectedTopInset)")
                     try require(abs((editor.enclosingScrollView?.contentInsets.top ?? 0) - expectedTopInset) < 0.5,
                                 "Notepad editor scroll view top inset must match headerInset: \(String(describing: editor.enclosingScrollView?.contentInsets.top))")
                 }
                 if mode.name == "commands" || mode.name == "filtered-actions" {
                     let expected = NotepadView.actionsMenuFrame(in: renderSize, count: model.filteredActions.count)
-                    try require(expected.minX == AgentLayout.headerControlInset
-                                && expected.minY == AgentLayout.headerControlInset,
+                    try require(expected.minX == FloatingHeaderLayout.headerControlInset
+                                && expected.minY == FloatingHeaderLayout.headerControlInset,
                                 "Actions menu must anchor to the top-left button instead of centering: \(expected)")
                     if let searchField = descendant(NSTextField.self, in: host) {
                         let rect = searchField.convert(searchField.bounds, to: host)
@@ -1117,8 +1113,8 @@ enum NotepadRegression {
                     try require(trafficLights.isEmpty, "Notepad must not render macOS traffic light buttons")
 
                     let leftButtonPoint = NSPoint(
-                        x: AgentLayout.headerControlInset + AgentLayout.headerControlSize / 2,
-                        y: view.bounds.height - AgentLayout.headerControlInset - AgentLayout.headerControlSize / 2
+                        x: FloatingHeaderLayout.headerControlInset + FloatingHeaderLayout.headerControlSize / 2,
+                        y: view.bounds.height - FloatingHeaderLayout.headerControlInset - FloatingHeaderLayout.headerControlSize / 2
                     )
                     let leftHit = view.hitTest(leftButtonPoint)
                     try require(leftHit === host || leftHit?.isDescendant(of: host) == true,
@@ -1132,15 +1128,15 @@ enum NotepadRegression {
                     }
                     let dragFrame = descendant(WindowSnapDragArea.DragView.self, in: host).map { $0.convert($0.bounds, to: host) } ?? .zero
                     try require(dragFrame.width > 0
-                                && dragFrame.minX >= AgentLayout.headerControlInset + AgentLayout.headerControlSize - 0.5
-                                && dragFrame.maxX <= host.bounds.width - AgentLayout.headerControlInset - 3 * AgentLayout.headerControlSize + 0.5,
+                                && dragFrame.minX >= FloatingHeaderLayout.headerControlInset + FloatingHeaderLayout.headerControlSize - 0.5
+                                && dragFrame.maxX <= host.bounds.width - FloatingHeaderLayout.headerControlInset - 3 * FloatingHeaderLayout.headerControlSize + 0.5,
                                 "Dragging the title must sit between left menu and right 3 buttons: \(dragFrame)")
                     try require(dragFrame.height >= NotepadView.headerInset - 1,
                                 "Header drag area must span the full top chrome inset (including top padding): \(dragFrame)")
                     // Top padding above title, title center, below title, and top-left margin must all hit drag views (not the text view).
                     for pt in [
                         NSPoint(x: host.bounds.midX, y: host.bounds.height - 4),
-                        NSPoint(x: host.bounds.midX, y: host.bounds.height - AgentLayout.headerControlInset - AgentLayout.headerControlSize / 2),
+                        NSPoint(x: host.bounds.midX, y: host.bounds.height - FloatingHeaderLayout.headerControlInset - FloatingHeaderLayout.headerControlSize / 2),
                         NSPoint(x: host.bounds.midX, y: host.bounds.height - NotepadView.headerInset + 4),
                         NSPoint(x: 6, y: host.bounds.height - 6),
                     ] {
@@ -1200,7 +1196,7 @@ enum NotepadRegression {
                     let left = editor.textContainerOrigin.x + container.lineFragmentPadding
                     let right = editor.bounds.width - editor.textContainerOrigin.x - container.containerSize.width
                         + container.lineFragmentPadding
-                    try require(abs(left - AgentLayout.headerControlInset) <= 1 && abs(left - right) <= 1,
+                    try require(abs(left - FloatingHeaderLayout.headerControlInset) <= 1 && abs(left - right) <= 1,
                                 "Heading and body margins must align with the toolbar on both sides")
                     try require(!editor.subviews.contains { $0 is NotepadBlockControls.Button },
                                 "Headings must have no buttons in the editor margin")
@@ -1213,7 +1209,7 @@ enum NotepadRegression {
                     let right = editor.textContainerOrigin.x + container.containerSize.width - padding
                     let contentWidth = right - left
                     let rightMargin = editor.bounds.width - right
-                    try require(left > AgentLayout.headerControlInset &&
+                    try require(left > FloatingHeaderLayout.headerControlInset &&
                                 abs(editor.textContainerInset.width - expectedInset) < 0.5,
                                 "Wide note must compute centered horizontal inset: actual=\(editor.textContainerInset.width), expected=\(expectedInset)")
                     try require(abs(contentWidth - NotepadTextView.maxContentWidth) <= 1,
@@ -2471,7 +2467,7 @@ enum NotepadRegression {
         launcher.inputText = "Today"
         try require(launcher.notepadSearchRows.map(\.id) == [todayNote.id],
                     "Query in Search Notes must filter notes live")
-        launcher.submit(.executeSelection)
+        launcher.submit()
         try require(openedNoteIDs == [todayNote.id] && hideCount == 1,
                     "Submitting a selected note must hide Launcher and open that exact note")
 
@@ -2493,7 +2489,7 @@ enum NotepadRegression {
         launcher.inputText = "no-such-note-xyz"
         try require(launcher.notepadSearchRows.isEmpty && launcher.primaryLauncherAction?.title == "新建笔记",
                     "Empty Search Notes results must offer 新建笔记 as primary action")
-        launcher.submit(.executeSelection)
+        launcher.submit()
         try require(openedCommands == [.create],
                     "Submitting empty Search Notes must trigger create note")
 

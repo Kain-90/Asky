@@ -93,7 +93,7 @@ private enum LauncherFileSearchRegression {
                                       userInfo: [NSLocalizedDescriptionKey: "Root search must not inline files when showFilesInRootSearch is off"])
                     }
                     model.selection = entryIndex
-                    model.submit(.executeSelection)
+                    model.submit()
                     guard model.filter == .files, model.inputText == expected.lastPathComponent,
                           model.results.contains(where: { $0.source == .file && $0.target.identifier == expected.path }) else {
                         throw NSError(domain: "LiveFileSearch", code: 12,

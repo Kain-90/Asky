@@ -64,9 +64,6 @@ enum SettingsInteractionRegression {
         let plugin = InstalledPlugin(manifest: try JSONDecoder().decode(PluginManifest.self, from: manifest.canonicalData()),
                                      repository: home.path, commit: "fixture", enabled: false, configuration: [:])
         store.setCodableSetting("plugins.installed", [plugin])
-        let external = ExternalMCPServerConfig(id: "offline", name: "Offline", enabled: false, kind: .remote,
-                                              url: "https://example.invalid/mcp")
-        store.setCodableSetting("external.mcp.servers", [external])
         let app = try AppModel(root: store.root)
         guard app.keychain.isIsolated, !app.cloudSync.preferences.isEnabled else { throw Failure("iCloud must stay disabled") }
         let router = app.settingsRouter
@@ -142,8 +139,8 @@ enum SettingsInteractionRegression {
     }
 
     static func permissions(_ store: LocalStore) async throws {
-        let enabled: [SystemPermission] = [.accessibility, .screenRecording, .contacts, .microphone, .automation]
-        let disabled: [SystemPermission] = [.calendar, .reminders, .speechRecognition, .fullDiskAccess]
+        let enabled: [SystemPermission] = [.accessibility, .screenRecording, .contacts, .automation]
+        let disabled: [SystemPermission] = [.calendar, .reminders, .fullDiskAccess]
         var states = Dictionary(uniqueKeysWithValues: enabled.map { ($0, PermissionState.authorized) })
         states[.automation] = .perTarget
         var requests: [SystemPermission] = []
@@ -263,7 +260,7 @@ enum SettingsInteractionRegression {
             store.codableSetting(CloudSyncPreferences.storageKey, as: CloudSyncPreferences.self)
         }
         for (set, key) in [(actions.setSyncNotepad, \CloudSyncPreferences.syncNotepad),
-                           (actions.setSyncSnippets, \.syncSnippets), (actions.setSyncMemory, \.syncMemory),
+                           (actions.setSyncSnippets, \.syncSnippets),
                            (actions.setSyncSettings, \.syncSettings)] {
             let before = toast.presentationCount
             set(false)
@@ -296,21 +293,7 @@ enum SettingsInteractionRegression {
         guard toast.presentationCount == before + 1, !sync.preferences.isEnabled, persisted()?.isEnabled == false
         else { throw Failure("Sync preflight rollback") }
         toast.dismiss()
-        print("PASS iCloud silent refresh, five silent disables, superseded enable, five rollbacks and two manual failures")
-    }
-
-    static func externalMCPFeedback(_ app: AppModel) async throws {
-        // A removed server makes both writes throw without opening a connection.
-        let toast = app.settingsToast
-        for tool in [nil, "fixture"] {
-            let before = toast.presentationCount
-            await MCPServerState.setEnabled(false, app: app, id: "removed", tool: tool)
-            guard toast.presentationCount == before else { throw Failure("MCP disable") }
-            await MCPServerState.setEnabled(true, app: app, id: "removed", tool: tool)
-            guard toast.presentationCount == before + 1, toast.current?.kind == .error else { throw Failure("MCP enable") }
-            toast.dismiss()
-        }
-        print("PASS external MCP server and tool write failures, silent disable and single enable error")
+        print("PASS iCloud silent refresh, four silent disables, superseded enable, five rollbacks and two manual failures")
     }
 
     static func shortcutRefresh(_ app: AppModel) async throws {
@@ -340,7 +323,6 @@ enum SettingsInteractionRegression {
         let toast = app.settingsToast
         try await loginFeedback()
         try await syncFeedback()
-        try await externalMCPFeedback(app)
         try await shortcutRefresh(app)
         let previous = app.settingsLoginItem
         let appearance = app.preferences.appearance
@@ -879,7 +861,7 @@ enum SettingsInteractionRegression {
                 guard aliases().contains(alias) else { throw Failure("Alias \(term) -> \(aliases())") }
             }
             try await filter("Space")
-            guard Set(recorders().map(\.label)) == [app.preferences.launcherHotKey.label, app.preferences.voiceInputHotKey.label]
+            guard Set(recorders().map(\.label)) == [app.preferences.launcherHotKey.label]
             else { throw Failure("Space filter") }
             try await filter("⌃⇧ W")
             guard aliases() == ["sw"] else { throw Failure("Window binding") }
@@ -943,9 +925,7 @@ enum SettingsInteractionRegression {
         for (id, destination) in [
             ("about-author", SettingsDestination.tab(.about, highlightID: "about-author")),
             ("cmd-search-script-history", .tab(.scriptCommands, highlightID: "command-script-history")),
-            ("cmd-search-script-create", .tab(.scriptCommands, highlightID: "command-script-create")),
-            ("skill-directories", .tab(.aiCapabilities, highlightID: "skill-directories")),
-            ("agent-instructions", .tab(.agent, highlightID: "agent-instructions"))
+            ("cmd-search-script-create", .tab(.scriptCommands, highlightID: "command-script-create"))
         ] where !items.contains(where: { $0.id == id && $0.destination == destination }) {
             throw Failure("Invalid route " + id)
         }
@@ -969,7 +949,7 @@ enum SettingsInteractionRegression {
                 router.searchQuery.isEmpty && router.selectedTab == expected.selectedTab &&
                     router.selectedPlugin?.id == expected.selectedPlugin?.id &&
                     (expected.selectedTab != .shortcuts || anchor == nil || router.shortcutScope == expected.shortcutScope) &&
-                    router.extensionPath == expected.extensionPath && router.dataAndMCPPath == expected.dataAndMCPPath
+                    router.extensionPath == expected.extensionPath && router.mcpPath == expected.mcpPath
             }
             let selected = SettingsTab.allCases.filter { router.isSidebarTabSelected($0) }
             guard selected == (expected.selectedPlugin == nil ? [expected.selectedTab] : []) else {
@@ -979,10 +959,6 @@ enum SettingsInteractionRegression {
                 let nonce = router.highlightNonce
                 do { try await wait("mounted " + anchor) { mounted[nonce] == anchor } }
                 catch { failures.append(item.id + " -> " + anchor); print("MISS \(item.id) \(anchor)") }
-            }
-            if case .agent(let route) = item.destination {
-                let id = route == .soul ? "soulMarkdownEditor" : "memoryIndexEditor"
-                try await wait(id) { views(NSTextView.self, root).contains { $0.accessibilityIdentifier() == id } }
             }
             if item.id == "system-actions-menubar-items" ||
                 (item.id.hasPrefix("plugin-field/") && !item.id.contains("/cmd-")) {
@@ -1058,28 +1034,7 @@ enum SettingsInteractionRegression {
         try await tab(.permissions, app, root)
         let permissionsRefresh = try await checkHeader("permissions-refresh", root)
         try await click("permissions-refresh", root)
-        try await tab(.agent, app, root)
-        app.settings.agentCustomInstructions = "Original"
-        for soul in [true, false] {
-            let id = soul ? "soulMarkdownEditor" : "memoryIndexEditor"
-            try await click(soul ? "agent-card-soul" : "agent-card-memory", root)
-            var editor: NSTextView?
-            try await wait(id) {
-                editor = views(NSTextView.self, root).first { $0.accessibilityIdentifier() == id }
-                return editor != nil
-            }
-            let replacement = soul ? "Changed instructions" : "Memory fixture"
-            editor?.string = soul ? app.memory.readSoul().replacingOccurrences(of: "Original", with: replacement) : replacement
-            editor?.didChangeText()
-            try await wait("autosave " + id) {
-                if soul { return app.memory.readSoul().contains(replacement) && app.settings.agentCustomInstructions == replacement }
-                return app.memory.read().contains(replacement)
-            }
-            try await click("settings-subpage-back", root)
-            try await pause(300)
-            print("EDITOR \(id) autosaved")
-        }
-        try await tab(.dataAndMCP, app, root)
+        try await tab(.mcp, app, root)
         let savedFolders = app.settings.notesFolders
         let sources = app.settings.enabledSources
         app.settings.enabledSources.remove(.notes)
@@ -1099,35 +1054,12 @@ enum SettingsInteractionRegression {
         try await click("settings-subpage-back", root)
         app.settings.notesFolders = savedFolders
         app.settings.enabledSources = sources
-        try await tab(.mcp, app, root)
-        try await click("add-external-mcp", root)
-        try await click("settings-subpage-back", root)
-        try await click("edit-external-mcp-offline", root)
-        try await wait("edit external MCP") { router.dataAndMCPPath == [.editExternalMCP(id: "offline")] }
-        try await checkSubpageHeader(root)
-        try await checkHeader("external-mcp-delete", root)
-        try await click("settings-subpage-back", root)
-        try await click("settings-asky-mcp", root)
         try await click("mcp-connect", root)
         try await closeDialog(root)
         try await click("settings-more-menu-trigger", root)
         try await click("settings-more-menu-item-0", root)
         try await closeDialog(root)
-        try await click("settings-subpage-back", root)
         print("MCP connect and details")
-        try await tab(.model, app, root)
-        ModelProfileEditorDialog.offlineFixture = ("fixture", "synthetic")
-        defer { ModelProfileEditorDialog.offlineFixture = nil }
-        try await click("model-profile-add", root)
-        try await saveModel("fixture", app, root)
-        let id = app.modelProfileCatalog.activeID
-        ModelProfileEditorDialog.offlineFixture = ("edited", "synthetic")
-        try await click("settings-more-menu-trigger", root)
-        try await click("settings-more-menu-item-0", root)
-        try await saveModel("edited", app, root)
-        guard id != nil, id == app.modelProfileCatalog.activeID, app.modelProfileCatalog.profiles.count == 1
-            else { throw Failure("Model edit did not preserve identity") }
-        print("MODEL add and edit")
         try await tab(.backup, app, root)
         let url = app.store.root.appending(path: "backup.json")
         SettingsFileSelectionFixture.url = url
@@ -1158,23 +1090,7 @@ enum SettingsInteractionRegression {
         print("BACKUP export, preview, partial and full import")
     }
 
-    static func saveModel(_ name: String, _ app: AppModel, _ root: NSView) async throws {
-        var confirm: NSButton?
-        try await wait("save model " + name) {
-            guard let overlay = views(SettingsDialogOverlay.self, root).first else { return false }
-            confirm = views(NSButton.self, overlay).first { $0.keyEquivalent == "\r" && $0.isEnabled }
-            return confirm != nil
-        }
-        confirm?.performClick(nil)
-        try await wait("saved " + name) { views(SettingsDialogOverlay.self, root).isEmpty }
-        guard let profile = app.modelProfileCatalog.profiles.first(where: { $0.configuration.modelName == name }),
-              try app.keychain.read(account: profile.configuration.credentialRef) == "synthetic"
-            else { throw Failure("Isolated model save " + name) }
-    }
-
     static func onboarding(_ app: AppModel) async throws {
-        ModelProfileEditorDialog.offlineFixture = ("onboarding", "synthetic")
-        defer { ModelProfileEditorDialog.offlineFixture = nil }
         let launcher = LauncherController(model: LauncherModel(app: app, searchProviders: []))
         let controller = OnboardingWindowController(app: app, launcher: launcher)
         var requests: [SystemPermission] = []
@@ -1197,10 +1113,6 @@ enum SettingsInteractionRegression {
                 if index == 0 && step == .permissions {
                     try await click("onboarding-accessibility", root)
                     try await click("onboarding-full-disk", root)
-                }
-                if index == 0 && step == .ai {
-                    try await click("onboarding-add-provider", root)
-                    try await saveModel("onboarding", app, root)
                 }
             }
             try await click(index.isMultiple(of: 2) ? "onboarding-next" : "onboarding-close", root)

@@ -21,7 +21,6 @@ sdk = subprocess.check_output(["xcrun", "--sdk", "macosx", "--show-sdk-path"], e
 
 mode = "gui-crash-smoke"
 for flag, name in [
-    ("--reminder-banner", "reminder-banner"),
     ("--hot-key", "hot-key"),
     ("--launcher-search-field", "launcher-search-field"),
     ("--outside-click-dismissal", "outside-click-dismissal"),
@@ -46,10 +45,9 @@ if mode == "hot-key":
     subprocess.run([str(binary)], env=environment, cwd=root, check=True)
     sys.exit(0)
 
-# Full app-linked suites: GUICrashSmokeRegression, ReminderBannerRegression, LauncherSearchFieldRegression, OutsideClickDismissalRegression
+# Full app-linked suites: GUICrashSmokeRegression, LauncherSearchFieldRegression, OutsideClickDismissalRegression
 test_map = {
     "gui-crash-smoke": ("GUICrashSmokeRegression.swift", "GUICrashSmokeRegression", "gui-crash-smoke-regression"),
-    "reminder-banner": ("ReminderBannerRegression.swift", "ReminderBannerRegression", "reminder-banner-regression"),
     "launcher-search-field": ("LauncherSearchFieldRegression.swift", "LauncherSearchFieldRegression", "launcher-search-field-regression"),
     "outside-click-dismissal": ("OutsideClickDismissalRegression.swift", "OutsideClickDismissalRegression", "outside-click-dismissal-regression"),
 }
@@ -74,16 +72,7 @@ use_built_app = links.exists() and app.exists() and all(
     path.stat().st_mtime <= app.stat().st_mtime for path in sources
 )
 
-if mode == "reminder-banner":
-    if use_built_app:
-        test_path = root / "App/Tests/ReminderBannerRegression.swift"
-    else:
-        staged = root / "build/ReminderBannerRegressionStaged.swift"
-        staged.parent.mkdir(parents=True, exist_ok=True)
-        text = (root / "App/Tests/ReminderBannerRegression.swift").read_text(encoding="utf-8")
-        staged.write_text(text.replace("@testable import Asky\n", ""), encoding="utf-8")
-        test_path = staged
-elif mode in ("launcher-search-field", "outside-click-dismissal"):
+if mode in ("launcher-search-field", "outside-click-dismissal"):
     if use_built_app:
         staged = root / f"build/{app_name}Staged.swift"
         staged.parent.mkdir(parents=True, exist_ok=True)

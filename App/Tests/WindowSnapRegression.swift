@@ -177,11 +177,7 @@ private enum WindowSnapRegression {
         try await check(settings, at: 90, belowTop: 27)
         try await check(settings, at: 440, belowTop: 27)
         try simulateDrag(settings, placement: .settings)
-        let controller = AgentWindowController(model: AgentModel(app: app), presentation: WindowPresentation())
-        controller.prewarmIfNeeded()
-        guard let agent = controller.window else { throw CocoaError(.coderValueNotFound) }
-        try await Task.sleep(for: .milliseconds(100))
-        let owners = [settings, agent]
+        let owners = [settings]
         for window in owners { try checkDisplays(window) }
         let ineligible = owners.filter { window in
             let behavior = window.collectionBehavior

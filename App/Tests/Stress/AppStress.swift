@@ -57,20 +57,14 @@ extension AppStress {
             try run.export()
             return
         }
-        var conversation = ""
         if run.suite == "clipboard" {
             try await Task.detached { try StressFixtures.clipboard(db, full: full) }.value
-        } else if run.suite == "transcript" {
-            conversation = try await Task.detached { try StressFixtures.conversation(db, full: full) }.value
         }
         let providers = run.suite == "launcher" ? StressProvider.sources.map(StressProvider.init) : []
-        if ["voice", "parallel", "table", "ask", "scripts"].contains(run.suite) {
+        if ["table", "scripts"].contains(run.suite) {
             switch run.suite {
             case "scripts": try await run.scripts(app)
-            case "voice": try await run.voice()
-            case "parallel": try await run.parallel(app, chunks: full ? 600 : 120, measure: true)
-            case "table": try await run.tablePreview()
-            default: try await run.screenshotAsk(app)
+            default: try await run.tablePreview()
             }
             guard !NSApp.isActive, !NSApp.windows.contains(where: \.isVisible) else { throw StressFailure("Visible panel") }
             try run.export()
@@ -81,9 +75,6 @@ extension AppStress {
         switch run.suite {
         case "clipboard": close = try await run.clipboard(app)
         case "launcher": close = try await run.launcher(app, providers)
-        case "stream": close = try await run.stream()
-        case "emoji": close = try await run.emoji()
-        case "transcript": close = try await run.transcript(app, conversation)
         default: throw StressFailure("Unknown App workload")
         }
         let immediate = footprint()
@@ -279,86 +270,12 @@ extension StressRun {
         return teardown(window)
     }
 
-    func stream() async throws -> Double {
-        let stream = ReplyBubbleStream()
-        let window = panel(ChatMarkdownView(text: "", isStreaming: true))
-        guard let host = window.contentView as? NSHostingView<ChatMarkdownView> else {
-            throw StressFailure("Missing Markdown host")
-        }
-        let block = StressFixtures.markdown + "\n" + String(repeating: "Analysis and evidence. ", count: 45) + "\n\n"
-        let source = String(repeating: block, count: 30720 / block.utf8.count + 1)
-        let chunks = full ? 240 : 80
-        let parts = (1...chunks).map { String(source.prefix(source.count * $0 / chunks)) }
-        try await sample("chunk", count: chunks, interval: full ? 10 : 15) { i in
-            stream.receive(parts[i], responseID: "reply")
-            // Force every prefix through the renderer, independently of typewriter coalescing.
-            host.rootView = ChatMarkdownView(text: parts[i], isStreaming: true)
-            try draw(window)
-        }
-        try await sample("final", count: 1) { _ in
-            stream.finish([ChatItem(id: "reply", kind: .assistant, text: source)])
-            host.rootView = ChatMarkdownView(text: source)
-            try draw(window)
-        }
-        stream.reset()
-        return teardown(window)
-    }
-
-    func emoji() async throws -> Double {
-        var window: NSPanel!
-        var state: ChatEmojiPickerScrollState!
-        try await sample("open", count: 1) { _ in
-            let initial = ChatUserReactionCatalog.categories[0].id
-            state = ChatEmojiPickerScrollState(initialCategoryID: initial)
-            window = panel(ChatEmojiGridScrollView(selectedEmoji: nil, accentColor: .blue,
-                initialCategoryID: initial, scrollState: state, onSelect: { _ in }), width: 340, height: 360)
-            try draw(window)
-        }
-        let categories = ChatUserReactionCatalog.categories
-        guard state.scrollToCategoryHandler != nil else { throw StressFailure("Unbound emoji grid") }
-        try await sample("category", count: categories.count * (full ? 6 : 1)) { i in
-            state.selectCategory(categories[(i + 1) % categories.count].id, animated: false)
-            try draw(window)
-        }
-        try await sample("scroll", count: full ? 180 : 30) { try scroll(window, step: $0) }
-        return teardown(window)
-    }
-
-    func transcript(_ app: AppModel, _ conversation: String) async throws -> Double {
-        let model = AgentModel(app: app)
-        let popover = ChatBubblePopoverController()
-        let composer = ComposerCompactState()
-        func view() -> Transcript {
-            Transcript(model: model, bottomInset: 0, bubblePopover: popover, composerCompact: composer)
-        }
-        var window: NSPanel!
-        try await sample("open", count: 1) { _ in
-            model.open(conversation)
-            window = panel(view())
-            try draw(window)
-        }
-        guard let host = window.contentView as? NSHostingView<Transcript> else {
-            throw StressFailure("Missing transcript host")
-        }
-        try await sample("history", count: full ? 12 : 3) { _ in
-            model.loadOlder()
-            host.rootView = view()
-            try draw(window)
-        }
-        guard model.items.count == AgentModel.window else { throw StressFailure("Transcript window not full") }
-        try await sample("scroll", count: full ? 60 : 10) { try scroll(window, step: $0) }
-        model.open(nil)
-        return teardown(window)
-    }
 }
 
 extension StressRun {
     func soak(_ app: AppModel) async throws {
         let db = app.store
-        let conversation = try await Task.detached {
-            try StressFixtures.clipboard(db, full: false)
-            return try StressFixtures.conversation(db, full: false)
-        }.value
+        try await Task.detached { try StressFixtures.clipboard(db, full: false) }.value
         let providers = StressProvider.sources.map(StressProvider.init)
         let probe = StressProbe(ping: true)
         var times = [Double]()
@@ -366,22 +283,8 @@ extension StressRun {
         var details = [String: Double]()
         for cycle in 1...(full ? 20 : 6) {
             let start = Tick.now
-            try await cycleWindows(app, providers, conversation, cycle)
-            if suite == "mixed" {
-                try await parallel(app, chunks: 48, measure: false)
-                let path = root.appending(path: "forms-\(cycle)")
-                try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
-                    DispatchQueue.global(qos: .userInitiated).async { @Sendable in
-                        done.resume(with: Result { _ = try formCycle(root: path, count: 3) })
-                    }
-                }
-                if cycle.isMultiple(of: 2) {
-                    try previewCycle()
-                } else {
-                    try await voiceSession(.dedicated, mode: cycle % 3)
-                    try await glow(cycle)
-                }
-            }
+            try await cycleWindows(app, providers, cycle)
+            if suite == "mixed" { try previewCycle() }
             times.append(elapsed(start))
             try await Task.sleep(for: .milliseconds(250))
             guard !NSApp.windows.contains(where: \.isVisible) else { throw StressFailure("Visible panel") }
@@ -418,8 +321,7 @@ extension StressRun {
                                         "cpuPercent": cpuMs * 100 / ms]))
     }
 
-    private func cycleWindows(_ app: AppModel, _ providers: [StressProvider],
-                              _ conversation: String, _ cycle: Int) async throws {
+    private func cycleWindows(_ app: AppModel, _ providers: [StressProvider], _ cycle: Int) async throws {
         let clipboard = ClipboardController(app: app, pasteTargetProvider: { .unavailable })
         let clips = clipboard.preparePanel()
         try await loaded(clipboard)
@@ -441,15 +343,6 @@ extension StressRun {
         try draw(search)
         launcher.coordinator.cancel()
         _ = teardown(search)
-
-        let agent = AgentModel(app: app)
-        agent.open(conversation)
-        let chat = panel(Transcript(model: agent, bottomInset: 0, bubblePopover: ChatBubblePopoverController(),
-                                    composerCompact: ComposerCompactState()))
-        try draw(chat)
-        try scroll(chat, step: cycle)
-        agent.open(nil)
-        _ = teardown(chat)
 
         let notes = NotepadModel(store: app.store)
         let note = panel(NotepadView(model: notes, deleteNote: { _ in }))

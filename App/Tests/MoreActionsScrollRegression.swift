@@ -58,32 +58,10 @@ enum MoreActionsScrollRegression {
         return clip.bounds.minY != before
     }
 
-    @Observable @MainActor final class MentionState {
-        var index = 0
-        var revision = 0
-    }
-
-    struct MentionFixture: View {
-        let options: [AgentCapabilityOption]
-        @Bindable var state: MentionState
-        var body: some View {
-            ComposerCapabilityMentionMenu(options: options, selectedIndex: $state.index,
-                                          scrollRevision: state.revision, onSelect: { _ in })
-        }
-    }
-
     /// The unordered window renders the production controls. No events are posted to the system.
     static func checkFocus(_ app: AppModel, dark: Bool, wheelDelivery: Bool) async throws {
-        let options = AgentCapabilityCatalog.availableOptions(
-            enabledSources: Set(AgentCapabilityCatalog.mentionOrder), webSearchEnabled: true, advisorReadsMessages: true)
-        let state = MentionState()
-        try await exercise("mention", MentionFixture(options: options, state: state), dark: dark, wheelDelivery: wheelDelivery,
-            size: CGSize(width: AgentMenuLayout.width, height: ComposerCapabilityMentionMenu.height(for: options.count)),
-            count: options.count, index: { state.index }) { delta in
-            state.index += delta
-            state.revision += 1
-        }
-        let items = options.enumerated().map { SettingsChoiceOption(id: $0.offset, title: $0.element.title) }
+        let options = (0..<18).map { "Option \($0)" }
+        let items = options.enumerated().map { SettingsChoiceOption(id: $0.offset, title: $0.element) }
         let choice = SettingsChoiceOverlayModel(options: items, selectedIndex: 0,
             triggerRect: CGRect(x: 40, y: 30, width: 220, height: 32), containerSize: CGSize(width: 360, height: 320),
             topInset: 0, searchable: true, onSelect: { _ in }, onRequestClose: {})
@@ -119,14 +97,6 @@ enum MoreActionsScrollRegression {
                 index: { choice.keyboardNavigationActive ? choice.highlightedIndex : choice.lastHoveredID ?? -1 },
                 move: choice.moveHighlight)
         }
-        let names = items.map(\.title)
-        let menu = ModelPickerMenu(selected: names, preset: nil, apply: { _ in })
-        menu.expanded = true
-        menu.move(1)
-        let picker = ModelPickerOverlay(menu: menu, triggerRect: trigger, containerSize: size,
-                                        topInset: 0, load: { names })
-        try await exercise("model", picker, dark: false, wheelDelivery: wheelDelivery, size: size, count: names.count,
-                           index: { menu.highlighted.flatMap(names.firstIndex(of:)) ?? -1 }, move: menu.move)
     }
 
     static func exercise<V: View>(_ name: String, _ view: V, dark: Bool, wheelDelivery: Bool, size: CGSize,
@@ -186,7 +156,7 @@ enum MoreActionsScrollRegression {
             let spec = blur(host) ?? ScrollEdgeBlurSpec()
             print("\(name) \(phase) row=\(index()) offset=\(clip.bounds.minY)/\(limit) viewport=\(clip.bounds.height) " +
                   "blur=\(spec.topMaxRadius)/\(spec.bottomMaxRadius) elasticity=\(scroll.verticalScrollElasticity.rawValue)")
-            guard ["mention", "choice", "more"].contains(name),
+            guard ["choice", "more"].contains(name),
                   let folder = ProcessInfo.processInfo.environment["ASKY_MENU_CAPTURES"] else { return }
             try await Task.sleep(for: .milliseconds(200))
             // Re-rasterize drawing layers at 2× even when the attached display is 1×.
@@ -217,7 +187,7 @@ enum MoreActionsScrollRegression {
                 let expected = delta == 1 ? step : count - 1 - step
                 precondition(index() == expected)
                 assertClear(expected)
-                if delta == 1 && step == (name == "mention" ? 6 : 5) { try await capture("near") }
+                if delta == 1 && step == 5 { try await capture("near") }
             }
             assertEdge(bottom: delta == 1)
             try await capture(delta == 1 ? "bottom" : "top")
@@ -402,20 +372,6 @@ enum MoreActionsScrollRegression {
             precondition(!expanded)
         }
 
-        for preset in [QuickAction.Preset.summarize, .translate] {
-            let action = QuickActionForm(app.preferences.quickActions.actions.first { $0.preset == preset }!)
-            action.draft.prompt = form.draft.script
-            model.activeForm = .quickAction(action)
-            try await settle()
-            let underlying = scrollViews(in: host)
-            precondition(!underlying.isEmpty)
-            model.isAppMenuPresented = true
-            try await settle()
-            guard let menu = trackingViews(host).first?.enclosingScrollView else { fatalError("Missing AI action menu") }
-            try await checkMenu("AI \(preset)", menu, at: point, over: underlying)
-            model.closeAppMenu()
-        }
-
         model.activeForm = nil
         model.inputState.replaceRawQuery("test", keywords: app.keywords)
         model.results = (0..<20).map { index in
@@ -463,7 +419,7 @@ enum MoreActionsScrollRegression {
         overlay.layoutSubtreeIfNeeded()
         try await Task.sleep(for: .milliseconds(200))
         let rect = menu.placement.menuRect
-        precondition(rect.width == AgentMenuLayout.width && rect.height == SettingsChoiceLayout.maxMenuHeight)
+        precondition(rect.width == GlassMenuLayout.width && rect.height == SettingsChoiceLayout.maxMenuHeight)
         guard let scroll = scrollView(in: overlay), let document = scroll.documentView else {
             throw CocoaError(.coderValueNotFound)
         }

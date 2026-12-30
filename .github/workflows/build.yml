@@ -14,8 +14,9 @@ concurrency:
 
 jobs:
   core:
-    runs-on: macos-26
-    timeout-minutes: 60
+    # A different runner pool from the app job, so a shortage of arm64 machines stops only one of them.
+    runs-on: macos-15-intel
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Use the newest installed Xcode
@@ -30,7 +31,7 @@ jobs:
 
   app:
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Use the newest installed Xcode

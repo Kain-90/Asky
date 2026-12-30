@@ -182,7 +182,7 @@ private enum LauncherFilterSearchRegression {
             model.inputText = trigger.uppercased()
             try require(model.results.first?.target == TargetRef(kind: "search-command", identifier: id),
                         "exact trigger must put the category command first: \(trigger)")
-            model.submit(.executeSelection)
+            model.submit()
             try require(model.filter == category && model.hasScope && model.inputText.isEmpty,
                         "Return must enter an empty category scope")
             try require(model.backspaceOnEmptyInput() && model.filter == .all && !model.hasScope,

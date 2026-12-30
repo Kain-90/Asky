@@ -265,7 +265,7 @@ enum ConfigurationBackupRegression {
     }
 
     private static func checkBackupSelection() throws {
-        for available in [BackupSection.all, [.general, .models]] {
+        for available in [BackupSection.all, [.general, .mcp]] {
             var selected: Set<BackupSection> = [.general]
             let binding = Binding(get: { selected }, set: { selected = $0 })
             for expected in [available, [], available] {
@@ -383,24 +383,6 @@ enum ConfigurationBackupRegression {
         let minimalRoot = baseTemp.appendingPathComponent("minimal", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: baseTemp) }
 
-        let skillsApp = try AppModel(root: baseTemp.appending(path: "skills"))
-        let skillsData = try ConfigurationBackupService.exportData(from: skillsApp, sections: [.agent])
-        var legacySkills = try JSONSerialization.jsonObject(with: skillsData) as! [String: Any]
-        legacySkills["aiCapabilities"] = nil
-        legacySkills["ai.capabilities"] = ["skillDirectories": ["~/Skills"], "disabledSkills": ["demo"],
-                                  "clis": [["command": "echo", "policy": "direct"]]] as [String: Any]
-        let restored = try ConfigurationBackupCodec.decodeAndValidate(JSONSerialization.data(withJSONObject: legacySkills))
-        try ConfigurationBackupService.applyImport(restored, mode: .replace, into: skillsApp)
-        let roundTrip = try ConfigurationBackupService.exportData(from: skillsApp, sections: [.agent])
-        let skills = try ConfigurationBackupCodec.decodeAndValidate(roundTrip).aiCapabilities
-        try require(skills == AICapabilitySettings(skillDirectories: ["~/Skills"], disabledSkills: ["demo"]),
-                    "Legacy CLI data must not reset skill directories or disabled skills")
-        try require(!String(decoding: roundTrip, as: UTF8.self).contains("\"clis\""), "Legacy grants leaked into export")
-        legacySkills["ai.capabilities"] = nil
-        let absent = try ConfigurationBackupCodec.decodeAndValidate(JSONSerialization.data(withJSONObject: legacySkills))
-        try ConfigurationBackupService.applyImport(absent, mode: .replace, into: skillsApp)
-        try require(ConfigurationBackupService.makeBackup(from: skillsApp).aiCapabilities == skills, "Missing skills cleared local settings")
-
         await assertLoginToggle()
         try checkBackupSelection()
         try checkOnboardingRecorder(root: baseTemp.appendingPathComponent("onboarding"))
@@ -419,30 +401,21 @@ enum ConfigurationBackupRegression {
         let sourceBookmarkBase64 = sourceBookmarkSentinel.base64EncodedString()
 
         var srcSettings = AppSettings()
-        srcSettings.enabledSources = [.calendar, .notes, .memory]
+        srcSettings.enabledSources = [.calendar, .notes]
         srcSettings.fileScopes = ["/Users/example/Workspace", "/Users/example/Documents"]
         srcSettings.excludedDirectories = ["Library", ".git", "DerivedData"]
         srcSettings.notesFolders = [NotesFolder(account: "iCloud", folder: "Work", folderID: "folder-1")]
         srcSettings.chromeBookmarkFolderAccess = sourceBookmarkSentinel
         srcSettings.clipboardEnabled = false
-        srcSettings.conversationRetention = .sevenDays
         srcSettings.clipboardRetention = .oneDay
         srcSettings.calculatorHistoryRetention = .ninetyDays
         srcSettings.clipboardExcludedApps = ["com.1password.1password", "com.example.secret"]
         srcSettings.terminalApplicationID = "com.googlecode.iterm2"
         srcSettings.terminalWorkingDirectory = "/Users/example/Workspace"
         srcSettings.terminalKeyword = "$"
-        srcSettings.memoryExtractionPaused = true
-        srcSettings.backgroundAI = true
         srcSettings.webSearchEnabled = false
-        srcSettings.proactiveReminders = true
-        srcSettings.agentReplyNotifications = true
         srcSettings.advisorReadsMessages = true
         srcSettings.messagesLookbackDays = 7
-        srcSettings.approvalMode = .fullAccess
-        srcSettings.agentPromptStyle = .rigorous
-        srcSettings.agentCustomInstructions = "Prefer concise bullet points."
-        srcSettings.generatedFilesDirectory = "~/Documents/AskyExports"
         sourceApp.settings = srcSettings
 
         var srcPrefs = SettingsPreferences()
@@ -456,7 +429,6 @@ enum ConfigurationBackupRegression {
         srcPrefs.searchCommandHotKeys = ["applications": .init(code: 18, modifiers: 4608, label: "⌃⇧ 1")]
         srcPrefs.calculationHotKeys["currency"] = .init(code: 3, modifiers: 4608, label: "⌃⇧ F")
         srcPrefs.brandColor = BrandColor.blue.rawValue
-        srcPrefs.agentAvatar = AgentAvatar.chubbyAstronaut.rawValue
         srcPrefs.appearance = "dark"
         srcPrefs.showMenuBarIcon = false
         srcPrefs.showDockIcon = true
@@ -541,8 +513,6 @@ enum ConfigurationBackupRegression {
         let customClient = MCPInstance(name: "Work alias", enabled: true, readOnly: false, sources: [.notepad],
                                  appPath: "/Applications/Example.app", bundleIdentifier: "org.example.Client")
         try MCPInstanceStore(sourceApp.store).save(customClient, credentialHash: "never-export-this")
-        sourceApp.store.setCodableSetting(AICapabilityManager.settingsKey,
-            AICapabilitySettings(skillDirectories: ["~/Skills"], disabledSkills: ["demo"]))
 
         let snippet1 = Snippet(
             id: "snip-1",
@@ -555,31 +525,6 @@ enum ConfigurationBackupRegression {
         )
         sourceApp.upsertSnippet(snippet1)
 
-        let profile1 = ModelProfile(
-            id: "prof-openai",
-            provider: "openai",
-            configuration: ModelConfiguration(
-                baseURL: URL(string: "https://user:supersecret@api.openai.com/v1?api_key=supersecret#supersecret")!,
-                modelName: "gpt-4.1",
-                credentialRef: "model-api-key.prof-openai",
-                capabilities: ModelCapabilities(text: .available, image: .available, tools: .available),
-                reasoningEffort: .medium
-            ),
-            selectedModels: ["gpt-4.1", "future-model"]
-        )
-        let profile2 = ModelProfile(
-            id: "prof-claude",
-            provider: "anthropic",
-            configuration: ModelConfiguration(
-                baseURL: URL(string: "https://api.anthropic.com/v1")!,
-                modelName: "claude-sonnet-4",
-                credentialRef: "model-api-key",
-                capabilities: ModelCapabilities(text: .available, image: .unavailable, tools: .available),
-                reasoningEffort: .high
-            )
-        )
-        sourceApp.modelProfileCatalog = ModelProfileCatalog(profiles: [profile1, profile2], activeID: profile1.id)
-
         // 2. Export JSON and assert schema, readability, zero Keychain secrets, and zero bookmark leakage.
         let exportedData = try ConfigurationBackupService.exportData(from: sourceApp, exportedAt: fixedDate, appVersion: "1.2.3")
         let exportedText = String(decoding: exportedData, as: UTF8.self)
@@ -588,10 +533,6 @@ enum ConfigurationBackupRegression {
         try require(exportedText.contains("\"exportedAt\" : \"2026-12-11T10:00:00Z\""), "exported JSON must include ISO8601 exportedAt")
         try require(!exportedText.contains("chromeBookmarkFolderAccess"), "chromeBookmarkFolderAccess key must never be exported")
         try require(!exportedText.contains(sourceBookmarkBase64), "chromeBookmarkFolderAccess bytes must never be exported")
-        try require(!exportedText.contains("credentialRef"), "credentialRef must never be exported")
-        try require(!exportedText.contains("model-api-key"), "Keychain account token must never be exported")
-        try require(!exportedText.contains("supersecret"), "URL credentials must be stripped on export")
-        try require(exportedText.contains("https://api.openai.com/v1"), "sanitized baseURL must be preserved")
 
         try require(!exportedText.contains("never-export-this"), "MCP credential leaked")
         let fresh = try AppModel(root: baseTemp.appending(path: "new-store"))
@@ -608,7 +549,6 @@ enum ConfigurationBackupRegression {
             try require(snapshot.preferences.disabledBuiltInCommands == srcPrefs.disabledBuiltInCommands &&
                         snapshot.preferences.commandKeywords == srcPrefs.commandKeywords &&
                         snapshot.preferences.searchCommandHotKeys == srcPrefs.searchCommandHotKeys, "lost web commands")
-            try require(snapshot.aiCapabilities == skills, "lost skills")
             let clients = MCPInstanceStore(app.store).all()
             try require(clients.count == 1 && clients[0].readOnly && !clients[0].enabled && clients[0].sources.isEmpty &&
                         snapshot.mcpApplications == [BackupMCPApplication(customClient)!], "incorrect MCP application or access")
@@ -621,29 +561,13 @@ enum ConfigurationBackupRegression {
         try ConfigurationBackupService.applyImport(oldFile, mode: .replace, into: fresh)
         try verifyNewFields(fresh)
 
-        // 3. Preview & replace-import into target AppModel with its own local bookmark + legacy credentialRef.
+        // 3. Preview & replace-import into target AppModel with its own local bookmark.
         let targetApp = try AppModel(root: targetRoot)
-        try targetApp.keychain.set("target-only", account: "model-api-key")
         let localBookmarkSentinel = Data("TARGET-LOCAL-BOOKMARK-DO-NOT-CLEAR".utf8)
         targetApp.settings.chromeBookmarkFolderAccess = localBookmarkSentinel
         targetApp.settings.mcpEnabled = false
         targetApp.settings.mcpCapabilities = [.notepad]
         targetApp.preferences.hasInitializedLoginItem = false
-        targetApp.modelProfileCatalog = ModelProfileCatalog(
-            profiles: [
-                ModelProfile(
-                    id: "prof-claude",
-                    provider: "anthropic",
-                    configuration: ModelConfiguration(
-                        baseURL: URL(string: "https://old.example.com/v1")!,
-                        modelName: "old-claude",
-                        credentialRef: "model-api-key"
-                    )
-                ),
-            ],
-            activeID: "prof-claude"
-        )
-
         var importedHookFired = 0
         var snippetsHookFired = 0
         var settingsHookFired = 0
@@ -672,8 +596,6 @@ enum ConfigurationBackupRegression {
             let snapshotText = try String(contentsOf: snapshotURL, encoding: .utf8)
             try require(!snapshotText.contains(localBookmarkSentinel.base64EncodedString()),
                         "rollback snapshot must not leak local bookmark bytes")
-            try require(!snapshotText.contains("model-api-key"),
-                        "rollback snapshot must not leak credentialRef")
         }
 
         try require(importedHookFired == 1, "onConfigurationImported must fire once")
@@ -692,11 +614,7 @@ enum ConfigurationBackupRegression {
                     "Importing a backup during setup must preserve local MCP access")
         try require(targetApp.settings.enabledSources == srcSettings.enabledSources, "enabledSources mismatch")
         try require(targetApp.settings.terminalKeyword == "$", "terminalKeyword mismatch")
-        try require(targetApp.settings.agentPromptStyle == .rigorous, "agentPromptStyle mismatch")
-        try require(targetApp.settings.agentReplyNotifications == true, "reply notification preference mismatch")
-        try require(targetApp.settings.agentCustomInstructions == "Prefer concise bullet points.", "custom instructions mismatch")
         try require(targetApp.preferences.appearance == "dark", "appearance mismatch")
-        try require(targetApp.agentAvatar.preset == .chubbyAstronaut, "agentAvatar mismatch")
         try require(targetApp.preferences.launcherWindowMode == .expanded, "launcherWindowMode mismatch")
         try require(targetApp.preferences.launcherPopToRootBehavior == .tenMinutes, "launcherPopToRootBehavior mismatch")
         try require(targetApp.preferences.hotKeyCode == srcPrefs.hotKeyCode && targetApp.preferences.hotKeyLabel == "⇧⌘ K", "hotkey mismatch")
@@ -709,18 +627,6 @@ enum ConfigurationBackupRegression {
                     && targetApp.preferences.systemActionsMenuBarItems == srcPrefs.systemActionsMenuBarItems
                     && targetApp.preferences.systemActionAliases == srcPrefs.systemActionAliases, "system actions mismatch")
         try require(targetApp.snippets.count == 1 && targetApp.snippets[0].name == "Signature" && targetApp.snippets[0].keyword == ";sig", "snippets mismatch")
-        try require(targetApp.modelProfileCatalog.profiles.count == 2, "model profiles count mismatch")
-        try require(targetApp.modelProfileCatalog.activeID == "prof-openai", "active model profile ID mismatch")
-        let importedClaude = targetApp.modelProfileCatalog.profiles.first { $0.id == "prof-claude" }
-        let preservedCredential = try targetApp.keychain.read(account: "model-api-key")
-        try require(preservedCredential == "target-only" && !fresh.keychain.contains(account: "model-api-key"), "Credential crossed stores")
-        try require(importedClaude?.configuration.credentialRef == "model-api-key",
-                    "existing local credentialRef must be preserved for matching profile ID")
-        let importedOpenAI = targetApp.modelProfileCatalog.profiles.first { $0.id == "prof-openai" }
-        try require(importedOpenAI?.selectedModels == profile1.selectedModels, "selected API models lost on import")
-        try require(importedOpenAI?.configuration.credentialRef == ModelSettings.keyAccount(forProfileID: "prof-openai"),
-                    "new imported profile must bind to deterministic Keychain account ref")
-
         // Verify persistence across AppModel restart.
         let reopenedTarget = try AppModel(root: targetRoot)
         try require(reopenedTarget.settings.chromeBookmarkFolderAccess == localBookmarkSentinel, "bookmark must persist across restart")
@@ -742,8 +648,6 @@ enum ConfigurationBackupRegression {
         try require(reopenedTarget.preferences.quicklinks == srcPrefs.quicklinks, "quicklinks must persist across restart")
         try require(reopenedTarget.preferences.windowRooms == srcPrefs.windowRooms, "rooms must persist across restart")
         try require(reopenedTarget.snippets.count == 1 && reopenedTarget.snippets[0].id == "snip-1", "snippets must persist across restart")
-        try require(reopenedTarget.modelProfileCatalog.activeID == "prof-openai", "model profiles must persist across restart")
-        try require(reopenedTarget.agentAvatar.preset == .chubbyAstronaut, "agentAvatar must persist across restart")
 
         // 4. Legacy action settings are ignored and imported bookmarks never overwrite local access.
         var craftedDict = try JSONSerialization.jsonObject(with: exportedData) as! [String: Any]
@@ -789,21 +693,6 @@ enum ConfigurationBackupRegression {
         mergeApp.preferences.quicklinks = [localQuicklink]
         mergeApp.preferences.windowRooms = [localRoom]
         mergeApp.upsertSnippet(Snippet(id: "local-snip", name: "Local Sig", content: "Local", keyword: ";sig"))
-        mergeApp.modelProfileCatalog = ModelProfileCatalog(
-            profiles: [
-                ModelProfile(
-                    id: "local-prof",
-                    provider: "custom",
-                    configuration: ModelConfiguration(
-                        baseURL: URL(string: "https://local.llm.example.com/v1")!,
-                        modelName: "local-model",
-                        credentialRef: "model-api-key.local-prof"
-                    )
-                ),
-            ],
-            activeID: "local-prof"
-        )
-
         _ = try ConfigurationBackupService.applyImport(preview.backup, mode: .merge, into: mergeApp)
         try require(Set((mergeApp.preferences.searchCommandHotKeys ?? [:]).keys) == ["applications", "files", "go", "ai"], "preserve search shortcuts on merge")
         try require(Set(mergeApp.preferences.calculationHotKeys.keys) == ["currency", "conversion"], "merge must preserve independent tool bindings")
@@ -818,8 +707,6 @@ enum ConfigurationBackupRegression {
         try require(mergeApp.snippets.count == 2, "merge mode must keep local snippet and add imported snippet")
         let mergedLocalSnip = mergeApp.snippets.first { $0.id == "local-snip" }
         try require(mergedLocalSnip?.keyword == "", "merge mode must clear colliding keyword on older snippet")
-        try require(mergeApp.modelProfileCatalog.profiles.count == 3, "merge mode must keep local model profile and add imported ones")
-        try require(mergeApp.modelProfileCatalog.activeID == "local-prof", "merge mode must retain existing local active model profile")
 
         // 6. Backward compatibility with minimal older backup missing newer optional fields.
         let minimalJSON = """
@@ -844,7 +731,7 @@ enum ConfigurationBackupRegression {
         try require(minimalApp.settings.clipboardEnabled == false, "minimal backup clipboardEnabled must apply")
         try require(minimalApp.preferences.appearance == "light", "minimal backup appearance must apply")
         try require(minimalApp.preferences.brandColor == BrandColor.green.rawValue, "minimal backup brandColor must apply")
-        try require(minimalApp.snippets.isEmpty && minimalApp.modelProfileCatalog.profiles.isEmpty, "missing optional sections must default empty")
+        try require(minimalApp.snippets.isEmpty, "missing optional sections must default empty")
 
         // 7. Rejection tests: malformed JSON, missing structure, unsupported schemaVersion, invalid fields, zero mutation.
         let snapshotSettingsBeforeErrors = minimalApp.settings
@@ -859,12 +746,6 @@ enum ConfigurationBackupRegression {
             }
         }
 
-        try assertRejects(Data(#"{"schemaVersion":1,"appSettings":{},"preferences":{"agentAvatar":"custom"}}"#.utf8), "missing avatar") {
-            $0 == .invalidValue("preferences.agentAvatar")
-        }
-        try assertRejects(Data(#"{"schemaVersion":1,"appSettings":{},"preferences":{"customAgentAvatar":"YmFk"}}"#.utf8), "invalid avatar PNG") {
-            $0 == .malformedJSON
-        }
         try assertRejects(Data(), "empty file") { $0 == .emptyFile }
         try assertRejects(Data(repeating: 0x20, count: AskyConfigurationBackup.maxImportFileBytes + 1), "oversized file") {
             if case .fileTooLarge = $0 { return true }; return false
@@ -919,12 +800,6 @@ enum ConfigurationBackupRegression {
         let oversizedDisabled = Array(repeating: "x", count: 520).joined()
         try assertRejects(Data("{\"schemaVersion\":1,\"appSettings\":{},\"preferences\":{\"disabledBuiltInCommands\":[\"\(oversizedDisabled)\"]}}".utf8), "overlong disabled command ID") {
             $0 == .invalidValue("preferences.disabledBuiltInCommands")
-        }
-        try assertRejects(Data(#"{"schemaVersion":1,"appSettings":{},"preferences":{},"modelProfiles":{"profiles":[{"id":"p1","provider":"openai","baseURL":"https://user:pass@api.openai.com/v1","modelName":"gpt-4"}]}}"#.utf8), "model baseURL credentials") {
-            $0 == .invalidValue("modelProfiles.baseURL")
-        }
-        try assertRejects(Data(#"{"schemaVersion":1,"appSettings":{},"preferences":{},"modelProfiles":{"profiles":[],"activeID":"missing"}}"#.utf8), "dangling activeID") {
-            $0 == .invalidValue("modelProfiles.activeID")
         }
         try require(minimalApp.settings == snapshotSettingsBeforeErrors && minimalApp.preferences == snapshotPrefsBeforeErrors,
                     "rejected files must leave existing configuration untouched")
@@ -986,8 +861,6 @@ enum ConfigurationBackupRegression {
             try require((root["webSearchBrowserID"] != nil) == (section == .commands), "browser selection leakage")
             try require((root["scriptCommands"] != nil) == (section == .scriptCommands), "script leakage")
             try require((root["snippets"] != nil) == (section == .snippets), "snippet leakage")
-            try require((root["aiCapabilities"] != nil) == (section == .agent), "skill settings leakage")
-            try require((root["modelProfiles"] != nil) == (section == .models), "model leakage")
             try require(projectedSettings.isDisjoint(with: section.settingsKeys) &&
                         projectedPreferences.isDisjoint(with: section.preferenceKeys), "overlapping field ownership")
             projectedSettings.formUnion(section.settingsKeys)
@@ -997,7 +870,7 @@ enum ConfigurationBackupRegression {
             try require(section == .general || !partial.languageWillChange, "unexpected language warning")
             if section == .quicklinks {
                 do {
-                    try ConfigurationBackupService.applyImport(partial.backup, mode: .replace, into: partialApp, selection: [.models])
+                    try ConfigurationBackupService.applyImport(partial.backup, mode: .replace, into: partialApp, selection: [.mcp])
                     throw SimulatedCommitError()
                 } catch ConfigurationBackupError.invalidValue("sections") {}
 
@@ -1048,13 +921,10 @@ enum ConfigurationBackupRegression {
         try require(partialApp.settings.fileScopes == srcSettings.fileScopes, "partial search scopes mismatch")
         try require(partialApp.settings.terminalKeyword == srcSettings.terminalKeyword, "partial terminal mismatch")
         try require(partialApp.settings.clipboardExcludedApps == srcSettings.clipboardExcludedApps, "partial clipboard mismatch")
-        try require(partialApp.settings.agentCustomInstructions == srcSettings.agentCustomInstructions, "partial agent mismatch")
-        try require(partialApp.settings.agentReplyNotifications == true, "partial agent notifications mismatch")
         try require(partialApp.preferences.windowRooms == srcPrefs.windowRooms, "partial rooms mismatch")
         try require(partialApp.preferences.defaultCurrencyCode == srcPrefs.defaultCurrencyCode, "partial currency mismatch")
         try require(partialApp.preferences.aliases == srcPrefs.aliases, "partial aliases mismatch")
         try require(partialApp.settings.enabledSources == srcSettings.enabledSources, "partial sources mismatch")
-        try require(partialApp.modelProfileCatalog.activeID == "prof-openai", "partial active profile mismatch")
         partialApp.preferences.appearance = "light"
         partialApp.preferences.quicklinks = [localQuicklink]
         try ConfigurationBackupService.applyImport(preview.backup, mode: .merge, into: partialApp, selection: [.quicklinks])
@@ -1084,21 +954,6 @@ enum ConfigurationBackupRegression {
         try ConfigurationBackupService.applyImport(oldBackup, mode: .merge, into: partialApp)
         try require(partialApp.preferences.pluginHotKeys == srcPrefs.pluginHotKeys, "older v2 merge discarded plugin shortcuts")
 
-        // The AI section carries the normalized image, including when a built-in preset is active.
-        let artwork = NSImage(named: AgentAvatar.warmCreamCat.assetName)!
-        let png = NSBitmapImageRep(data: artwork.tiffRepresentation!)!.representation(using: .png, properties: [:])!
-        let custom = try AgentAvatarImage(importing: png)
-        sourceApp.agentAvatar = AgentAvatarSelection(rawValue: AgentAvatarSelection.customID, custom: custom)
-        let avatarData = try ConfigurationBackupService.exportData(from: sourceApp, sections: [.agent])
-        let avatarBackup = try ConfigurationBackupCodec.decodeAndValidate(avatarData)
-        try ConfigurationBackupService.applyImport(avatarBackup, mode: .replace, into: partialApp)
-        try require(partialApp.agentAvatar == sourceApp.agentAvatar && partialApp.agentAvatar.preset == nil,
-                    "custom avatar must survive selective restore")
-        partialApp.agentAvatar.select(.chubbyAstronaut)
-        let reopened = try AppModel(root: baseTemp.appendingPathComponent("partial", isDirectory: true))
-        try require(reopened.agentAvatar.preset == .chubbyAstronaut && reopened.agentAvatar.custom == custom,
-                    "changing presets must retain the custom image across restarts")
-        await reopened.shutdown()
         await partialApp.shutdown()
 
         // 10. SettingsSearchIndex discovers the Configuration Backup section.

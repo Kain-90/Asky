@@ -34,7 +34,7 @@ private enum ColorPickerRegression {
         try require(ClipboardColor(item: item)?.hex == "#FF9317", "sampled text must be recognized by the existing clipboard preview")
         model.setFilter(.all, query: "coh")
         try require(model.results.first?.target.identifier == "colorHistory", "missing history command")
-        model.submit(.executeSelection)
+        model.submit()
         try require(model.filter == .colorHistory && model.emptySearchTitle != nil, "empty history")
         try require(app.preferences.screenColorFormat == .hex, "default format")
         let board = NSPasteboard.withUniqueName()
@@ -54,7 +54,7 @@ private enum ColorPickerRegression {
             model.inputText = "ff9317"
             let value = ScreenColor(orange)!.formatted(format)
             try require(model.results.count == 1 && model.results[0].title == value, "cross-format search")
-            model.submit(.executeSelection)
+            model.submit()
             try require(copied == value && app.colorHistory.entries.count == 4, "copy displayed format")
             let item = ClipboardItem(kind: .text, text: value, byteSize: value.utf8.count, contentHash: "color")
             try require(ClipboardColor(item: item)?.hex == hex, "clipboard round-trip: \(value)")

@@ -526,7 +526,7 @@ public struct MessagesDraftTool: ToolAdapter {
     }
 
     public var definition: ToolDefinition {
-        ToolDefinition(name: "messages_prepare_draft", summary: CoreLocalization.text("准备信息草稿（对话中生成草稿卡片，点击按钮后在 Messages 中打开并由用户手动发送）"),
+        ToolDefinition(name: "messages_prepare_draft", summary: CoreLocalization.text("准备信息草稿（在 Messages 中打开并由用户手动发送）"),
                        inputSchema: Args.schema(["contactID": Args.stringProp,
                                                  "handle": ["type": "string", "description": .string(CoreLocalization.text("电话号码或邮箱；联系人有多个时必填"))],
                                                  "body": Args.stringProp], required: ["body"]),

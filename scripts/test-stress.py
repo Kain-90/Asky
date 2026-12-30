@@ -37,7 +37,7 @@ class ReporterTests(unittest.TestCase):
         self.assertNotIn("hitchMaxMs", row["targets"])
 
     def test_suites(self):
-        self.assertEqual(stress.selected("p0"), ("clipboard", "launcher", "agent"))
+        self.assertEqual(stress.selected("p0"), ("clipboard", "launcher"))
         self.assertEqual(stress.selected("all"), stress.P0 + ("files", "storage", "screenshot", "plugins", "soak", "ui", "scripts"))
         for suite in stress.SUITES:
             self.assertEqual(stress.selected(suite), (suite,))
@@ -67,21 +67,20 @@ class ReporterTests(unittest.TestCase):
         self.assertEqual({c["metric"] for c in current["changes"] if c["regression"]}, {"p50Ms", "sidebarBodies"})
 
     def test_suite_lists_and_limits(self):
-        self.assertEqual(stress.selected("agent,storage,screenshot,soak"), ("agent", "storage", "screenshot", "soak"))
-        for invalid in ("agent,agent", "agent,", "agent,all", "p0,soak", "unknown"):
+        self.assertEqual(stress.selected("files,storage,screenshot,soak"), ("files", "storage", "screenshot", "soak"))
+        for invalid in ("files,files", "files,", "files,all", "p0,soak", "agent", "unknown"):
             with self.assertRaises(ValueError):
                 stress.selected(invalid)
         for tier in ("quick", "full"):
             data = dict(report(), tier=tier)
             rows = [dict(data["scenarios"][0], name=name, peakMB=30, details=details) for name, details in [
-                ("agent.engine.subagents", {"peakConcurrent": 5}),
-                ("agent.app.voice.idle", {"cpuPercent": 3, "mainWakesPerSec": 9}),
+                ("soak.app.windows.idle", {"cpuPercent": 3, "mainWakesPerSec": 9}),
                 ("soak.app.mixed.cycle", {"slopeMBPerCycle": 4}),
                 ("soak.app.mixed.idle", {"mainWakesPerSec": 9})]]
             data["scenarios"] = rows
             stress.assess(data, self.budgets)
             self.assertEqual([set(r["violations"]) for r in rows], [
-                {"peakConcurrent"}, {"cpuPercent", "mainWakesPerSec"}, {"slopeMBPerCycle"}, {"mainWakesPerSec"}])
+                {"cpuPercent", "mainWakesPerSec"}, {"slopeMBPerCycle"}, {"mainWakesPerSec"}])
 
     def test_additive_suite_still_checked(self):
         current = report()
@@ -108,15 +107,15 @@ class ReporterTests(unittest.TestCase):
         current = report()
         old = report()
         for data in (current, old):
-            data["scenarios"][0]["name"] = "agent.app.stream.chunk"
-        added = dict(current["scenarios"][0], name="agent.app.voice.wav", peakMB=500)
+            data["scenarios"][0]["name"] = "screenshot.engine.png"
+        added = dict(current["scenarios"][0], name="screenshot.app.table.csv", peakMB=500)
         current["scenarios"].append(added)
         stress.assess(current, self.budgets, old)
         self.assertEqual(current["uncompared"], [added["name"]])
         self.assertIn("peakMB", added["violations"])
         with self.assertRaises(ValueError):
             stress.assess(current, self.budgets, dict(old, workloadVersion=2))
-        added["name"] = "agent.app.emoji.scroll"
+        added["name"] = "screenshot.engine.ocr"
         with self.assertRaises(ValueError):
             stress.assess(current, self.budgets, old)
 

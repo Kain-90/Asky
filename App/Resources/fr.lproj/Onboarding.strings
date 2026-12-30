@@ -1,5 +1,4 @@
 "预览欢迎引导" = "Aperçu du guide de bienvenue";
-"用一个快捷键搜索文件、查看剪贴板或与 AI 对话" = "Un raccourci pour trouver des fichiers, consulter le presse-papiers ou discuter avec l’IA";
 "欢迎使用 Asky" = "Bienvenue dans Asky";
 "从备份导入" = "Importer une sauvegarde";
 "开始设置" = "Commencer";
@@ -11,9 +10,8 @@
 "按需授权，也可以稍后在设置中开启" = "Accordez les accès nécessaires maintenant ou plus tard dans Réglages";
 "自动粘贴、窗口分屏与搜索、片段展开和快速替换" = "Collage automatique, disposition et recherche de fenêtres, expansion et remplacement de texte";
 "索引桌面、文稿和下载文件夹，方便本地搜索" = "Indexer le Bureau, les Documents et les Téléchargements pour la recherche locale";
-"连接 AI" = "Connecter l’IA";
-"无需连接 AI，也能使用本地搜索和剪贴板" = "La recherche locale et le presse-papiers fonctionnent sans IA";
 "准备就绪" = "Tout est prêt";
 "现在按下 %@，试试快速搜索" = "Appuyez sur %@ pour essayer la recherche rapide";
 "快速搜索" = "Recherche rapide";
 "打开 Asky" = "Ouvrir Asky";
+"用一个快捷键搜索文件、查看剪贴板" = "Un raccourci pour trouver des fichiers et consulter le presse-papiers";

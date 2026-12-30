@@ -343,11 +343,11 @@ extension ScriptCommandsRegression {
         let toast = try await waitFor("Browser run") { output.first }
         precondition(toast == .toast("finished", success: true))
         browser.inputText = "xqs44"
-        browser.submit(.executeSelection)
+        browser.submit()
         precondition(browser.scriptScope?.id == item.id && browser.inputText.isEmpty)
         browser.inputText = "from browser"
         output.removeAll()
-        browser.submit(.executeSelection)
+        browser.submit()
         let preview = try await waitFor("Browser preview") { output.first }
         precondition(preview == .preview(title: "Edited", text: "value=from browser"))
         try app.scriptStore.delete(id: silent.id)

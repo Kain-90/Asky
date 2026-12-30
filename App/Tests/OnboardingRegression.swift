@@ -112,7 +112,6 @@ extension SettingsInteractionRegression {
                         try await click("onboarding-accessibility", root)
                         try checkPermissionCapsules(root)
                         controls += ["onboarding-granted", "onboarding-full-disk"]
-                    case .ai: controls.append("onboarding-add-provider")
                     default: break
                     }
                     for id in controls {
@@ -124,11 +123,11 @@ extension SettingsInteractionRegression {
                     try await onboardingCapture(root, name + "-\(step.rawValue + 1)", step: step)
                 }
                 if glass {
-                    for _ in 0..<4 { try await click("onboarding-back", root) }
+                    for _ in 0..<3 { try await click("onboarding-back", root) }
                     try await pause(500)
                     try await onboardingImport(app, root, name)
                 }
-                print("PASS onboarding \(name) five steps")
+                print("PASS onboarding \(name) four steps")
             }
         }
         guard Keychain.systemOperationCount == 0 else { throw Failure("Onboarding accessed live credentials") }
@@ -152,46 +151,6 @@ extension SettingsInteractionRegression {
             throw Failure("Permission capsules \(granted) / \(action)")
         }
         print("PASS permission capsules \(granted) / \(action)")
-    }
-
-    private static func checkProviderIcons(_ image: NSBitmapImageRep, _ root: NSView) throws {
-        let title = try onboardingFrame("onboarding-title", root)
-        let add = try onboardingFrame("onboarding-add-provider", root)
-        // The page spans y = 90...472 in the window's bottom-up coordinate system.
-        guard abs((title.maxY + add.minY) / 2 - 281) <= 1 else {
-            throw Failure("AI page off centre: \(title) / \(add)")
-        }
-        for (index, provider) in LocalAIProvider.allCases.enumerated() {
-            let title = try onboardingFrame("onboarding-provider-" + provider.rawValue, root)
-            // The 28 pt tile ends 9 pt before the provider title, centred on the same row.
-            let tile = CGRect(x: title.minX - 9 - 28, y: title.midY - 14, width: 28, height: 28)
-            let action = try onboardingFrame("onboarding-action-" + provider.rawValue, root)
-            // Two 309 × 60 cards per row, with 14 pt gutters and 30 pt above the add button.
-            let card = CGRect(x: 44 + CGFloat(index % 2) * 323, y: add.maxY + 30 + CGFloat(1 - index / 2) * 74,
-                              width: 309, height: 60)
-            guard abs(tile.minX - card.minX - 18) <= 0.5, abs(card.maxX - action.maxX - 18) <= 0.5,
-                  abs(tile.minY - card.minY - 16) <= 0.5, abs(action.midY - card.midY) <= 0.5,
-                  action.height == 28 else {
-                throw Failure("\(provider.title) card \(card), tile \(tile), action \(action)")
-            }
-            var low = 255, high = 0, chroma = 0
-            for y in Int(tile.minY * 2)..<Int(tile.maxY * 2) {
-                for x in Int(tile.minX * 2)..<Int(tile.maxX * 2) {
-                    guard let pixel = image.colorAt(x: x, y: image.pixelsHigh - 1 - y)?.usingColorSpace(.sRGB)
-                        else { throw Failure("Missing icon pixel") }
-                    let r = Int((pixel.redComponent * 255).rounded())
-                    let g = Int((pixel.greenComponent * 255).rounded())
-                    let b = Int((pixel.blueComponent * 255).rounded())
-                    chroma = max(chroma, max(r, g, b) - min(r, g, b))
-                    low = min(low, r)
-                    high = max(high, r)
-                }
-            }
-            guard chroma == 0, high - low > 100 else {
-                throw Failure("\(provider.title) tile \(tile) chroma \(chroma), range \(low)...\(high)")
-            }
-            print("PASS \(provider.title) tile \(tile) action \(action) chroma \(chroma)")
-        }
     }
 
     // Sample the composited canvas 8 pt inside each edge, away from rounded
@@ -327,7 +286,6 @@ extension SettingsInteractionRegression {
             try checkCanvasEdges(image, name)
             try checkGlassTransmission(image, step: step, name: name)
         }
-        if step == .ai { try checkProviderIcons(image, root) }
         if views(SettingsDialogOverlay.self, root).isEmpty {
             for id in ["onboarding-title", "onboarding-detail"] {
                 let rect = try onboardingFrame(id, root)

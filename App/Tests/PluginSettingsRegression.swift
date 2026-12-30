@@ -229,7 +229,7 @@ private enum PluginSettingsRegression {
                 let count = opens.count
                 try require(await links.resolve(.init(.command, command.keyword)) != nil, "Website link \(command.keyword)")
                 model.query = app.commandKeyword(command.keyword) + " " + query
-                model.submit(.executeSelection)
+                model.submit()
                 try await until { opens.count == count + 1 }
                 try require(opens.last?.0 == command.url(for: query) && opens.last?.1 == (id == "fixture" ? browser : nil),
                             "Return must route \(command.keyword) using \(id)")
@@ -397,11 +397,6 @@ private enum PluginSettingsRegression {
         await app.tools.register(ChromeSearchBookmarksTool(loadBookmarks: { [] }))
         await app.tools.register(ChromeOpenURLTool(urlOpener: { _ in false }))
         func verifyChrome(_ active: Bool) async throws {
-            let tags = AgentCapabilityCatalog.availableOptions(enabledSources: app.preferences.activeSources(in: app.settings.enabledSources),
-                webSearchEnabled: false, advisorReadsMessages: false)
-            try require(tags.filter { $0.source == .chrome }.count == (active ? 2 : 0), "Chrome tags")
-            try require(AICapabilitiesLauncherDomain.entries(in: launcher).contains { $0.source == .chrome } == active,
-                        "Launcher AI commands")
             for origin in [CallerOrigin.agent(sessionID: "fixture"), .mcp(instanceID: instance.id)] {
                 let tools = await app.tools.definitions(for: origin).filter { $0.source == .chrome }
                 try require(tools.count == (active ? 4 : 0), "Chrome tool exposure: \(origin)")
@@ -496,7 +491,6 @@ private enum PluginSettingsRegression {
             launcher.selection = 0
             launcher.publishedRevision = launcher.inputRevision
             try require(launcher.selectedActionResult == tabResult, "\(browser) fixture selection")
-            try require(launcher.currentAICapabilityTag(includingSelection: true) == nil, "\(browser) leaked into AI")
             app.browserSearch.tabsEnabled.remove(browser)
             try require(launcher.results.isEmpty && !launcher.isPermitted(tabResult), "Revoked \(browser) selection retained")
         }
@@ -608,14 +602,12 @@ private enum PluginSettingsRegression {
         let sources: Set<DataSourceID> = [.snippets, .windowManagement, .systemActions]
         let instance = MCPInstance(name: "Built-ins", enabled: true, readOnly: true, sources: Array(sources))
         try MCPInstanceStore(app.store).save(instance, credentialHash: "fixture")
-        await app.native.register(into: app.tools, memory: nil)
+        await app.native.register(into: app.tools)
         func verify(_ expected: Set<DataSourceID>) async throws {
             for origin in [CallerOrigin.agent(sessionID: "fixture"), .mcp(instanceID: instance.id)] {
                 let tools = await app.tools.definitions(for: origin)
                 try require(Set(tools.map(\.source)).intersection(sources) == expected, "Built-in tool access: \(origin)")
             }
-            let tags = AICapabilitiesLauncherDomain.entries(in: launcher)
-            try require(Set(tags.map(\.source)).intersection(sources) == expected, "Launcher AI commands")
             for tab in [SettingsTab.snippets, .windows, .systemActions] {
                 try require(SettingsPageCommands.allTabs.contains(tab), "Missing settings page: \(tab)")
             }
@@ -633,7 +625,7 @@ private enum PluginSettingsRegression {
         try await verify([.windowManagement])
         app.settings.enabledSources.remove(.windowManagement)
         try await verify([])
-        try require(app.isSearchCommandEnabled("windowManagement"), "AI source must not disable local tiling")
+        try require(app.isSearchCommandEnabled("windowManagement"), "MCP source must not disable local tiling")
     }
 
     static func checkPluginRows(_ menus: [SettingsMoreMenuAnchorView], toggles: [NSSwitch], in content: NSView) throws {
@@ -729,12 +721,6 @@ private enum PluginSettingsRegression {
         try require(hits.filter { $0.destination == destination }.count == 1, "Command must lead to one plugin row")
         app.settingsRouter.navigate(to: destination)
         try require(app.settingsRouter.highlightTargetID == "plugin-" + remote.id, "Missing highlight")
-        let launcher = LauncherModel(app: app, searchProviders: [])
-        try require(!AICapabilitiesLauncherDomain.entries(in: launcher).contains { $0.source == .plugins },
-                    "Launcher must not offer plugin mentions")
-        launcher.pluginScope = await app.tools.plugins.launcherCommands().first
-        try require(launcher.pluginScope != nil && launcher.currentAICapabilityTag(includingSelection: true) == nil,
-                    "A plugin command must not attach an AI tag")
         let pluginSearchLauncher = LauncherModel(app: app, searchProviders: [])
         pluginSearchLauncher.prepareForPresentation()
         try require(app.isCommandAvailable("plugins") && app.commandKeyword("plugins").isEmpty,
@@ -742,7 +728,7 @@ private enum PluginSettingsRegression {
         app.preferences.commandKeywords["plugins"] = "PLS"
         pluginSearchLauncher.query = "PLS"
         try await until { pluginSearchLauncher.results.first?.target == TargetRef(kind: "search-command", identifier: "plugins") }
-        pluginSearchLauncher.submit(.executeSelection)
+        pluginSearchLauncher.submit()
         try require(pluginSearchLauncher.filter == .plugins && pluginSearchLauncher.hasScope,
                     "PLS must enter the plugin search page")
         try await until { pluginSearchLauncher.results.contains {
@@ -772,9 +758,6 @@ private enum PluginSettingsRegression {
         var updateTitles: [String: String] = [:]
         PluginExtensionSettingsView.onUpdateButton = { updateTitles[$0] = $1 }
         defer { PluginExtensionSettingsView.onUpdateButton = nil }
-        let options = AgentCapabilityCatalog.availableOptions(enabledSources: app.preferences.activeSources(in: [.chrome, .plugins]),
-            webSearchEnabled: false, advisorReadsMessages: false)
-        try require(options.isEmpty, "Disabled browser search must not offer composer capabilities")
         var searches: [String: () -> Void] = [:]
         SettingsPageSearch.onSearchButton = { id, _, expand in searches[id] = expand }
         defer { SettingsPageSearch.onSearchButton = nil }

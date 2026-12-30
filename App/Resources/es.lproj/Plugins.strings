@@ -30,7 +30,6 @@
 "%@ 可能会将无痕浏览中的标签页一并提供给 Asky。标签页信息仅用于本机搜索，不会保存到历史记录或提供给 AI" = "%@ puede incluir pestañas de navegación privada. Asky solo usa la información de las pestañas para búsquedas locales. No la guarda en el historial ni la comparte con la IA.";
 "请先打开 %@，再授权" = "Abre %@ antes de permitir el acceso";
 "「%@」已关闭" = "«%@» está desactivado";
-"打开数据来源" = "Abrir fuentes de datos";
 "启用浏览器搜索" = "Activar búsqueda en navegadores";
 "搜索打开方式" = "Abrir búsquedas con";
 "系统默认浏览器" = "Navegador predeterminado del sistema";

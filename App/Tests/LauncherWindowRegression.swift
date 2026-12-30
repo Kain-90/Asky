@@ -54,12 +54,11 @@ enum LauncherWindowRegression {
         let lifecycleOnly = CommandLine.arguments.contains("--lifecycle-offscreen")
         let popToRootOnly = CommandLine.arguments.contains("--pop-to-root")
         let selectionOnly = CommandLine.arguments.contains("--stale-selection")
-        let offscreenRouting = CommandLine.arguments.contains("--ai-routing") && CommandLine.arguments.contains("--offscreen")
         let historyOnly = CommandLine.arguments.contains("--browser-history")
         let offscreenBookmarks = CommandLine.arguments.contains("--bookmarks") && CommandLine.arguments.contains("--offscreen")
         let offscreenPreview = CommandLine.arguments.contains("--file-preview") && CommandLine.arguments.contains("--offscreen")
         let offscreen = offscreenPreview || actionsLayoutOnly || secondaryActionsOnly || unifiedClipboardOnly || searchEdgeOnly
-            || lifecycleOnly || popToRootOnly || selectionOnly || offscreenRouting || offscreenBookmarks || historyOnly
+            || lifecycleOnly || popToRootOnly || selectionOnly || offscreenBookmarks || historyOnly
         application.setActivationPolicy(offscreen ? .prohibited : .accessory)
         Task { @MainActor in
             do {
@@ -126,8 +125,6 @@ enum LauncherWindowRegression {
                         try await checkSystemAppNames()
                     } else if CommandLine.arguments.contains("--alias-routing") || CommandLine.arguments.contains("--command-entry") {
                         try await checkAliasRouting()
-                    } else if CommandLine.arguments.contains("--ai-routing") {
-                        try await checkAIRouting(offscreen: offscreenRouting)
                     } else {
                         try checkShortcutKeyCaps()
                         try await checkWindow()
@@ -489,7 +486,7 @@ enum LauncherWindowRegression {
         ]
         for (item, title) in previewable {
             clipboard.select(item)
-            try require(clipboard.actionKinds == [.preview, .copy, .askAI, .delete, .clearAll],
+            try require(clipboard.actionKinds == [.preview, .copy, .delete, .clearAll],
                         "without a paste target, previewable entries offer copy and omit paste formats")
             let preview = try await open(title, from: clipboardPanel)
             if item.filePaths == [csv.path] { try await checkText(csvText, in: preview, highlighted: false) }
@@ -505,7 +502,7 @@ enum LauncherWindowRegression {
         try require(ContentPreviewWindow.quick.window?.isVisible == false, "a batch of files has no single-file preview")
         for item in entries.dropFirst(5) {
             clipboard.select(item)
-            try require(clipboard.actionKinds == [.copy, .askAI, .delete, .clearAll],
+            try require(clipboard.actionKinds == [.copy, .delete, .clearAll],
                         "clipboard multi-file records and folders omit Quick Preview")
         }
         clipboard.select(entries[0])
@@ -1255,33 +1252,10 @@ enum LauncherWindowRegression {
         try await checkCompactMenu(overlay)
         let rect = settings.placement.menuRect
         let twoRows = SettingsChoiceLayout.menuPadding * 2 + SettingsChoiceLayout.rowHeight * 2 + SettingsChoiceLayout.rowSpacing
-        try require(rect.width == AgentMenuLayout.width && rect.height == twoRows && rect.maxY == 434,
-                    "Settings More must match the chat menu and stay aligned to the trigger")
+        try require(rect.width == GlassMenuLayout.width && rect.height == twoRows && rect.maxY == 434,
+                    "Settings More must use the shared menu width and stay aligned to the trigger")
         settings.moveHighlight(delta: -1)
         try require(settings.highlightedID == 0, "Settings More must skip disabled actions")
-
-        let controller = ChatBubblePopoverController()
-        let chat = NSHostingView(rootView: Color.clear.modifier(
-            ChatBubblePopoverPresentation(controller: controller, headerHeight: 40)))
-        chat.sizingOptions = []
-        panel.contentView = chat
-        chat.layoutSubtreeIfNeeded()
-        func checkBubble(_ target: ChatBubblePopoverTarget, _ payload: ChatBubblePopoverPayload) async throws {
-            controller.toggle(target, anchor: CGRect(x: 430, y: 280, width: 24, height: 24), payload: payload)
-            try await checkCompactMenu(chat)
-            try require(controller.isMorphOverlayMounted(target) && controller.expandedMoreTarget == target &&
-                        descendants(chat).contains { $0.bounds.width == AgentMenuLayout.width },
-                        "Chat bubble actions must open at the standard chat menu width")
-            controller.dismiss()
-            try await Task.sleep(for: .milliseconds(50))
-            chat.layoutSubtreeIfNeeded()
-            try require(controller.expandedMoreTarget == nil, "Chat trigger must return during contraction")
-            try await Task.sleep(for: .milliseconds(450))
-            chat.layoutSubtreeIfNeeded()
-            try require(!controller.isMorphOverlayMounted(target), "Chat bubble menu must unmount")
-        }
-        try await checkBubble(.assistantMore(messageID: "a"), .assistantMore(timestamp: Date(), onCopy: {}, onShare: {}))
-        try await checkBubble(.userMore(messageID: "u"), .userMore(timestamp: nil, canDelete: false, onReply: {}, onDelete: {}))
     }
 
     private static func checkFooterLabelAndIcons(scheme: ColorScheme, scale: Int) throws {
@@ -1472,8 +1446,6 @@ enum LauncherWindowRegression {
                          title: "搜索书签", actions: [.open], score: 1),
             SearchResult(source: .calculator, target: TargetRef(kind: "calculator-history", identifier: "1"),
                          title: "1+1 = 2", actions: [.open], score: 1),
-            SearchResult(source: .askAI, target: TargetRef(kind: "test", identifier: "orca"),
-                         title: "AI", actions: [.askAI(prompt: "orca")], score: 1),
         ]
         guard case .menu = model.secondaryActionPresentation,
               let action = model.secondaryActions.first, case .copyCommandLink(let url) = action.kind else {
@@ -1491,10 +1463,6 @@ enum LauncherWindowRegression {
         try require(create.actionIcon == .command(.snippetCreate) &&
                     LauncherActionsMenu.icon(for: create) == .glyph("add-circle-dash"),
                     "New Snippet must keep command artwork in the footer and use the add glyph in More")
-        let ask = LauncherAction(action: .askAI(prompt: "test"), source: .askAI)
-        try require(ask.actionIcon == .command(.ai) && LauncherActionsMenu.icon(for: ask) == .glyph("sparkles") &&
-                    ClipboardHistoryAction.askAI.actionIcon(destinationIcon: nil) == .glyph("sparkles"),
-                    "Launcher and Clipboard More menus must use the Ask AI glyph")
         let finder = LauncherAction(action: .revealInFinder, source: .file)
         try require(LauncherActionsMenu.icon(for: finder) == .application(bundleID: "com.apple.finder"),
                     "Reveal in Finder must keep the target application logo in More")
@@ -1611,7 +1579,7 @@ enum LauncherWindowRegression {
             try require(previewRenderer.cgImage != nil, "PreviewActionBar must render at \(scale)x")
 
             for kind in [ClipboardHistoryAction.preview, .copy, .revealInFinder, .pasteImage(.png), .pasteImage(.tiff),
-                         .copyColor(.hex), .copyColor(.rgba), .pasteKeepingOpen, .pastePlainText, .askAI, .delete, .clearAll] {
+                         .copyColor(.hex), .copyColor(.rgba), .pasteKeepingOpen, .pastePlainText, .delete, .clearAll] {
                 let iconRenderer = ImageRenderer(
                     content: LauncherActionIconView(icon: kind.actionIcon(destinationIcon: NSApp.applicationIconImage), size: 18)
                         .environment(\.colorScheme, scheme)
@@ -1899,13 +1867,6 @@ enum LauncherWindowRegression {
         model.selection = lastFile
         try await Task.sleep(for: .milliseconds(300))
         try capture("last-row")
-        model.selection = model.results.firstIndex(where: { $0.source == .askAI })!
-        try require(model.primaryLauncherAction?.title == "询问 AI" && model.secondaryActions.isEmpty && model.finderLauncherAction == nil,
-                    "AI must have its own primary action and no empty More button")
-        key(40, modifiers: .command)
-        try require(!model.isActionsMenuPresented, "Cmd K must not open an empty menu")
-        try await Task.sleep(for: .milliseconds(200))
-        try capture("ai")
         model.query = "1+2"
         try await Task.sleep(for: .milliseconds(400))
         try require(model.primaryLauncherAction?.title == "复制结果", "calculator must offer Copy result")
@@ -2011,8 +1972,6 @@ enum LauncherWindowRegression {
             resolveWebBrowser: { $0 == "fixture" ? application : nil },
             quicklinkTargetOpener: { targeted.append(($0, $1)) })
         app.onChromeConfigurationChange = { [weak model] in model?.chromeConfigurationChanged() }
-        model.onAskAI = { _ in preconditionFailure("History cannot reach AI") }
-        model.onAskAIHandoff = { _ in preconditionFailure("History cannot reach AI") }
         model.prepareForPresentation()
         try require(AppModel.searchCommands.filter { $0.2 == "hy" }.map { $0.0 } == ["browserHistory"] &&
                     !KeywordCommand.builtIn.contains { $0.keyword == "hy" }, "Unique history keyword")
@@ -2077,22 +2036,20 @@ enum LauncherWindowRegression {
             throw CocoaError(.coderValueNotFound)
         }
         try require(target == row.subtitle && copyText == target, "Preview the URL and keep history copies transient")
-        try require(model.commandLink(for: row) == nil && model.currentAICapabilityTag(includingSelection: true) == nil,
-                    "No command links or AI context for visits")
+        try require(model.commandLink(for: row) == nil, "No command links for visits")
         let activityCount = ActivityStore(app.store).count()
-        model.submit(.submitToAI)
         try require(model.handleActionKey(copyKey), "Command-C must copy the selected history URL")
         for _ in 0..<40 where copied.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
         try require(copied == [row.subtitle], "Command-C must transiently copy only the URL")
         model.performLauncherAction(copy)
         try await Task.sleep(for: .milliseconds(200))
-        model.submit(.executeSelection)
+        model.submit()
         try await Task.sleep(for: .milliseconds(200))
         try require(ActivityStore(app.store).count() == activityCount, "History actions must not create activity records")
         try require(copied == [row.subtitle, row.subtitle] && opened.count == 1 && opened.first?.absoluteString == row.subtitle,
                     "Expected transient copy and default-browser open")
         app.webSearchBrowserID = "fixture"
-        model.submit(.executeSelection)
+        model.submit()
         for _ in 0..<40 where targeted.isEmpty { try await Task.sleep(for: .milliseconds(25)) }
         try require(targeted.count == 1 && targeted.first?.0.absoluteString == row.subtitle && targeted.first?.1 == application
                     && ActivityStore(app.store).count() == activityCount, "Selected browser must preserve history privacy")
@@ -2197,7 +2154,7 @@ enum LauncherWindowRegression {
         try require(linkOnly.isLinkScope, "link token must enter link scope without the bookmark grant")
         try require(linkOnly.results.count == 1 && linkOnly.results[0].source == .link,
                     "a typed URL must stay visible in the link command")
-        linkOnly.submit(.executeSelection)
+        linkOnly.submit()
         try require(openedWithoutGrant.map(\.absoluteString) == ["https://example.com/docs?q=1"],
                     "a plain link must open while bookmarks are unauthorized")
         let staleBookmark = SearchResult(source: .bookmark,
@@ -2249,7 +2206,7 @@ enum LauncherWindowRegression {
         try await Task.sleep(for: .milliseconds(250))
         try require(sourceOff.isLinkScope && sourceOff.results.count == 1 && sourceOff.results[0].source == .link,
                     "link command must show a typed URL with the Chrome source off")
-        sourceOff.submit(.executeSelection)
+        sourceOff.submit()
         try require(openedWithSourceOff.map(\.absoluteString) == ["https://example.com"],
                     "a plain link must open while the Chrome data source is off")
         let offBookmark = SearchResult(source: .bookmark,
@@ -2273,7 +2230,7 @@ enum LauncherWindowRegression {
             guard !trimmed.isEmpty else { return [] }
             return [SearchResult(source: source, target: TargetRef(kind: "scoped-fixture", identifier: "row-\(trimmed)"),
                                  title: "row-\(trimmed)", subtitle: "https://example.com/\(trimmed)",
-                                 actions: [.askAI(prompt: "executed-\(trimmed)")], score: 1)]
+                                 actions: [.openURL(URL(string: "asky-test://executed-\(trimmed)")!)], score: 1)]
         }
     }
 
@@ -2350,27 +2307,27 @@ enum LauncherWindowRegression {
         grouped.move(-1)
         try require(grouped.selectedActionResult?.target == folder.target, "Up must cross the header to the folder")
         grouped.move(2)
-        grouped.submit(.executeSelection)
+        grouped.submit()
         try require(grouped.isTabScope && grouped.inputText == "orca", "Return must search open tabs with the original query")
 
         for (name, source, keyword) in [("bookmark", SearchSource.bookmark, app.commandKeyword("bookmark")),
                                        ("tab", SearchSource.chromeTab, app.commandKeyword("tabs"))] {
-            let model = LauncherModel(app: app, searchProviders: [ScopedDelayProvider(source: source, delay: .milliseconds(300))])
             let recorder = ExecuteRecorder()
-            model.onAskAI = { recorder.record($0) }
+            let model = LauncherModel(app: app, searchProviders: [ScopedDelayProvider(source: source, delay: .milliseconds(300))],
+                                      urlOpener: { recorder.record($0.host() ?? ""); return true })
             model.query = "\(keyword) alpha"
             try require(source == .bookmark ? model.isBookmarkScope : model.isTabScope, "\(name): token must enter its scope")
             try await settle(model)
             try require(model.results.map(\.title) == ["row-alpha"], "\(name): first scoped query must settle")
             try require(recorder.prompts.isEmpty, "\(name): nothing may execute before Return")
-            model.submit(.executeSelection)
+            model.submit()
             try require(recorder.prompts == ["executed-alpha"], "\(name): a current row must still execute")
 
             // Retype: the debounce and the provider wait are both still ahead of us.
             model.inputText = "beta"
             try require(model.results.isEmpty, "\(name): superseded rows must not survive a query change: \(model.results.map(\.title))")
             try require(model.selectedActionResult == nil, "\(name): no superseded row may stay selected")
-            model.submit(.executeSelection)
+            model.submit()
             try require(recorder.prompts == ["executed-alpha"],
                         "\(name): Return during debounce/provider wait must not run the superseded row: \(recorder.prompts)")
 
@@ -2381,7 +2338,7 @@ enum LauncherWindowRegression {
                         "\(name): a late batch from the superseded query must not land: \(model.results.map(\.title))")
             try require(recorder.prompts == ["executed-alpha"],
                         "\(name): the superseded row must not execute later either: \(recorder.prompts)")
-            model.submit(.executeSelection)
+            model.submit()
             try require(recorder.prompts == ["executed-alpha", "executed-beta"], "\(name): the newest row must execute")
 
             // Rapid retype: the superseded query is still inside its provider wait.
@@ -2389,14 +2346,14 @@ enum LauncherWindowRegression {
             try await Task.sleep(for: .milliseconds(120))
             model.inputText = "delta"
             try require(model.results.isEmpty, "\(name): rapid retype must clear the previous rows: \(model.results.map(\.title))")
-            model.submit(.executeSelection)
+            model.submit()
             try require(recorder.prompts == ["executed-alpha", "executed-beta"],
                         "\(name): Return mid-retype must not run a superseded row: \(recorder.prompts)")
             try await settle(model)
             try await Task.sleep(for: .milliseconds(500))
             try require(model.results.map(\.title) == ["row-delta"],
                         "\(name): only the newest query may be published: \(model.results.map(\.title))")
-            model.submit(.executeSelection)
+            model.submit()
             try require(recorder.prompts == ["executed-alpha", "executed-beta", "executed-delta"],
                         "\(name): only the newest row may execute after the rapid retype: \(recorder.prompts)")
             print("\(name) scope: superseded rows dropped during debounce/provider wait, late batches discarded, Return safe")
@@ -2793,8 +2750,8 @@ enum LauncherWindowRegression {
             .compactMap { $0.url(for: "codex")?.absoluteString }
         try require(!expectedURLs.isEmpty && commands.map(\.target.identifier) == expectedURLs,
                     "all query-capable search commands must remain available with the current query")
-        try require(model.results.count == commands.count + 3 && model.results.last?.source == .askAI,
-                    "alias, distinct app, search commands, and AI must remain available")
+        try require(model.results.count == commands.count + 2,
+                    "alias, distinct app and search commands must remain available")
         guard let scroll = scrollView(in: content) else { throw NSError(domain: "AliasResults", code: 2) }
         let before = scroll.contentView.bounds.origin
         let oldPointer = CGEvent(source: nil)!.location
@@ -2823,8 +2780,8 @@ enum LauncherWindowRegression {
         try require(capture.terminationStatus == 0, "alias screenshot must succeed")
         model.move(model.results.count)
         try await Task.sleep(for: .milliseconds(300))
-        try require(model.results[model.selection].source == .askAI && scroll.contentView.bounds.origin.y > before.y,
-                    "keyboard must reveal results below the search commands")
+        try require(model.selection == model.results.count - 1 && scroll.contentView.bounds.origin.y > before.y,
+                    "keyboard must reveal the last search command")
         guard let document = scroll.documentView else { throw NSError(domain: "AliasResults", code: 3) }
         try require(abs(document.bounds.maxY - scroll.contentView.bounds.maxY) <= 1,
                     "last row must retain clearance above the floating action bar")
@@ -2940,115 +2897,7 @@ enum LauncherWindowRegression {
         try require(reloaded.preferences.appearance == "dark" && reloaded.preferences.hotKeyLabel == "⌃⌥ Space",
                     "appearance and hotkey preferences must survive reload")
         NSApp.appearance = NSAppearance(named: .aqua)
-        let credentials = ModelCredentialSession()
-        let fakeKeychain = Keychain(service: "app.asky.nonexistent-regression")
-        await credentials.remember("synthetic", account: "model")
-        for _ in 0..<2 {
-            let value = try await credentials.read(account: "model", keychain: fakeKeychain,
-                started: { fatalError("cached credentials must not request authorization") }, finished: {})
-            try require(value == "synthetic", "capability checks and runtime must share session credentials")
-        }
-        await credentials.remember("replacement", account: "model")
-        let replacement = try await credentials.read(account: "model", keychain: fakeKeychain,
-            started: { fatalError("a freshly saved key must not request authorization") }, finished: {})
-        try require(replacement == "replacement", "saving a new key must update the session credential")
         print("Exact alias, case folding, late batches, shortcut priority and spaced command passed")
-    }
-
-    private static func checkAIRouting(offscreen: Bool) async throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: "Asky-routing-\(UUID())")
-        defer { try? FileManager.default.removeItem(at: root) }
-        let app = try AppModel(root: root)
-        app.browserSearch.bookmarkEnabled = [.chrome]
-        app.browserSearch.tabsEnabled = [.chrome]
-        let model = LauncherModel(app: app, searchProviders: [
-            WindowSearchProvider(source: .app, delay: .milliseconds(300), count: 8,
-                                 matchingQueries: ["Safari", "kimi"]),
-            WindowSearchProvider(source: .file, delay: .milliseconds(10), count: 0),
-            WindowSearchProvider(source: .chromeTab, delay: .milliseconds(10), count: 0),
-            WindowSearchProvider(source: .bookmark, delay: .milliseconds(10), count: 4),
-        ])
-        var submitted: [String] = []
-        model.onAskAI = { submitted.append($0) }
-        let controller = offscreen ? nil : LauncherController(model: model)
-        controller?.show()
-        if let panel = NSApp.windows.first(where: { $0 is LauncherPanel && $0.isVisible }) as? LauncherPanel {
-            panel.onBlur = {}
-            // Keep the routing test independent of typing in the user's app.
-            panel.orderOut(nil)
-        }
-        defer { controller?.hide() }
-        let prompt = "帮我梳理一下日程"
-        func waitForSearch() async throws {
-            for _ in 0..<120 {
-                if !model.isSearching { return }
-                try require(model.results.isEmpty, "fast empty sources must not publish fallback actions ahead of app search")
-                try await Task.sleep(for: .milliseconds(10))
-            }
-            try require(!model.isSearching, "timed out waiting for the app search")
-        }
-        func checkFallback(for text: String) throws {
-            try require(!model.isSearching && model.selection == 0 && model.results.first?.primaryAction == .askAI(prompt: text),
-                        "AI must be selected first after all providers report no matches")
-            let commands = model.results.dropFirst()
-            try require(commands.prefix(2).map(\.target.kind) == ["bookmark-search", "tab-search"]
-                        && commands.prefix(2).allSatisfy { $0.target.identifier == text },
-                        "browser searches must follow AI with the current query")
-            let urls = app.keywords.commands.filter { $0.urlTemplate.contains("{query}") }.compactMap { $0.url(for: text) }
-            try require(!urls.isEmpty && commands.dropFirst(2).map(\.primaryAction) == urls.map { .openURL($0) },
-                        "enabled website searches must retain the current query and command order")
-        }
-        model.query = "Safari"
-        try require(model.isSearching && model.results.isEmpty,
-                    "debounce must not publish premature fallback actions")
-        try await waitForSearch()
-        try require(model.results.first?.source == .app && model.results.last?.source == .askAI,
-                    "local matches and AI action must appear together")
-        model.query = "Saf"
-        try require(model.results.first?.source == .app,
-                    "matching concrete targets must remain visible during replacement search")
-        model.query = "empty"
-        try require(model.results.isEmpty && model.isSearching,
-                    "an unrelated replacement must wait for its own results")
-        model.submit(.executeSelection)
-        try require(submitted.isEmpty, "Return during pending search must not submit premature AI")
-        try await waitForSearch()
-        try checkFallback(for: "empty")
-        model.query = "Safari"
-        try await Task.sleep(for: .milliseconds(150))
-        model.query = prompt
-        try require(submitted.isEmpty, "typing must not submit AI")
-        try require(model.results.count == 1 && model.results[0].source == .askAI,
-                    "conversation must show only the AI action, with no bookmark fallback")
-        try require(model.selection == 0 && !model.isSearching, "AI must be the default selection")
-        try require(model.results[0].subtitle.isEmpty, "AI row must have no shortcut subtitle")
-        try await Task.sleep(for: .milliseconds(450))
-        try require(model.results.count == 1, "cancelled local batches must not replace the AI selection")
-        if let panel = NSApp.windows.first(where: { $0 is LauncherPanel }) as? LauncherPanel {
-            let expectedHeight = LauncherLayout.inputHeight + 1 + LauncherLayout.rowHeight
-            try require(abs(panel.frame.height - expectedHeight) <= 1,
-                        "single AI category must omit the section header from native window height")
-        }
-        model.submit(.executeSelection)
-        try require(submitted == [prompt], "ordinary Return must hand the prompt to AI once")
-        for text in ["你看了三分啦", "你是谁啊", "你好", "随便聊聊", "我今天有点累", "明天有什么安排"] {
-            model.query = text
-            try require(model.isSearching && model.results.isEmpty,
-                        "plain text must wait for local search before defaulting to AI")
-            try await waitForSearch()
-            try checkFallback(for: text)
-            try require(submitted.last != text, "typing plain text must not send")
-            model.submit(.executeSelection)
-            try require(submitted.last == text, "Return must submit unmatched plain text: expected \(text), got \(submitted.last ?? "nil")")
-        }
-        model.query = "kimi"
-        try await waitForSearch()
-        try require(model.results.first?.source == .app, "bare names must keep local search first")
-        try require(model.results.filter { $0.source == .askAI }.count == 1, "local search retains one AI action")
-        model.query = "go " + prompt
-        try require(model.commandInput != nil && model.results.first?.source == .keyword,
-                    "explicit keyword must keep its command result")
-        print("Deferred AI fallback, mixed-speed sources, retained matches, Return handoff, cancelled batches and explicit scopes passed")
     }
 
     private static func searchField(in view: NSView) -> NSTextField? {
@@ -3498,7 +3347,7 @@ enum LauncherWindowRegression {
         try await Task.sleep(for: .milliseconds(500))
         let commandHeight = panel.frame.height
         try require(model.results.first?.target.identifier == "windows", "sw must select the window command")
-        model.submit(.executeSelection)
+        model.submit()
         try require(model.filter == .windows && model.isSearching && model.results.isEmpty,
                     "Return must enter the window search loading state")
         // Window enumeration starts after 100 ms; sample the real panel during
@@ -3550,7 +3399,7 @@ enum LauncherWindowRegression {
                             field.currentEditor() === editor, "content changes must preserve editor and input position")
             }
         }
-        model.submit(.executeSelection)
+        model.submit()
         try require(model.filter == .windows, "Return must enter window mode")
         for _ in 0..<35 {
             try await Task.sleep(for: .milliseconds(16))
@@ -3637,7 +3486,7 @@ enum LauncherWindowRegression {
         model.inputText = ""
         if let windowsIndex = model.results.firstIndex(where: { $0.target.kind == "search-command" && $0.target.identifier == "windows" }) {
             model.selection = windowsIndex
-            model.submit(.executeSelection)
+            model.submit()
             try require(model.filter == .windows, "Return on default list search command must enter command mode")
             model.leaveCommand()
             try await Task.sleep(for: .milliseconds(300))
@@ -3734,7 +3583,7 @@ enum LauncherWindowRegression {
         model.inputText = ""
         if let windowsIndex = model.results.firstIndex(where: { $0.target.kind == "search-command" && $0.target.identifier == "windows" }) {
             model.selection = windowsIndex
-            model.submit(.executeSelection)
+            model.submit()
             try require(model.filter == .windows, "Return on default list command must enter command mode")
             model.leaveCommand()
             try await Task.sleep(for: .milliseconds(100))
@@ -4068,7 +3917,7 @@ enum LauncherWindowRegression {
         try require(model.results.first?.target.kind == "search-command"
                     && model.results.first?.target.identifier == "clipboard",
                     "typing cb must match the built-in Clipboard History search command")
-        model.submit(.executeSelection)
+        model.submit()
         try require(enteredClipboardQueries == [""] && model.isClipboardScope && model.hasScope && model.inputText.isEmpty,
                     "executing Clipboard History command must enter clipboard scope cleanly with empty query")
         try require(model.backspaceOnEmptyInput() && !model.isClipboardScope && !model.hasScope,
@@ -4365,16 +4214,9 @@ enum LauncherWindowRegression {
         panel.onBlur = {}
         try require(model.inputText.isEmpty, "reopening after timeout must pop to root")
 
-        // 2. Passive hide retains a prefilled reminder calendar draft and its in-progress edits;
+        // 2. Passive hide retains a calendar draft and its in-progress edits;
         // explicit hide / Escape resets immediately.
-        let draft = MessageCalendarDraft(title: "评审会", start: Date().addingTimeInterval(3600))
-        let choices = [MessageCalendarChoice(id: "work", name: "工作", account: "iCloud", isDefault: true)]
-        let form = LauncherCalendar(
-            draft: draft,
-            calendars: choices,
-            source: "带上原型",
-            submission: .init(sourceID: "draft-1", submit: { _ in .init(requestID: "draft-1", status: .completed) }, onComplete: { _ in })
-        )
+        let form = LauncherCalendar(.create, text: "评审会")
         model.activeForm = .calendar(form)
         form.title = "修改后的评审会"
         controller.hide(preservingState: true)

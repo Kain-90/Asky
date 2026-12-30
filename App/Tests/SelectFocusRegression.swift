@@ -161,8 +161,8 @@ extension SettingsInteractionRegression {
             func select(_ index: Int) async throws {
                 guard let overlay = menu.activeOverlay else { throw Failure("Menu did not open") }
                 let rect = overlay.model.placement.menuRect
-                guard overlay.model.menuRows == AgentMenuLayout.rows,
-                      rect.size == CGSize(width: AgentMenuLayout.width, height: 124) else {
+                guard overlay.model.menuRows == GlassMenuLayout.rows,
+                      rect.size == CGSize(width: GlassMenuLayout.width, height: 124) else {
                     throw Failure("Appearance menu must match the three-row chat menu, got \(rect)")
                 }
                 let y = rect.minY + SettingsChoiceLayout.menuPadding + SettingsChoiceLayout.rowHeight / 2

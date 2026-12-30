@@ -110,8 +110,8 @@ private enum PluginLauncherRegression {
         app.preferences.disabledSystemActions.insert(id)
         model.inputText = "myLock"
         try require(
-            model.results.first?.source == .askAI && !model.results.contains(where: { $0.target.kind == "system-action" }),
-            "Disabled action must allow AI fallback"
+            !model.results.contains(where: { $0.target.kind == "system-action" }),
+            "Disabled action must leave search"
         )
 
         app.preferences.systemActionsEnabled = false
@@ -181,13 +181,11 @@ private enum PluginLauncherRegression {
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: entry.path)
         let app = try AppModel(root: root)
         let model = LauncherModel(app: app, searchProviders: [])
-        var askedAI = false
-        model.onAskAI = { _ in askedAI = true }
         model.prepareForPresentation()
         model.query = "Tools"
         try await until { model.results.contains { $0.target.kind == "plugin-command" } }
         model.selection = model.results.firstIndex { $0.target.identifier == "text_tools/text" }!
-        model.submit(.executeSelection)
+        model.submit()
         try require(model.pluginScope?.id == "text_tools/text", "selection must enter plugin scope")
         model.inputText = "你好 world"
         try await until { !model.isSearching && model.results.count == 2 }
@@ -220,7 +218,7 @@ private enum PluginLauncherRegression {
             capture.waitUntilExit()
             try require(capture.terminationStatus == 0, "native capture must succeed")
             model.selection = 0
-            model.submit(.executeSelection)
+            model.submit()
             try await until { copiedText == "%E4%BD%A0%E5%A5%BD%20world" }
         } else {
             try require(NSApp.windows.allSatisfy { !$0.isVisible }, "Offscreen regression must stay hidden")
@@ -239,7 +237,7 @@ private enum PluginLauncherRegression {
         model.leaveCommand()
         model.query = "Generate UUID"
         try require(model.results.first?.target.identifier == "text_tools/uuid", "command titles must be searchable")
-        model.submit(.executeSelection)
+        model.submit()
         try await until { !model.isSearching && model.results.first?.target.kind == "plugin-result" }
         try require(UUID(uuidString: model.results.first?.title ?? "") != nil, "action command must run immediately")
         model.leaveCommand()
@@ -248,7 +246,7 @@ private enum PluginLauncherRegression {
             // ConfirmationCenter activates the process when presenting this dialog.
             try require(model.results.first?.target.identifier == "text_tools/write", "Write command must be searchable")
         } else {
-            model.submit(.executeSelection)
+            model.submit()
             try await until { !app.confirmations.queue.isEmpty }
             try require(model.isConfirmingPluginCommand, "launcher must retain pending confirmation state")
             blur?()
@@ -259,11 +257,11 @@ private enum PluginLauncherRegression {
         }
         model.leaveCommand()
         model.query = "Generate UUID"
-        model.submit(.executeSelection)
+        model.submit()
         try await until { !model.isSearching && model.results.first?.target.kind == "plugin-result" }
         await app.tools.plugins.setEnabled("text_tools", false)
         let before = copyCount
-        model.submit(.executeSelection)
+        model.submit()
         try await Task.sleep(for: .milliseconds(100))
         try require(copyCount == before, "disabled plugin results must not act")
         model.reset()
@@ -273,6 +271,5 @@ private enum PluginLauncherRegression {
         model.rebuildProviders()
         try await until { model.pluginCommands.isEmpty && !model.isSearching }
         try require(!model.results.contains { $0.target.kind == "plugin-command" }, "disabled commands must disappear after refresh")
-        try require(!askedAI, "functional plugin must never invoke AI")
     }
 }

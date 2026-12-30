@@ -23,7 +23,7 @@ public struct MessagesSearchTool: ToolAdapter {
     }
 
     public var definition: ToolDefinition {
-        ToolDefinition(name: "messages_search", summary: CoreLocalization.text("按关键词查询本机近期短信与 iMessage（范围由设置决定：最近 3、7 或 30 天；需开启 AI 短信读取及完全磁盘访问；不发送消息）"),
+        ToolDefinition(name: "messages_search", summary: CoreLocalization.text("按关键词查询本机近期短信与 iMessage（范围由设置决定：最近 3、7 或 30 天；需开启信息读取及完全磁盘访问；不发送消息）"),
                        inputSchema: Args.schema([
                         "query": ["type": "string", "description": .string(CoreLocalization.text("正文中的单个关键词或短语，如观鹤、报名；多个关键词分别查询"))],
                         "from": Args.isoDateProp, "to": Args.isoDateProp,
@@ -34,7 +34,7 @@ public struct MessagesSearchTool: ToolAdapter {
 
     public func execute(_ a: JSONValue) async throws -> AdapterOutput {
         guard enabled() else {
-            throw ToolError(.sourceDisabled, CoreLocalization.text("短信读取未开启。请在设置 › 数据来源开启「让 AI 读取短信与 iMessage」。"))
+            throw ToolError(.sourceDisabled, CoreLocalization.text("短信读取未开启。请在设置 › MCP 开启「信息」。"))
         }
         let query = try Args.requiredString(a, "query")
         guard query.count <= 100 else { throw ToolError(.invalidArguments, CoreLocalization.text("短信关键词最多 100 字")) }
@@ -54,7 +54,7 @@ public struct MessagesSearchTool: ToolAdapter {
         }
         let reader = self.reader, names = self.names
         let result = try await PeopleLookup.run(on: PeopleLookup.messages) { [limit] in
-            guard enabled() else { throw ToolError(.sourceDisabled, CoreLocalization.text("短信读取已关闭，本次结果未提供给 AI")) }
+            guard enabled() else { throw ToolError(.sourceDisabled, CoreLocalization.text("短信读取已关闭，本次结果未返回")) }
             let index = names()
             try PeopleLookup.checkCancellation()
             var reader = reader
@@ -64,7 +64,7 @@ public struct MessagesSearchTool: ToolAdapter {
             }
         }
         // Revocation during a query must also prevent results from reaching the model.
-        guard enabled() else { throw ToolError(.sourceDisabled, CoreLocalization.text("短信读取已关闭，本次结果未提供给 AI")) }
+        guard enabled() else { throw ToolError(.sourceDisabled, CoreLocalization.text("短信读取已关闭，本次结果未返回")) }
         return AdapterOutput(output: [
             "application": "Apple Messages", "query": .string(query),
             "from": .string(Args.iso(from)), "to": .string(Args.iso(to)),

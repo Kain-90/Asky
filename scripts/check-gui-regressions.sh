@@ -43,24 +43,15 @@ run_suite() {
     fi
 }
 
-# 1. Global GUI Crash Smoke Suite + 4 standalone regression suites
+# 1. Global GUI Crash Smoke Suite + 3 standalone regression suites
 run_suite "GUICrashSmokeRegression" python3 App/Tests/run-gui-crash-smoke.py
 run_suite "HotKeyRegression" python3 App/Tests/run-gui-crash-smoke.py --hot-key
 run_suite "LauncherSearchFieldRegression" python3 App/Tests/run-gui-crash-smoke.py --launcher-search-field
 run_suite "OutsideClickDismissalRegression" python3 App/Tests/run-gui-crash-smoke.py --outside-click-dismissal
-run_suite "ReminderBannerRegression" python3 App/Tests/run-gui-crash-smoke.py --reminder-banner
 
-# 2. Agent / Chat / Markdown / Transcript / Composer suites
-run_suite "AgentReplyRegression (+Reaction/Approval)" python3 App/Tests/run-agent-reply-regression.py
-run_suite "ParallelLanesRegression" python3 App/Tests/run-agent-reply-regression.py --parallel-lanes
-run_suite "ChatFormParserRegression" python3 App/Tests/run-agent-reply-regression.py --chat-form-parser
-run_suite "ModelProviderRegression" python3 App/Tests/run-agent-reply-regression.py --model-provider
-run_suite "CalendarStreamRegression" python3 App/Tests/run-agent-reply-regression.py --calendar-stream
-run_suite "AgentAvatarRegression" python3 App/Tests/run-agent-reply-regression.py --avatar
-run_suite "ChatImageGalleryRegression" python3 App/Tests/run-agent-reply-regression.py --image-gallery
-run_suite "ChatLinkCardRegression" python3 App/Tests/run-agent-reply-regression.py --link-card
-run_suite "TranscriptScrollRegression" python3 App/Tests/run-agent-reply-regression.py --transcript-scroll
-run_suite "ComposerModelRegression" python3 App/Tests/run-agent-reply-regression.py --composer-model
+# 2. Markdown images and the usage share preview
+run_suite "ChatImageGalleryRegression" python3 App/Tests/run-image-preview-regression.py --image-gallery
+run_suite "ChatSharePreviewRegression" python3 App/Tests/run-image-preview-regression.py --share-preview
 
 # 3. Settings suites
 run_suite "SettingsRegression" python3 App/Tests/run-settings-regression.py
@@ -86,7 +77,6 @@ run_suite "CalendarLauncherRegression" python3 App/Tests/run-launcher-window-reg
 run_suite "LauncherFormRegression" python3 App/Tests/run-launcher-window-regression.py --forms
 run_suite "PluginUIRegression" python3 App/Tests/run-launcher-window-regression.py --plugin-ui
 run_suite "SnippetLauncherRegression" python3 App/Tests/run-launcher-window-regression.py --snippets
-run_suite "QuickActionsRegression" python3 App/Tests/run-launcher-window-regression.py --quick-actions
 run_suite "MenuSearchRegression" python3 App/Tests/run-launcher-window-regression.py --menu-search
 
 # 5. Core app workflows (Notepad, Clipboard, Quicklinks, Backup, Language, Quit, Energy, Plugins)

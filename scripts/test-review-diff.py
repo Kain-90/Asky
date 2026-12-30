@@ -40,14 +40,14 @@ class ReviewDiffTests(unittest.TestCase):
             en = root / 'App/Resources/en.lproj'
             en.mkdir(parents=True)
             (en / 'Localizable.strings').write_text('"已存在" = "Exists";\n', encoding='utf-8')
-            (en / 'QuickActions.strings').write_text('"置入" = "Insert";\n', encoding='utf-8')
+            (en / 'Plugins.strings').write_text('"置入" = "Insert";\n', encoding='utf-8')
 
             added = {
                 'App/Sources/Demo.swift': [
                     (1, 'let ok1 = NSLocalizedString("已存在", comment: "")'),
-                    (2, 'let ok2 = L10n.text("置入", table: .quickActions)'),
+                    (2, 'let ok2 = L10n.text("置入", table: .plugins)'),
                     (3, 'let bad1 = NSLocalizedString("漏翻的新文案", comment: "")'),
-                    (4, 'let bad2 = L10n.text("漏翻的快捷操作", table: .quickActions)'),
+                    (4, 'let bad2 = L10n.text("漏翻的快捷操作", table: .plugins)'),
                     (5, 'let bad3 = Text("未入表中文")'),
                     (6, '// Text("注释不算")'),
                 ]
@@ -61,11 +61,11 @@ class ReviewDiffTests(unittest.TestCase):
     def test_antipattern_guard_catches_cgevent_tap_without_synthetic_filter(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            p = root / 'App/Sources/QuickActions/Tap.swift'
+            p = root / 'App/Sources/Launcher/Tap.swift'
             p.parent.mkdir(parents=True)
             p.write_text('let port = CGEvent.tapCreateForPid(pid: 1, ...)\n', encoding='utf-8')
             errs = rd.check_added_lines_antipatterns(
-                root, {'App/Sources/QuickActions/Tap.swift': [(1, 'let port = CGEvent.tapCreateForPid(pid: 1, ...)')]}
+                root, {'App/Sources/Launcher/Tap.swift': [(1, 'let port = CGEvent.tapCreateForPid(pid: 1, ...)')]}
             )
             self.assertEqual(len(errs), 1)
             self.assertIn('syntheticEventUserData', errs[0])
@@ -96,15 +96,15 @@ class ReviewDiffTests(unittest.TestCase):
 
     def test_hotspot_routing_emits_checklists_and_targeted_tests(self):
         changed = [
-            'App/Sources/QuickActions/QuickActionBubble.swift',
+            'App/Sources/ClipboardWindow.swift',
             'App/Sources/Settings/Architecture/ShortcutCoordinator.swift',
         ]
         matched = rd.match_hotspots(changed)
         ids = {rule.id for rule, _ in matched}
-        self.assertIn('H1-quick-actions', ids)
+        self.assertIn('H7-clipboard-and-drag', ids)
         self.assertIn('H3-shortcuts', ids)
         tests = rd.collect_required_tests(matched, changed)
-        self.assertTrue(any('ClipboardPasteTargetTests' in t for t in tests))
+        self.assertTrue(any('--drag-paste-target' in t for t in tests))
         self.assertTrue(any('--local-shortcuts --shortcut-conflicts' in t for t in tests))
         self.assertIn('./scripts/check.sh', tests)
 
@@ -117,11 +117,10 @@ class ReviewDiffTests(unittest.TestCase):
                  '.buffered', '8192', '32 MP', 'LRU', 'removeAll()'],
             ),
             'H13-external-mcp': (
-                ['Packages/KulaCore/Sources/ToolService/ExternalMCPOAuth.swift',
-                 'Packages/KulaCore/Sources/MCPGateway/Socket.swift',
+                ['Packages/KulaCore/Sources/MCPGateway/Socket.swift',
                  'Packages/KulaCore/Sources/MCPLink/Client.swift', 'MCPBridge/Package.swift'],
-                ['ExternalMCP', 'MCPGateway'],
-                ['socket', 'cooperative pool', 'idle', 'proxy', 'OAuth', 'SSRF', 'cli_*', 'readOnlyHint', 'process tree'],
+                ['MCPGateway'],
+                ['socket', 'cooperative pool', 'idle', 'cli_*', 'off until'],
             ),
         }
         changed = [p for paths, _, _ in groups.values() for p in paths]

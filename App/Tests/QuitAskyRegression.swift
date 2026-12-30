@@ -68,8 +68,8 @@ enum QuitAskyRegression {
             throw NSError(domain: "QuitPanelMissing", code: 1)
         }
         try snapshot(panel, "build/quit-asky-results-\(appearance).png")
-        model.submit(.executeSelection)
-        model.submit(.executeSelection)
+        model.submit()
+        model.submit()
         var overlay: AppDialogOverlay?
         for _ in 0..<40 {
             if let found = AppDialogPresenter.shared.activeOverlay(in: panel),
