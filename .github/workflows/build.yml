@@ -61,8 +61,8 @@ jobs:
         continue-on-error: true
         timeout-minutes: 60
         run: |
-          # The suites search and match the app's Chinese interface text; hosted Macs start in English.
-          defaults write -g AppleLanguages -array zh-Hans
-          defaults write -g AppleLocale zh_CN
           mkdir -p build # Two suites link straight into build/, which a clean checkout does not have.
+          # The folder suite looks up a source file through Spotlight; a fresh machine needs time to index it.
+          for _ in $(seq 60); do mdfind -onlyin App -name LauncherModel.swift | grep -q . && break; sleep 3; done
+          mdfind -onlyin App -name LauncherModel.swift | head -1
           ASKY_DERIVED_DATA="$RUNNER_TEMP/DerivedData" scripts/check-gui-regressions.sh
