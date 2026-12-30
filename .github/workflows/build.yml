@@ -1,0 +1,41 @@
+name: Build
+
+on:
+  push:
+    branches-ignore: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift --version
+      - name: Bridge build
+        run: cd MCPBridge && swift build
+      - name: KulaCore tests
+        run: cd Packages/KulaCore && ASKY_SKIP_STRESS_BUILD=1 swift test
+
+  app:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: which xcodegen || brew install xcodegen
+      # Unsigned: the project signs with the upstream developer's certificate.
+      - name: App build
+        run: |
+          set -o pipefail
+          xcodegen generate
+          xcodebuild -project Asky.xcodeproj -scheme Asky -configuration Debug \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/build.log" 2>&1 \
+            || { grep -E 'error:|warning: unre' "$RUNNER_TEMP/build.log" | sort -u | head -300; tail -40 "$RUNNER_TEMP/build.log"; exit 1; }
+          tail -3 "$RUNNER_TEMP/build.log"
