@@ -1,0 +1,42 @@
+# Diagnostic only, on a throwaway branch.
+name: UI compare
+on:
+  push:
+    branches: [diag/ui-compare]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: xcode-27
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: ours }
+      - uses: actions/checkout@v4
+        with: { path: base, ref: e93d0e4e9a6a855a41da4372e5978da301f28666 }
+      - name: Tools
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+          defaults write -g AppleLanguages -array zh-Hans
+          defaults write -g AppleLocale zh_CN
+      - name: Compare
+        run: |
+          D="$PWD/ours/.github/diag"
+          for t in ours base; do
+            echo "##### TREE $t"
+            ( cd $t; mkdir -p build; python3 "$D/soften.py" .; xcodegen generate >/dev/null
+              export ASKY_DERIVED_DATA="$RUNNER_TEMP/dd-$t"
+              xcodebuild -project Asky.xcodeproj -scheme Asky -configuration Debug -derivedDataPath "$ASKY_DERIVED_DATA" \
+                CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/$t.log" 2>&1 || { grep error: "$RUNNER_TEMP/$t.log" | sort -u | head -40; exit 0; }
+              s() { echo "=== SUITE $t $1"; n=$1; shift; python3 "$D/run.py" "$n" python3 "$@" 2>&1; }
+              s Settings App/Tests/run-settings-regression.py
+              s AboutSettings App/Tests/run-settings-regression.py --about-page
+              s PluginSettings App/Tests/run-settings-regression.py --plugin-tabs
+              for f in "LauncherWindow" "LauncherFilterSearch --filter-search" "WindowSearch --window-search" "LauncherForm --forms"; do
+                set -- $f; s $1 App/Tests/run-launcher-window-regression.py $2
+              done
+              s Notepad App/Tests/run-notepad-regression.py
+              s ApplicationLanguage App/Tests/run-application-language-regression.py )
+          done
