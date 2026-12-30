@@ -11,38 +11,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The core library also builds with Xcode 26, and Intel machines are far easier to get.
-  core:
-    runs-on: macos-15-intel
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-      - name: Use the newest installed Xcode
-        run: |
-          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | grep -v -i beta | sort -V | tail -1)"
-          xcodebuild -version && swift --version
-          # Xcode 26 on Intel cannot type-check one long sum in time. Split it in the checkout only; the result is the same.
-          perl -pi -e 's/^(\s+)\+ abs\(pProf\[/$1diffSum += abs(pProf[/' Packages/KulaCore/Sources/ScreenshotCore/ScreenshotScrollStitcher.swift
-          git diff --stat
-      - name: Bridge build
-        run: cd MCPBridge && swift build
-      - name: KulaCore tests
-        run: cd Packages/KulaCore && ASKY_SKIP_STRESS_BUILD=1 swift test
-
-  # The app uses macOS 27 SDK symbols, so it needs the Xcode 27 image.
-  app:
+  # One job on purpose: the sources use macOS 27 SDK symbols, and machines with Xcode 27 are hard to get.
+  test:
     runs-on: xcode-27
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - run: xcodebuild -version && swift --version
+      - name: Bridge build
+        run: cd MCPBridge && swift build
+      - name: KulaCore tests
+        timeout-minutes: 45
+        run: cd Packages/KulaCore && ASKY_SKIP_STRESS_BUILD=1 swift test
       - name: Install XcodeGen
+        if: ${{ !cancelled() }}
         run: |
           curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip
           unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
       # Unsigned: the project signs with the upstream developer's certificate.
       - name: App build
+        id: app
+        if: ${{ !cancelled() }}
         run: |
           set -o pipefail
           xcodegen generate
@@ -53,6 +43,7 @@ jobs:
           tail -3 "$RUNNER_TEMP/build.log"
       # Report only: these suites were written for a developer's Mac and may depend on its permissions or display.
       - name: Offscreen UI regressions
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
         continue-on-error: true
         timeout-minutes: 60
         run: |

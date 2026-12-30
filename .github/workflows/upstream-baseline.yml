@@ -13,27 +13,19 @@ env:
   BASE_SHA: e93d0e4e9a6a855a41da4372e5978da301f28666
 
 jobs:
-  core:
-    runs-on: macos-15-intel
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-        with: { ref: "${{ env.BASE_SHA }}" }
-      - run: |
-          # Xcode 26 on Intel cannot type-check one long sum in time. Split it in the checkout only; the result is the same.
-          perl -pi -e 's/^(\s+)\+ abs\(pProf\[/$1diffSum += abs(pProf[/' Packages/KulaCore/Sources/ScreenshotCore/ScreenshotScrollStitcher.swift
-          git diff --stat
-          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | grep -v -i beta | sort -V | tail -1)"
-          xcodebuild -version
-      - run: cd Packages/KulaCore && ASKY_SKIP_STRESS_BUILD=1 swift test
-
-  app:
+  baseline:
     runs-on: xcode-27
-    timeout-minutes: 120
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
         with: { ref: "${{ env.BASE_SHA }}" }
+      # Same compiler-crash workaround as the PR; the assertion is unchanged.
       - run: |
+          perl -0pi -e 's/#expect\(\(stamp\.transfer as AnyObject\) === \(transfer as AnyObject\)/let same = (stamp.transfer as AnyObject) === (transfer as AnyObject)\n        #expect(same/g' \
+            Packages/KulaCore/Tests/ToolServiceTests/PublicFetchTransportTests.swift
+          git diff --stat
+      - name: App build tools
+        run: |
           curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip
           unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
@@ -52,3 +44,6 @@ jobs:
           defaults write -g AppleLocale zh_CN
           mkdir -p build
           ASKY_DERIVED_DATA="$RUNNER_TEMP/DerivedData" scripts/check-gui-regressions.sh
+      - name: KulaCore tests
+        if: ${{ !cancelled() }}
+        run: cd Packages/KulaCore && ASKY_SKIP_STRESS_BUILD=1 swift test

@@ -455,10 +455,10 @@ enum ConfigurationBackupRegression {
                 tag: "工作"
             ),
         ]
-        srcPrefs.commandKeywords = ["go": "gg", "ai": "ask", "clipboard": ""]
+        srcPrefs.commandKeywords = ["go": "gg", "link": "ask", "clipboard": ""]
         GlobalHotKeySlot.clipboard.write(.unassignedGlobal, into: &srcPrefs)
         srcPrefs.searchCommandHotKeys?["go"] = .init(code: 20, modifiers: 4608, label: "⌃⇧ 3")
-        srcPrefs.searchCommandHotKeys?["ai"] = .init(code: 21, modifiers: 4608, label: "⌃⇧ 4")
+        srcPrefs.searchCommandHotKeys?["link"] = .init(code: 21, modifiers: 4608, label: "⌃⇧ 4")
         srcPrefs.quicklinkHotKeys = [srcPrefs.quicklinks[0].id.uuidString: .init(code: 23, modifiers: 4608, label: "⌃⇧ 5")]
         srcPrefs.pluginHotKeys = ["sample/launch": .init(code: 24, modifiers: 4608, label: "⌃⇧ =")]
         srcPrefs.snippetLayoutSettings = ["preview": "expanded"]
@@ -663,8 +663,8 @@ enum ConfigurationBackupRegression {
         legacyPreferences.removeValue(forKey: "launcherInputSourceID")
         legacyPreferences["quickActionsHotKey"] = ["code": 12, "modifiers": 256, "label": "⌘ Q"]
         legacyPreferences["customQuickActions"] = [["id": "custom-qa-1", "title": "Translate"]]
-        legacyPreferences["commandKeywords"] = srcPrefs.commandKeywords.merging(["quickActions": "qa"]) { _, new in new }
-        legacyPreferences["disabledSearchCommands"] = Array(srcPrefs.disabledSearchCommands.union(["quickActions"]))
+        legacyPreferences["commandKeywords"] = srcPrefs.commandKeywords.merging(["quickActions": "qa", "ai": "ask", "newChat": "nc"]) { _, new in new }
+        legacyPreferences["disabledSearchCommands"] = Array(srcPrefs.disabledSearchCommands.union(["quickActions", "ai"]))
         craftedDict["preferences"] = legacyPreferences
         var craftedAppSettings = craftedDict["appSettings"] as! [String: Any]
         craftedAppSettings["chromeBookmarkFolderAccess"] = Data("ATTACKER-BOOKMARK".utf8).base64EncodedString()
@@ -674,7 +674,7 @@ enum ConfigurationBackupRegression {
         try require(craftedBackup.preferences.launcherInputSourceID == nil, "legacy backups must default to no switching")
         try require(craftedBackup.preferences.commandKeywords == srcPrefs.commandKeywords &&
                     craftedBackup.preferences.disabledSearchCommands == srcPrefs.disabledSearchCommands,
-                    "legacy import must discard only the retired command")
+                    "legacy import must discard only the retired commands")
         _ = try ConfigurationBackupService.applyImport(craftedBackup, mode: .replace, into: reopenedTarget)
         try require(reopenedTarget.settings.chromeBookmarkFolderAccess == localBookmarkSentinel,
                     "injected chromeBookmarkFolderAccess in JSON must be ignored")
@@ -702,7 +702,7 @@ enum ConfigurationBackupRegression {
         mergeApp.preferences.windowRooms = [localRoom]
         mergeApp.upsertSnippet(Snippet(id: "local-snip", name: "Local Sig", content: "Local", keyword: ";sig"))
         _ = try ConfigurationBackupService.applyImport(preview.backup, mode: .merge, into: mergeApp)
-        try require(Set((mergeApp.preferences.searchCommandHotKeys ?? [:]).keys) == ["applications", "files", "go", "ai"], "preserve search shortcuts on merge")
+        try require(Set((mergeApp.preferences.searchCommandHotKeys ?? [:]).keys) == ["applications", "files", "go", "link"], "preserve search shortcuts on merge")
         try require(Set(mergeApp.preferences.calculationHotKeys.keys) == ["currency", "conversion"], "merge must preserve independent tool bindings")
         try require(optionalSlots.allSatisfy { mergeApp.preferences[keyPath: $0] == localKey }, "merge lost optional bindings")
         try require(disabledSets.allSatisfy { mergeApp.preferences[keyPath: $0].contains("local") }, "merge lost disabled commands")
