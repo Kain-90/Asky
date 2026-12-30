@@ -113,7 +113,7 @@ struct LauncherPendingConfirmationsSection: View {
                     LauncherPendingConfirmationRow(request: entry.request) {
                         model.onHide()
                         DispatchQueue.main.async {
-                            model.app.openPendingConfirmation(entry.request)
+                            model.app.confirmations.showPendingAlert()
                         }
                     }
                 }

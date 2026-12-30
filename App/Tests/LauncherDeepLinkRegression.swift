@@ -49,7 +49,6 @@ private enum LauncherDeepLinkRegression {
         app.preferences.notepadEnabled = true
         app.preferences.snippetsEnabled = true
         app.preferences.pluginsEnabled = true
-        app.preferences.quickActions.enabled = true
         app.preferences.disabledWindowCommands = []
         app.preferences.disabledSystemActions = []
         app.preferences.disabledSystemSettings = []

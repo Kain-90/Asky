@@ -408,7 +408,7 @@ struct ResultRow: View {
     }
 
     private var primaryTitle: String {
-        isQuicklinkResult || isMenuPermissionResult || isAIExtensionResult || keyword == nil || result.target.kind == "snippet"
+        isQuicklinkResult || isMenuPermissionResult || keyword == nil || result.target.kind == "snippet"
             ? result.launcherRowTitle
             : result.title.components(separatedBy: "：").first ?? result.title
     }
@@ -443,7 +443,7 @@ struct ResultRow: View {
         if isQuicklinkResult {
             return quicklink?.targetKind == .localPath ? result.subtitle : nil
         }
-        if isMenuPermissionResult || isAIExtensionResult || result.source == .contact {
+        if isMenuPermissionResult || result.source == .contact {
             return result.subtitle
         }
         switch result.target.kind {

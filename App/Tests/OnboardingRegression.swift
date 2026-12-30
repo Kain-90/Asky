@@ -210,14 +210,12 @@ extension SettingsInteractionRegression {
         case .welcome: return
         case .shortcut: (inset, rows) = (192, 659..<767)
         case .permissions: (inset, rows) = (192, 406..<754)
-        case .ai: (inset, rows) = (88, 382..<650)
         case .ready: (inset, rows) = (88, 346..<814)
         }
         for columns in [(inset - 40)..<inset, 560..<880, (width - inset)..<(width - inset + 40)] {
             var peak = dark ? 0 : 255
             for y in rows {
                 for x in columns {
-                    if step == .ai && ((502..<530).contains(y) || (706..<734).contains(x)) { continue }
                     let r = Int((pixels[y * width + x] >> 16) & 255)
                     peak = dark ? max(peak, r) : min(peak, r)
                 }

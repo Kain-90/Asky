@@ -69,9 +69,6 @@ enum LocalShortcutsRegression {
         let defaultClipboardPreview = settings.shortcut(.clipboardPreview)
         precondition(defaultLauncherPreview.code == UInt32(kVK_ANSI_Y) && defaultLauncherPreview.modifiers == UInt32(cmdKey) && defaultLauncherPreview.label == "⌘ Y")
         precondition(defaultClipboardPreview.code == UInt32(kVK_ANSI_Y) && defaultClipboardPreview.modifiers == UInt32(cmdKey) && defaultClipboardPreview.label == "⌘ Y")
-        precondition(!ShortcutsSettingsView.LocalGroup.chat.actions.contains {
-            settings.shortcut($0).hasSameKeys(as: defaultLauncherPreview)
-        })
         precondition(!defaultLauncherPreview.requiresSystemPreviewCapture && !defaultClipboardPreview.requiresSystemPreviewCapture)
         precondition(LauncherActionShortcut(code: UInt32(kVK_Space), modifiers: UInt32(controlKey), label: "⌃ Space").requiresSystemPreviewCapture)
         let dummyPanel = NSPanel(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: true)
@@ -205,7 +202,7 @@ enum LocalShortcutsRegression {
         }
         let stale = coordinator.windowPresetPlan(.rectangle)
         precondition(stale.skipped.isEmpty)
-        app.preferences.quickActions.actions[0].shortcut = shortcut(.leftHalf)
+        app.preferences.notepadHotKey = shortcut(.leftHalf)
         let snippet = Snippet(name: "Signature", content: "Regards", keyword: ";sig")
         app.upsertSnippet(snippet)
         app.preferences.snippetHotKeys[snippet.id] = shortcut(.rightHalf)
@@ -215,7 +212,7 @@ enum LocalShortcutsRegression {
         app.preferences.snippetsHotKey = shortcut(.topLeftQuarter)
         app.preferences.windowManagementHotKey = shortcut(.topRightQuarter)
         app.preferences.systemActionsHotKey = shortcut(.bottomLeftQuarter)
-        GlobalHotKeySlot.agent.write(shortcut(.maximize), into: &app.preferences)
+        GlobalHotKeySlot.clipboard.write(shortcut(.maximize), into: &app.preferences)
         precondition(app.preferences.setShortcut(.previewZoomIn, shortcut(.makeLarger)))
         precondition(!coordinator.applyWindowPreset(.rectangle, confirming: stale))
         precondition(app.preferences.windowCommandHotKeys.isEmpty)
@@ -269,7 +266,6 @@ enum LocalShortcutsRegression {
         let bindings = PanelCommand.launcherCommands.map(\.id) + GlobalHotKeySlot.allCases.compactMap(\.commandID) + ["menuItems"]
         precondition(ids.sorted() == bindings.sorted() && Set(ids).count == ids.count)
         precondition(GlobalHotKeySlot.launcher.commandID == nil && !ids.contains("launcher"))
-        precondition(GlobalHotKeySlot.agent.commandID == "newChat")
         app.preferences.disabledBuiltInCommands = []
         app.preferences.notepadEnabled = true
         app.preferences.systemActionsEnabled = true

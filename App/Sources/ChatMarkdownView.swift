@@ -2688,8 +2688,6 @@ struct ChatInlineImageProvider: InlineImageProvider {
     var fileDirectory: URL? = nil
     var fontSize: CGFloat = 14
 
-    var preloaded: [URL: CGImage]? = nil
-
     func image(with url: URL, label: String) async throws -> Image {
         if let fileDirectory {
             guard let image = await PreviewFile.loadMarkdownImage(at: url, in: fileDirectory, maxPixelSize: 56) else {
@@ -2705,19 +2703,6 @@ struct ChatInlineImageProvider: InlineImageProvider {
                 if let rendered = ChatInlineRun.render(formula, color: color, fontSize: fontSize) { return Image(nsImage: rendered.image) }
                 return Image(nsImage: ChatMathRenderer.sourceImage(formula.source, color: color))
             }
-        }
-        if let preloaded {
-            let image: CGImage
-            if let cached = preloaded[url] {
-                image = cached
-            } else {
-                let data = try await ChatImageService.shared.imageData(from: url)
-                guard let decoded = ChatShareCardRenderer.decodeCGImage(from: data) else {
-                    throw URLError(.cannotDecodeContentData)
-                }
-                image = decoded
-            }
-            return await MainActor.run { Image(nsImage: ChatInlineRun.image(image, height: fontSize)) }
         }
         do {
             let data = try await ChatImageService.shared.imageData(from: url)

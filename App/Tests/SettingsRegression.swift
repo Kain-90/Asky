@@ -2732,7 +2732,7 @@ enum SettingsRegression {
                          abs(checked.blueComponent - surface.blueComponent) < 0.03,
                          "Checked boxes must retain their neutral background for every brand")
             let expected = NSColor(SolidWindowPalette.actionFill(scheme)).usingColorSpace(bitmap.colorSpace)!
-            for (id, height) in [("settings-save", CGFloat(32)), ("chat-form-submit", ChatCardTokens.buttonHeight)] {
+            for (id, height) in [("settings-save", CGFloat(32))] {
                 guard let view = marker(id, in: host) else { fatalError("Missing \(id)") }
                 let rect = host.convert(view.bounds, from: view)
                 precondition(rect.height == height)
@@ -3466,8 +3466,6 @@ enum SettingsRegression {
         p.windowManagementEnabled = true
         p.pluginHotKeys["missing/main"] = key
         p.snippetHotKeys["missing"] = key
-        p.quickActions.actions[0].shortcut = key
-        p.quickActions.enabled = false
         p.hiddenApplicationPaths.insert(path)
         p.applicationHotKeys[path] = key
         p.systemSettingHotKeys[pane] = key

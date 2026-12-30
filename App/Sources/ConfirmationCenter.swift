@@ -62,6 +62,13 @@ final class ConfirmationCenter {
         if activeAlertRequestID == id, let alert { AppDialog.dismiss(alert) }
     }
 
+    /// Returns a pending system dialog to the front.
+    func showPendingAlert() {
+        guard let alert else { showNextAlert(); return }
+        NSApp.activate()
+        alert.window.makeKeyAndOrderFront(nil)
+    }
+
     func rejectAll() {
         let pending = queue
         queue.removeAll()

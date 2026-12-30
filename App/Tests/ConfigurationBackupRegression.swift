@@ -206,7 +206,7 @@ enum ConfigurationBackupRegression {
         let flow = OnboardingFlow()
         try require(flow.step == .welcome && flow.handle(.back) == .stay && flow.step == .welcome,
                     "Back must stay on the first step")
-        for step in [OnboardingFlow.Step.shortcut, .permissions, .ai, .ready] {
+        for step in [OnboardingFlow.Step.shortcut, .permissions, .ready] {
             let previous = flow.step
             try require(flow.handle(.launcherHotKey) == .stay, "Only the final step handles the launcher shortcut")
             try require(flow.handle(.next) == .stay && flow.step == step, "Wrong next step")

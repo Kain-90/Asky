@@ -144,6 +144,7 @@ struct LauncherAction: Identifiable {
     var id: Kind { kind }
 
     enum Kind: Hashable {
+        case copyCommandLink(URL)
         case tileWindow(WindowTilingCommandID), moveWindowDisplay(Int), minimizeWindow, hideWindowApplication, quitWindowApplication, closeWindow
         case continueCalculation, deleteCalculation, deleteColor
         case editCommand(String), disableCommand(String)
@@ -582,7 +583,7 @@ struct LauncherActionsMenu: View {
         switch action.actionIcon {
         case .appImage, .application, .applicationBundle, .defaultAppForFile, .defaultAppForURL:
             action.actionIcon
-        case .glyph, .capability, .command, .asky, .asset:
+        case .glyph, .command, .asky, .asset:
             .glyph(action.icon == "plus" ? "add-circle-dash" : action.icon)
         }
     }

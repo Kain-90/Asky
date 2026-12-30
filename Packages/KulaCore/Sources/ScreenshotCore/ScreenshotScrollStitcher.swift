@@ -617,15 +617,14 @@ public final class ScreenshotScrollStitcher: @unchecked Sendable {
                     while i < overlap {
                         let cOff = (activeTop + i) * bands
                         let pOff = (activeTop + i + dy) * bands
-                        // One statement per band: the chained sum exceeds the type checker's limit on Intel.
                         diffSum += abs(pProf[pOff] - cProf[cOff])
-                        diffSum += abs(pProf[pOff + 1] - cProf[cOff + 1])
-                        diffSum += abs(pProf[pOff + 2] - cProf[cOff + 2])
-                        diffSum += abs(pProf[pOff + 3] - cProf[cOff + 3])
-                        diffSum += abs(pProf[pOff + 4] - cProf[cOff + 4])
-                        diffSum += abs(pProf[pOff + 5] - cProf[cOff + 5])
-                        diffSum += abs(pProf[pOff + 6] - cProf[cOff + 6])
-                        diffSum += abs(pProf[pOff + 7] - cProf[cOff + 7])
+                            + abs(pProf[pOff + 1] - cProf[cOff + 1])
+                            + abs(pProf[pOff + 2] - cProf[cOff + 2])
+                            + abs(pProf[pOff + 3] - cProf[cOff + 3])
+                            + abs(pProf[pOff + 4] - cProf[cOff + 4])
+                            + abs(pProf[pOff + 5] - cProf[cOff + 5])
+                            + abs(pProf[pOff + 6] - cProf[cOff + 6])
+                            + abs(pProf[pOff + 7] - cProf[cOff + 7])
                         rowCount += 1
                         i += rowStep
                     }
