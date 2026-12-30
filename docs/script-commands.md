@@ -48,7 +48,7 @@
 ### 安全与隐私
 
 - 脚本以当前用户的系统权限运行，运行第三方脚本前请核对源码。
-- 保存脚本不会执行代码；应用内 AI 每次新建、修改或运行脚本均需你明确确认，即使已开启「完全访问权限」。
+- 保存脚本不会执行代码；外部 MCP 客户端无法新建、修改或运行脚本。
 - 导出配置备份时会包含脚本源码，请勿在脚本中硬编码密钥或凭据。
 
 ---
@@ -99,5 +99,5 @@ Enter `scrh` in the launcher or press `⌘H` in the script list to search past r
 ### Security & Privacy
 
 - Scripts execute with your macOS user permissions—review source code before running third-party scripts.
-- Saving never executes a script. In-app AI always requires explicit approval before creating, editing, or running a script, even when Full Access is enabled.
+- Saving never executes a script. External MCP clients cannot create, edit, or run scripts.
 - Configuration backups include script source code; avoid hardcoding secrets or credentials inside scripts.

@@ -87,7 +87,3 @@ For an editable field with a trailing action, use `LauncherEditorField` with `tr
 Run `python3 App/Tests/run-launcher-window-regression.py --forms` for wheel routing, the focus loop and footer insets. Run `python3 App/Tests/run-settings-regression.py --form-polish` for fixed editor geometry, stroke pixels, progressive blur and the 2× comparison at three scroll positions.
 
 In two-column Launcher and Clipboard detail panes, use `PreviewDetailPane` so the upper preview stage keeps a fixed height and overflowing metadata rows scroll independently below the divider rather than squeezing the preview.
-
-In AI chat and composer UI, reuse shared card templates, color tokens, and button styles (`ChatCardShell`, `ChatCardTokens`, `ComposerQuoteBanner`, and the composer's `showsCardsSlot` container) instead of inventing new card chrome, custom shadows, or bespoke corner radii.
-
-Size the chat composer’s reasoning trigger to the current single-line title. Keep 5 pt between the provider icon, title and chevron. Outgoing titles must never affect layout. Animate width and editor reflow together and honor Reduce Motion. Run `python3 App/Tests/run-agent-reply-regression.py --composer-model` for all eight languages and both directions of the inline-to-expanded transition.

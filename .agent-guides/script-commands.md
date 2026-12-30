@@ -1,14 +1,14 @@
 ---
-description: Use when changing Script Commands, their launcher links, process execution, or Agent permissions.
+description: Use when changing Script Commands, their launcher links, or process execution.
 ---
 
-Keep script tools local to the in-app Agent. Require a fresh confirmation for every `scripts_create`, `scripts_update` and `scripts_run`, including full access and session approvals. Show the title, effective interpreter, working directory, source and any run argument before confirmation. Check the approved snapshot again before execution. Saving never runs code.
+Never expose script tools to external MCP clients. Require a fresh confirmation for every `scripts_create`, `scripts_update` and `scripts_run`. Show the title, effective interpreter, working directory, source and any run argument before confirmation. Check the approved snapshot again before execution. Saving never runs code.
 
 Use the cached login-shell PATH and the shared process runner with timeout and tree cleanup. Pass a private script file and a separate argument. Never interpolate input into shell source.
 
 Keep Copy Deep Link available from both ⇧⌘C and More for launcher results that search, run or create scripts or open Script Commands settings. Open run history in Launcher. Settings search for `scrh` targets the history command configuration row without a second navigation row. Keep enable checkboxes on search, create and history (`scrh`). Load saved scripts as enabled even when older data carries a disabled flag. Use the shared sticky editor layout in [control appearance](../App/.agent-guides/control-appearance.md). Keep the directory picker button after Working Directory in the Tab order, followed by the optional Test Argument and Test Run. Scroll inline output into view when it arrives. Reserve the trailing footer for Cancel and Save. Revalidate enabled state and script revision after external consent.
 
-Route all saved runs through `ScriptCommandRunner.runRecorded`, including Agent calls and reruns. Reserve `run` for the form’s draft test. Keep the last 200 records and up to 64 KiB of UTF-8 output per record in local `script-run-history.json`. Exclude this file from backups and cloud sync. Use `ScriptActivity` for the 180 ms delay and repeat guard. Preserve the original argument and resolve the current script by ID on rerun. Keep history readable after the script is deleted.
+Route all saved runs through `ScriptCommandRunner.runRecorded`, including reruns. Reserve `run` for the form’s draft test. Keep the last 200 records and up to 64 KiB of UTF-8 output per record in local `script-run-history.json`. Exclude this file from backups and cloud sync. Use `ScriptActivity` for the 180 ms delay and repeat guard. Preserve the original argument and resolve the current script by ID on rerun. Keep history readable after the script is deleted.
 
 Route main search, `scr`, global script shortcuts and approved script links through `LauncherModel.runDesktopScript`. Hide the launcher synchronously on acceptance, preserving its configured return interval. Keep desktop repeats scoped to the script ID and argument. After 180 ms show a token-owned, click-through `WindowRoomHUD` and update the same surface for results or errors, including preview failures. Silent and preview success may dismiss only their own loading indicator. Keep history and preview reruns inline, with live history snapshots.
 

@@ -124,7 +124,6 @@ HOTSPOT_RULES: tuple[HotspotRule, ...] = (
         patterns=(
             r'^App/Sources/SurfaceWindow\.swift$',
             r'^App/Sources/NativeGlassBackground\.swift$',
-            r'^App/Sources/ChatBubbleMenu\.swift$',
             r'^App/Sources/Settings/Components/SettingsChoiceMenu\.swift$',
             r'^App/Sources/Settings/Components/SettingsMoreMenu\.swift$',
             r'^App/Sources/Settings/Components/SettingsMenuOverlayCore\.swift$',
@@ -200,6 +199,20 @@ HOTSPOT_RULES: tuple[HotspotRule, ...] = (
         tests=(
             '(cd Packages/KulaCore && swift test --filter NotepadStoreTests)',
             'python3 App/Tests/run-notepad-regression.py',
+        ),
+    ),
+    HotspotRule(
+        id='H8-link-preview-cards',
+        title='Link metadata fetching & SSRF proxy boundaries',
+        patterns=(
+            r'^Packages/KulaCore/Sources/ToolService/(?:ChatLink|PublicFetchPolicy)',
+        ),
+        history='6315d4bb, 2d7483a9, 1eb53f56',
+        checklist=(
+            'Allow fake-IP DNS answers only on the URL proxy route. Reject private, loopback and link-local addresses on every route.',
+        ),
+        tests=(
+            '(cd Packages/KulaCore && swift test --filter PublicFetchPolicy)',
         ),
     ),
     HotspotRule(

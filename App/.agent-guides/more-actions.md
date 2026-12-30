@@ -10,7 +10,7 @@ Use `SearchableActionsMenu` only in the Launcher, including its secondary pages,
 
 E40 guards the shared More list. Use deterministic action IDs and `MoreActionPointer` for motion-only highlights. Only a changed, clamped keyboard target or a search reset may scroll the list. Keep vertical elasticity off and size the viewport independently of fades and indicators. Run `python3 App/Tests/run-launcher-window-regression.py --menu-scroll` after a Debug build to check partial rows, wheel motion, repeated arrows at both ends and idle offsets offscreen.
 
-Use `AgentMenuLayout.rows` for Settings and AI chat “更多操作” menus. Keep them free of search fields and use `MoreActionsList` when the actions exceed the available height. In the shared preview window, enable action search only for previews opened from the Launcher.
+Use `AgentMenuLayout.rows` for Settings “更多操作” menus. Keep them free of search fields and use `MoreActionsList` when the actions exceed the available height. In the shared preview window, enable action search only for previews opened from the Launcher.
 
 Use `SettingsRowActions` throughout Settings. Count only enabled actions, ignoring dividers. Show no control for zero actions, a direct icon button for one, and “更多操作” for two or more. In Configured Providers, keep “更多操作” even when Delete is the only action. In command rows, reveal either control only on row hover, while editing, or when the control has keyboard focus. Reserve its space while hidden. Rows that need no row action (快捷指令, 系统设置, Asky 设置) pass no actions at all.
 
@@ -20,6 +20,6 @@ Build custom action lists with `ActionMenuRows` and `ActionMenuButton`. The shar
 
 In expanded Launcher, Clipboard and Content Preview menus, show the target application’s logo for actions such as pasting into a captured app, opening a file or URL in its handler, or revealing in Finder. Use the captured `.appImage` or let AppKit resolve the application icon without a missing-image branch.
 
-For all other menu actions use the operation’s monochrome MingCute glyph, including `sparkles` for Ask AI. Reuse the same glyph for related actions, even within one menu. Use `doc.on.clipboard` for copying a path, filename or bundle ID, `copy` for other copy actions, `gearshape` for configuration, `edit-3` for editing and `delete-3` for clearing a shortcut in Settings.
+For all other menu actions use the operation’s monochrome MingCute glyph. Reuse the same glyph for related actions, even within one menu. Use `doc.on.clipboard` for copying a path, filename or bundle ID, `copy` for other copy actions, `gearshape` for configuration, `edit-3` for editing and `delete-3` for clearing a shortcut in Settings.
 
 Use `add-circle-dash` only for plus icons inside the Launcher's glass More menu. Keep the plain `plus` on footer and Settings buttons except for list creation rows, which use `add-square`.
