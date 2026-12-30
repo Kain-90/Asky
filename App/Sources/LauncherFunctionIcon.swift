@@ -97,13 +97,10 @@ struct LauncherFunctionIcon: View {
         static let quicklinkCreate = Kind("quicklink-create", "link", ToolIconPalette.purple)
         static let quickLinks = Kind("quickLinks", "link", ToolIconPalette.purple)
         static let shortcuts = Kind("shortcuts", "command", ToolIconPalette.pink)
-        static let ai = Kind("ai", "sparkles", ToolIconPalette.purple)
-        static let aiChat = Kind("newChat", "sparkles", ToolIconPalette.purple)
         static let calendar = Kind("calendar", "calendar", ToolIconPalette.pink)
         static let calendarCreate = Kind("calendar-create", "calendar", ToolIconPalette.pink)
         static let calendarSearch = Kind("calendar-search", "calendar", ToolIconPalette.pink)
         static let snippets = Kind("snippets", "text.document", ToolIconPalette.teal)
-        static let snippetAsk = Kind("snippet-ask", "text.document", ToolIconPalette.teal)
         static let snippetManage = Kind("snippet-manage", "text.document", ToolIconPalette.teal)
         static let contacts = Kind("contacts", "person.crop.circle", ToolIconPalette.blue)
         static let contactsCreate = Kind("contacts-create", "person.crop.circle", ToolIconPalette.blue)
@@ -125,7 +122,6 @@ struct LauncherFunctionIcon: View {
         static let screenshotScroll = Kind("screenshotScroll", "arrow.up.and.down", ToolIconPalette.indigo)
         static let screenshotOCR = Kind("screenshotOCR", "scan-text", ToolIconPalette.teal)
         static let screenshotPin = Kind("screenshotPin", "pin", ToolIconPalette.orange)
-        static let screenshotAskAI = Kind("screenshotAskAI", "sparkles", ToolIconPalette.pink)
         static let calculator = Kind("calculator", "equal.square", ToolIconPalette.cyan)
         static let calculatorHistory = Kind("calculatorHistory", "equal.square", ToolIconPalette.cyan)
         static let conversion = Kind("conversion", "arrow.left.arrow.right", ToolIconPalette.cyan)
@@ -158,21 +154,8 @@ struct LauncherFunctionIcon: View {
             return Kind(nil, "tool", ToolIconPalette.blue, logo: logo)
         }
 
-        static func quickAction(_ preset: QuickAction.Preset?) -> Self {
-            let symbol = switch preset {
-            case .grammar: "checklist"
-            case .rewrite: "pencil"
-            case .translate: "globe"
-            case .summarize: "text.document"
-            case nil: "sparkles"
-            }
-            return Kind("quick-action-" + (preset?.rawValue ?? "custom"), symbol, ToolIconPalette.purple)
-        }
-
         static func searchCommand(_ id: String) -> Self {
             switch id {
-            case "ai": .ai
-            case "newChat": .aiChat
             case "clipboard": .clipboard
             case "colorPicker": .colorPicker
             case "colorHistory": .colorHistory
@@ -181,7 +164,6 @@ struct LauncherFunctionIcon: View {
             case "screenshotScroll": .screenshotScroll
             case "screenshotOCR": .screenshotOCR
             case "screenshotPin": .screenshotPin
-            case "screenshotAskAI": .screenshotAskAI
             case "windowPreviousDisplay": .windowTiling(WindowTilingCatalog.command(.previousDisplay))
             case "windowNextDisplay": .windowTiling(WindowTilingCatalog.command(.nextDisplay))
             case "calculator": .calculator

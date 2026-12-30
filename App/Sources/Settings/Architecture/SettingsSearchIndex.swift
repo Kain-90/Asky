@@ -263,134 +263,24 @@ enum SettingsSearchIndex {
             destination: .tab(.settingsPages)
         ))
 
-        // MARK: Model
-        items.append(SettingsSearchItem(
-            id: "quick-actions", title: SettingsTab.quickActions.title,
-            breadcrumb: SettingsSidebarGroup.intelligence.title, iconAsset: SettingsTab.quickActions.iconAsset,
-            keywords: ["AI", "quick actions", "提示词"] + app.preferences.quickActions.actions.map(\.title),
-            destination: .tab(.quickActions)
-        ))
-        items.append(SettingsSearchItem(
-            id: "ai-capabilities", title: SettingsTab.aiCapabilities.title,
-            breadcrumb: SettingsSidebarGroup.intelligence.title, iconAsset: SettingsTab.aiCapabilities.iconAsset,
-            keywords: ["AI", "skill", "skills", "SKILL.md", loc("技能目录"), loc("添加技能目录"), loc("已发现的技能")],
-            destination: .tab(.aiCapabilities)
-        ))
-        items.append(SettingsSearchItem(
-            id: "agent-instructions", title: loc("自定义提示词"), breadcrumb: SettingsTab.agent.title,
-            iconAsset: SettingsTab.agent.iconAsset, keywords: ["custom instructions", "prompt"],
-            destination: .tab(.agent, highlightID: "agent-instructions")
-        ))
-        items.append(SettingsSearchItem(
-            id: "skill-directories", title: loc("技能目录"), breadcrumb: SettingsTab.aiCapabilities.title,
-            iconAsset: SettingsTab.aiCapabilities.iconAsset, keywords: [loc("添加技能目录"), "skill directories"],
-            destination: .tab(.aiCapabilities, highlightID: "skill-directories")
-        ))
-        let modelCrumb = SettingsTab.model.title
-        items.append(SettingsSearchItem(
-            id: "model-config",
-            title: loc("已配置供应商"),
-            breadcrumb: modelCrumb,
-            iconAsset: SettingsTab.model.iconAsset,
-            keywords: ["API Key", "模型能力", "供应商", "model", "provider", "openai", "claude", "gemini", "deepseek"],
-            destination: .tab(.model, highlightID: "model-config")
-        ))
-
-        items.append(SettingsSearchItem(
-            id: "voice-input", title: SettingsTab.voiceInput.title,
-            breadcrumb: SettingsSidebarGroup.intelligence.title, iconAsset: SettingsTab.voiceInput.iconAsset,
-            keywords: [loc("语音光效"), loc("语音识别模型"), loc("火山引擎（豆包语音）"), "voice", "speech",
-                       "ASR", "dictation", "Whisper", "Groq", "SiliconFlow", "麦克风", "听写"] + VoiceGlowStyle.allCases.map(\.title),
-            destination: .tab(.voiceInput)
-        ))
-
-        // MARK: Agent
-        let agentCrumb = SettingsTab.agent.title
+        // MARK: MCP
         items += [
-            SettingsSearchItem(
-                id: "agent-reply-notifications",
-                title: loc("AI 回复完成时通知我"),
-                breadcrumb: agentCrumb,
-                iconAsset: SettingsTab.agent.iconAsset,
-                keywords: ["AI 对话", "系统通知", "提醒", "notification", "reply", "alert"],
-                destination: .tab(.agent, highlightID: "agent-reply-notifications")
-            ),
-            SettingsSearchItem(
-                id: "agent-avatar",
-                title: loc("Asky 的伙伴"),
-                breadcrumb: agentCrumb,
-                iconAsset: SettingsTab.agent.iconAsset,
-                keywords: ["头像", "伙伴", "添加伙伴", loc("添加伙伴"), "avatar", "companion"],
-                destination: .tab(.agent, highlightID: "agent-avatar")
-            ),
-            SettingsSearchItem(
-                id: "agent-soul",
-                title: loc("人设"),
-                breadcrumb: agentCrumb,
-                iconAsset: SettingsTab.agent.iconAsset,
-                keywords: ["人设", "个性化", "提示词", "SOUL.md", "persona", "prompt"],
-                destination: .agent(.soul)
-            ),
-            SettingsSearchItem(
-                id: "agent-memory",
-                title: loc("记忆"),
-                breadcrumb: agentCrumb,
-                iconAsset: SettingsTab.agent.iconAsset,
-                keywords: ["记忆", "MEMORY.md", "memory", "长期记忆"],
-                destination: .agent(.memory)
-            ),
-            SettingsSearchItem(
-                id: "agent-memory-enabled",
-                title: loc("开启记忆"),
-                breadcrumb: agentCrumb,
-                iconAsset: SettingsTab.agent.iconAsset,
-                keywords: ["记忆", "memory"],
-                destination: .tab(.agent, highlightID: "agent-memory-enabled")
-            ),
-            SettingsSearchItem(
-                id: "agent-permissions",
-                title: loc("访问权限"),
-                breadcrumb: agentCrumb,
-                iconAsset: SettingsTab.agent.iconAsset,
-                keywords: ["执行权限", "自动审批", "完全访问权限", "approval", "对话历史", "生成文件目录"],
-                destination: .tab(.agent, highlightID: "agent-data-control")
-            ),
-        ]
-
-        // MARK: Data & Connections (Sources + MCP)
-        let dataCrumb = SettingsTab.dataAndMCP.title
-        items += [
-            SettingsSearchItem(
-                id: "sources-list",
-                title: loc("AI 与工具可使用的来源"),
-                breadcrumb: dataCrumb,
-                iconAsset: SettingsTab.dataAndMCP.iconAsset,
-                keywords: ["日历", "提醒事项", "备忘录", "通讯录", "Chrome", "联网搜索", "主动提醒", "短信", "iMessage", "sources"],
-                destination: .dataAndMCP(.sources)
-            ),
-            SettingsSearchItem(
-                id: "sources-notes-folders",
-                title: loc("授权的备忘录文件夹"),
-                breadcrumb: dataCrumb,
-                iconAsset: SettingsTab.dataAndMCP.iconAsset,
-                keywords: ["备忘录", "notes", "folder"],
-                destination: .dataAndMCP(.sources, route: .notesFolders)
-            ),
-            SettingsSearchItem(
-                id: "mcp-instances",
-                title: loc("外部 MCP 服务"),
-                breadcrumb: SettingsTab.mcp.title,
-                iconAsset: "Settings-mcp",
-                keywords: ["MCP", "添加 MCP 服务", "工具", "本地", "远程", "stdio", "SSE", "HTTP", "client"],
-                destination: .dataAndMCP(.mcp)
-            ),
             SettingsSearchItem(
                 id: "asky-mcp",
                 title: loc("Asky MCP"),
+                breadcrumb: SettingsSidebarGroup.system.title,
+                iconAsset: SettingsTab.mcp.iconAsset,
+                keywords: ["MCP", "实例", "本地连接", "连接应用", "Claude", "Cursor", "Codex", "bridge",
+                           "日历", "提醒事项", "备忘录", "通讯录", "Chrome", "联网搜索", "短信", "iMessage"],
+                destination: .mcp()
+            ),
+            SettingsSearchItem(
+                id: "mcp-notes-folders",
+                title: loc("授权的备忘录文件夹"),
                 breadcrumb: SettingsTab.mcp.title,
-                iconAsset: "Settings-mcp",
-                keywords: ["MCP", "实例", "本地连接", "连接应用", "Claude", "Cursor", "Codex", "bridge"],
-                destination: .dataAndMCP(.mcp, route: .askyMCP)
+                iconAsset: SettingsTab.mcp.iconAsset,
+                keywords: ["备忘录", "notes", "folder"],
+                destination: .mcp(route: .notesFolders)
             ),
         ]
 

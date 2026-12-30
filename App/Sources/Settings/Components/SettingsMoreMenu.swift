@@ -286,7 +286,7 @@ struct SettingsMoreMenu: View {
                     .renderingMode(.template)
                     .foregroundStyle(enabled ? ThemeColor.kIcon : ThemeColor("iconSubtlest"))
                     .padding(.horizontal, 9)
-                    .frame(height: AgentLayout.headerControlSize)
+                    .frame(height: FloatingHeaderLayout.headerControlSize)
                     .modifier(GlassToolbarCapsule())
                     .contentShape(Capsule())
             }

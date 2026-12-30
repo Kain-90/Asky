@@ -1,7 +1,7 @@
 import Foundation
 
 public enum SearchSource: String, Sendable, Codable, CaseIterable {
-    case app, file, contact, link, bookmark, browserHistory, chromeTab, clipboard, keyword, calculator, conversion, currency, timeZone, terminal, shortcut, askAI
+    case app, file, contact, link, bookmark, browserHistory, chromeTab, clipboard, keyword, calculator, conversion, currency, timeZone, terminal, shortcut
 }
 
 /// Only web URLs may become launcher links; arbitrary schemes are never inferred.
@@ -43,7 +43,6 @@ public enum ResultAction: Sendable, Hashable, Codable {
     case openURL(URL)
     case runTerminal(command: String)
     case runShortcut(name: String)
-    case askAI(prompt: String)
 }
 
 public struct SearchResult: Sendable, Hashable, Identifiable {

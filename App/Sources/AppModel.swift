@@ -5,10 +5,7 @@ import LocalStore
 import Search
 import ScreenshotCore
 import ToolService
-import AgentHost
 import Adapters
-import Memory
-import Scheduler
 import MCPGateway
 import MCPLink
 import DirectActions
@@ -22,14 +19,7 @@ final class AppModel {
     let store: LocalStore
     let colorHistory: ColorHistory
     let notepadModel: NotepadModel
-    let avatarLibrary: AgentAvatarLibrary
     let tools: ToolService
-    var traceStore: AgentTraceStore { AgentTraceStore(store) }
-    var memoryHealthStore: MemoryMaintenanceHealthStore { MemoryMaintenanceHealthStore(store) }
-    var watermarkStore: ModelContextWatermarkStore { ModelContextWatermarkStore(store) }
-    private(set) var memoryMaintenanceHealth: MemoryMaintenanceHealth
-    private(set) var isRunningMemoryMaintenance = false
-
     // Share decoded images (including missing artwork) across settings and launcher rows.
     // Local reinstallations can change the commit without bumping the manifest version.
     private struct PluginLogo {
@@ -98,14 +88,10 @@ final class AppModel {
     }
 
     let native: NativeTools
-    let memory: MemoryFolder
     let gateway: MCPGateway
     private let toolHostBox: BuiltinToolHostBox
     @ObservationIgnored var onOpenRouteFromTool: (@MainActor @Sendable (String) async -> OpenRouteOutcome)? {
         didSet { toolHostBox.setOpenRoute(onOpenRouteFromTool) }
-    }
-    @ObservationIgnored var onOpenChatFromTool: (@MainActor @Sendable (String?, String?, Bool) -> Bool)? {
-        didSet { toolHostBox.setOpenChat(onOpenChatFromTool) }
     }
     @ObservationIgnored var onSearchAppsFromTool: (@MainActor @Sendable (String, Int) async -> [JSONValue])? {
         didSet { toolHostBox.setSearchApps(onSearchAppsFromTool) }
@@ -115,13 +101,8 @@ final class AppModel {
     let exchange: ExchangeRateService
     let terminal: TerminalRunner
     private(set) var updater = AppUpdater()
-    private(set) var agent: AgentHost?
 
     #if DEBUG
-    func replaceAgentForTesting(_ host: AgentHost?) {
-        agent = host
-    }
-
     func replaceUpdaterForTesting(_ updater: AppUpdater) {
         self.updater = updater
     }
@@ -145,7 +126,6 @@ final class AppModel {
             return .extensionModule(owner.module, highlightID: "command-\(id)")
         }
         switch id {
-        case "newChat": return .tab(.agent, highlightID: "command-newChat")
         case "clipboard":
             return .extensionModule(.clipboard, highlightID: "clipboard-launcher-command")
         case "files":
@@ -183,7 +163,7 @@ final class AppModel {
     func isStandaloneSearchCommand(_ id: String) -> Bool {
         if Self.quicklinkCommandIDs.contains(id) || BuiltInSearchFeature.owner(of: id) != nil { return false }
         switch id {
-        case "newChat", "clipboard", "files", "calculator", "conversion", "currency", "calculatorHistory", "snippets", "snippet-create", "snippet-manage", "notepad", "notepad-create", "notepad-search", "windowManagement", "systemActions", "systemSettings", "plugins",
+        case "clipboard", "files", "calculator", "conversion", "currency", "calculatorHistory", "snippets", "snippet-create", "snippet-manage", "notepad", "notepad-create", "notepad-search", "windowManagement", "systemActions", "systemSettings", "plugins",
              "applications", "shortcuts", "contacts", "contacts-create", "contacts-manage", "script-search", "script-history", Self.scriptCreate.0:
             return false
         case "windows": return false
@@ -222,18 +202,13 @@ final class AppModel {
     let settingsToast = SettingsToastModel()
     var settingsLoginItem = LaunchAtLoginModel.shared
     let permissionSettings: PermissionSettingsModel
-    let credentialSession = ModelCredentialSession()
     var hotKeyStatus = ""
     var windowSearchHotKeyStatus = ""
     var clipboardHotKeyStatus = ""
-    var agentHotKeyStatus = ""
-    var voiceInputHotKeyStatus = ""
-    let voiceInputController: VoiceInputController
     var menuSearchHotKeyStatus = ""
     var panelHotKeyStatuses: [PanelCommand: String] = [:]
     var windowCommandHotKeyErrors: [WindowTilingCommandID: String] = [:]
     var windowRoomHotKeyErrors: [UUID: String] = [:]
-    @ObservationIgnored let capabilitySettingsWrites = CapabilitySettingsWrites()
     @ObservationIgnored var hotKeyManager: HotKeyManager?
 
     private func syncHotKeys() {
@@ -247,7 +222,6 @@ final class AppModel {
     @ObservationIgnored var onHotKeyChange: ((UInt32, UInt32) -> Bool)?
     @ObservationIgnored var onWindowSearchHotKeyChange: ((UInt32, UInt32) -> Bool)?
     @ObservationIgnored var onClipboardHotKeyChange: ((UInt32, UInt32) -> Bool)?
-    @ObservationIgnored var onAgentHotKeyChange: ((UInt32, UInt32) -> Bool)?
     @ObservationIgnored var onMenuSearchHotKeyChange: ((UInt32, UInt32) -> Bool)?
     @ObservationIgnored var onMenuSearchHotKeyClear: (() -> Void)?
     @ObservationIgnored var onPanelHotKeyChange: ((PanelCommand, UInt32, UInt32) -> Bool)?
@@ -259,10 +233,7 @@ final class AppModel {
     @ObservationIgnored var onOpenScriptHistory: ((UUID?) -> Void)?
     @ObservationIgnored var onOpenLauncherForm: ((LauncherForm) -> Void)?
     @ObservationIgnored var onLauncherPopToRootBehaviorChange: (() -> Void)?
-    @ObservationIgnored let quickActionRunner = QuickActionRunner()
-    @ObservationIgnored var onQuickActionsChange: (() -> Void)?
     @ObservationIgnored var onScreenshotPreviewPositionChange: ((ScreenshotPreviewPosition) -> Void)?
-    var quickActionHotKeyErrors: [String: String] = [:]
     var snippetHotKeyErrors: [String: String] = [:]
     var applicationHotKeyErrors: [String: String] = [:]
     var settingsPageHotKeyErrors: [String: String] = [:]
@@ -319,9 +290,6 @@ final class AppModel {
             if preferences.launcherPopToRootBehavior != oldValue.launcherPopToRootBehavior {
                 onLauncherPopToRootBehaviorChange?()
             }
-            if preferences.quickActions != oldValue.quickActions {
-                onQuickActionsChange?()
-            }
             if preferences.screenshotPreviewPosition != oldValue.screenshotPreviewPosition {
                 onScreenshotPreviewPositionChange?(preferences.screenshotPreviewPosition)
             }
@@ -334,8 +302,7 @@ final class AppModel {
                 || preferences.windowManagementEnabled != oldValue.windowManagementEnabled
                 || preferences.systemActionsEnabled != oldValue.systemActionsEnabled
                 || preferences.pluginsEnabled != oldValue.pluginsEnabled
-            if featuresChanged || preferences.systemSettingsEnabled != oldValue.systemSettingsEnabled
-                || preferences.quickActions.enabled != oldValue.quickActions.enabled {
+            if featuresChanged || preferences.systemSettingsEnabled != oldValue.systemSettingsEnabled {
                 let disabled = preferences.disabledFeatureSources
                 let snapshot = preferences.disabledFeatures
                 disabledModules.withLock { $0 = snapshot }
@@ -367,18 +334,12 @@ final class AppModel {
                 || preferences.hiddenShortcutNames != oldValue.hiddenShortcutNames {
                 onLauncherVisibilityChange?()
             }
-            if preferences.voiceGlowStyle != oldValue.voiceGlowStyle { voiceInputController.glowStyle = preferences.voiceGlowStyle }
-            let voiceChanged = preferences.voiceInputHotKey != oldValue.voiceInputHotKey
-                || preferences.voiceInputEnabled != oldValue.voiceInputEnabled
-            if voiceChanged || preferences.voiceModel != oldValue.voiceModel { voiceInputController.forceTeardown() }
-            if voiceChanged || featuresChanged || preferences.menuSearchHotKey != oldValue.menuSearchHotKey
+            if featuresChanged || preferences.menuSearchHotKey != oldValue.menuSearchHotKey
                 || preferences.launcherHotKey != oldValue.launcherHotKey
-                || preferences.agentHotKey != oldValue.agentHotKey
                 || preferences.windowSearchHotKey != oldValue.windowSearchHotKey
                 || preferences.clipboardHotKey != oldValue.clipboardHotKey
                 || preferences.windowCommandHotKeys != oldValue.windowCommandHotKeys
                 || preferences.windowRooms != oldValue.windowRooms
-                || preferences.quickActions != oldValue.quickActions
                 || preferences.pluginHotKeys != oldValue.pluginHotKeys
                 || preferences.pluginsHotKey != oldValue.pluginsHotKey
                 || preferences.snippetHotKeys != oldValue.snippetHotKeys
@@ -444,26 +405,8 @@ final class AppModel {
         set { preferences.brandColor = newValue.rawValue }
     }
 
-    var agentAvatar: AgentAvatarSelection {
-        get { AgentAvatarSelection(rawValue: preferences.agentAvatar, custom: preferences.customAgentAvatar) }
-        set {
-            var updated = preferences
-            updated.agentAvatar = newValue.rawValue
-            updated.customAgentAvatar = newValue.custom
-            preferences = updated
-        }
-    }
-
-    func openSettings(_ page: SettingsPage, agentRoute: AgentSettingsDeepLink? = nil) {
-        if let agentRoute, page == .data {
-            settingsRouter.navigate(to: .agent(agentRoute))
-        } else {
-            settingsRouter.navigate(to: page.destination)
-            if let agentRoute {
-                settingsRouter.pendingAgentRoute = agentRoute
-            }
-        }
-        onOpenSettings?()
+    func openSettings(_ page: SettingsPage) {
+        openSettings(page.destination)
     }
 
     func openSettings(_ destination: SettingsDestination) {
@@ -594,19 +537,6 @@ final class AppModel {
         return hasBrowserBookmarks ? .authorized : .denied
     }
 
-    @ObservationIgnored private var readingSoul = false
-    private(set) var memoryRevision = 0
-
-    func refreshMemoryDocuments() {
-        memoryRevision &+= 1
-        guard let soul = try? String(contentsOf: memory.soulURL, encoding: .utf8) else { return }
-        let custom = MemoryFolder.customInstructions(in: soul)
-        guard settings.agentCustomInstructions != custom else { return }
-        readingSoul = true
-        defer { readingSoul = false }
-        settings.agentCustomInstructions = custom
-    }
-
     var settings: AppSettings {
         didSet {
             guard settings != oldValue else { return }
@@ -618,32 +548,11 @@ final class AppModel {
                 chromeConfigurationChanged()
             }
             if settings.enabledSources != oldValue.enabledSources { syncHotKeys() }
-            if settings.approvalMode != oldValue.approvalMode || settings.enabledSources != oldValue.enabledSources {
-                Task { [agent] in await agent?.invalidateCodexThreads() }
-            }
             if settings.calculatorHistoryRetention != oldValue.calculatorHistoryRetention {
                 maintainCalculatorHistory(previous: oldValue.calculatorHistoryRetention)
             }
             if settings.clipboardRetention != oldValue.clipboardRetention {
                 ClipboardMonitor.cleanup(clipboardStore)
-            }
-            if settings.conversationRetention != oldValue.conversationRetention {
-                Task { await maintainConversationHistory() }
-            }
-            if !readingSoul && (settings.agentPromptStyle != oldValue.agentPromptStyle
-                || settings.agentCustomInstructions != oldValue.agentCustomInstructions) {
-                do {
-                    let changed = settings.agentCustomInstructions != oldValue.agentCustomInstructions
-                    let custom = changed ? settings.agentCustomInstructions : MemoryFolder.customInstructions(in: memory.readSoul())
-                    try memory.syncSoulFromSettings(style: settings.agentPromptStyle.rawValue, customInstructions: custom)
-                    memoryRevision &+= 1
-                    cloudSync.notifyLocalChange(.memory)
-                } catch {
-                    settingsToast.showError(error.localizedDescription)
-                }
-            }
-            if settings.memoryExtractionPaused != oldValue.memoryExtractionPaused {
-                refreshMemoryMaintenanceHealth()
             }
             if !isApplyingImportedConfiguration, settings.clipboardExcludedApps != oldValue.clipboardExcludedApps {
                 onSnippetsConfigChange?()
@@ -655,42 +564,21 @@ final class AppModel {
     /// Synchronizes in-memory model state and notifies runtime subsystems after an atomic configuration import.
     func applyImportedConfiguration(
         settings newSettings: AppSettings,
-        preferences newPreferences: SettingsPreferences,
-        activeModelChanged: Bool = false
+        preferences newPreferences: SettingsPreferences
     ) {
         isApplyingImportedConfiguration = true
         settings = newSettings
         preferences = newPreferences
         snippetsRevision &+= 1
-        modelConfigurationRevision &+= 1
         isApplyingImportedConfiguration = false
         hotKeyManager?.unregisterAll()
         hotKeyManager?.syncAll()
         onSnippetsConfigChange?()
         onSettingsChange?()
         onConfigurationImported?()
-        if activeModelChanged, let agent {
-            Task {
-                if await agent.state != .busy {
-                    await agent.shutdown()
-                }
-            }
-        }
     }
     @ObservationIgnored private var historyCleanupTask: Task<Void, Never>?
-    private let memoryMaintenance = MemoryMaintenance()
-    @ObservationIgnored private var memoryMaintenanceTask: Task<Void, Never>?
-    @ObservationIgnored private var activeMaintenance: Task<Void, Never>?
     @ObservationIgnored private var shuttingDown = false
-    private var historyOperations = 0
-    @ObservationIgnored private var activeHistoryMaintenance: Task<Void, Never>?
-    @ObservationIgnored var activeConversationIDs: Set<String> = []
-    @ObservationIgnored var conversationDraftPaths: (() -> Set<String>)?
-    @ObservationIgnored var onConversationHistoryDeleted: ((Set<String>) -> Void)?
-    private(set) var conversationCleanupError: String?
-    var isCleaningConversationHistory: Bool { historyOperations > 0 }
-    let conversationHistory: ConversationHistoryService
-
     private(set) var calculatorHistoryRevision = 0
 
     private func maintainCalculatorHistory(previous: CalculatorHistoryRetention = .unlimited) {
@@ -706,136 +594,6 @@ final class AppModel {
     func clearCalculatorHistory() throws {
         try ToolService.clearCalculatorHistory(in: store)
         calculatorHistoryRevision &+= 1
-    }
-
-    func maintainConversationHistory(now: Date? = nil) async {
-        if now == nil, let active = activeHistoryMaintenance {
-            await active.value
-            return
-        }
-        let targetNow = now ?? Date()
-        let previous = activeHistoryMaintenance
-        var box: Task<Void, Never>?
-        let task = Task { @MainActor in
-            await previous?.value
-            historyOperations += 1
-            defer {
-                historyOperations -= 1
-                if activeHistoryMaintenance == box { activeHistoryMaintenance = nil }
-            }
-            do {
-                let protected = activeConversationIDs.union(await tools.activeAgentSessionIDs)
-                guard protected.isEmpty else { return }
-                let result = try await conversationHistory.cleanup(retention: settings.conversationRetention,
-                    protecting: protected, draftPaths: conversationDraftPaths?() ?? [], now: targetNow)
-                await historyDidDelete(result)
-            } catch {
-                conversationCleanupError = NSLocalizedString("对话历史清理失败，将自动重试。", comment: "")
-            }
-        }
-        box = task
-        activeHistoryMaintenance = task
-        await task.value
-    }
-
-    @discardableResult func deleteConversationHistory(_ id: String) async -> Bool {
-        historyOperations += 1
-        defer { historyOperations -= 1 }
-        do {
-            let protected = activeConversationIDs.union(await tools.activeAgentSessionIDs)
-            guard !protected.contains(id) else {
-                conversationCleanupError = NSLocalizedString("对话仍有任务正在执行，请稍后重试。", comment: "")
-                return false
-            }
-            let result = try await conversationHistory.delete(id, protecting: protected,
-                draftPaths: conversationDraftPaths?() ?? [])
-            await historyDidDelete(result)
-            return result.pendingFiles == 0
-        } catch {
-            conversationCleanupError = NSLocalizedString("对话历史清理失败，将自动重试。", comment: "")
-            return false
-        }
-    }
-
-    func deleteConversationRound(_ message: StoredMessage) async {
-        guard !isCleaningConversationHistory else { return }
-        historyOperations += 1
-        defer { historyOperations -= 1 }
-        let protected = activeConversationIDs.union(await tools.activeAgentSessionIDs)
-        guard protected.isEmpty else { return }
-        do {
-            await historyDidDelete(try await conversationHistory.deleteRound(message, protecting: protected,
-                draftPaths: conversationDraftPaths?() ?? []))
-        } catch { conversationCleanupError = NSLocalizedString("对话历史清理失败，将自动重试。", comment: "") }
-    }
-
-    @discardableResult func deleteConversationMessage(_ message: StoredMessage) async -> Bool {
-        guard !isCleaningConversationHistory else { return false }
-        historyOperations += 1
-        defer { historyOperations -= 1 }
-        let protected = activeConversationIDs.union(await tools.activeAgentSessionIDs)
-        guard protected.isEmpty else {
-            conversationCleanupError = NSLocalizedString("对话仍有任务正在执行，请稍后重试。", comment: "")
-            return false
-        }
-        do {
-            await historyDidDelete(try await conversationHistory.deleteMessage(message, protecting: protected,
-                draftPaths: conversationDraftPaths?() ?? []))
-            return true
-        } catch {
-            conversationCleanupError = NSLocalizedString("对话历史清理失败，将自动重试。", comment: "")
-            return false
-        }
-    }
-
-    enum ConversationClearOutcome: Equatable {
-        case cancelled
-        case cleared
-        case failed(String)
-    }
-
-    @discardableResult
-    func clearConversationHistory() async -> ConversationClearOutcome {
-        guard !isCleaningConversationHistory else { return .cancelled }
-        let alert = AppDialog.make()
-        alert.messageText = NSLocalizedString("清空对话历史？", comment: "")
-        alert.informativeText = NSLocalizedString("删除全部聊天和附件，保留已保存的长期记忆。", comment: "")
-        let confirm = alert.addButton(withTitle: NSLocalizedString("清空", comment: ""))
-        confirm.keyEquivalent = "\r"
-        alert.addButton(withTitle: NSLocalizedString("取消", comment: "")).keyEquivalent = "\u{1b}"
-        guard await AppDialog.present(alert) == .alertFirstButtonReturn else { return .cancelled }
-        historyOperations += 1
-        defer { historyOperations -= 1 }
-        let protected = activeConversationIDs.union(await tools.activeAgentSessionIDs)
-        guard protected.isEmpty else {
-            let message = NSLocalizedString("对话仍有任务正在执行，请稍后重试。", comment: "")
-            conversationCleanupError = message
-            return .failed(message)
-        }
-        do {
-            let result = try await conversationHistory.clear(draftPaths: conversationDraftPaths?() ?? [])
-            _ = try? traceStore.deleteAllTraces()
-            await historyDidDelete(result)
-            if let error = conversationCleanupError {
-                return .failed(error)
-            }
-            return .cleared
-        } catch {
-            let message = NSLocalizedString("对话历史清理失败，将自动重试。", comment: "")
-            conversationCleanupError = message
-            return .failed(message)
-        }
-    }
-
-    private func historyDidDelete(_ result: ConversationHistoryService.CleanupResult) async {
-        conversationCleanupError = result.pendingFiles > 0
-            ? NSLocalizedString("部分对话文件未能清理，将自动重试。", comment: "") : nil
-        for id in result.deletedIDs {
-            _ = try? traceStore.deleteTraces(conversationID: id)
-        }
-        await agent?.forgetSessions(result.deletedIDs)
-        onConversationHistoryDeleted?(result.deletedIDs)
-        refreshMemoryMaintenanceHealth()
     }
 
     var clipboardStore: ClipboardStore { ClipboardStore(store, retention: settings.clipboardRetention) }
@@ -876,8 +634,6 @@ final class AppModel {
         return commandCoordinator.validateKeyword(trimmed, for: .snippet(id))
     }
     @ObservationIgnored var onSettingsChange: (() -> Void)?
-    @ObservationIgnored var onModelAuthenticationFinished: (() -> Void)?
-    @ObservationIgnored var onModelAuthenticationStarted: (() -> Void)?
     var isNotepadMenuBarIconVisible: Bool {
         preferences.notepadEnabled && preferences.showNotepadMenuBarIcon
     }
@@ -897,14 +653,12 @@ final class AppModel {
         ("screenshotScroll", "滚动截长图", "capl"),
         ("screenshotOCR", "截图取字", "capo"),
         ("screenshotPin", "贴图", "capp"),
-        ("screenshotAskAI", "截图问 AI", "capa"),
         ("windowPreviousDisplay", "切换到上一块屏幕", "prev"),
         ("windowNextDisplay", "切换到下一块屏幕", "next"),
         ("tabs", "搜索开启的标签页", "st"),
         ("bookmark", "搜索书签", "bm"),
         ("browserHistory", "搜索浏览器历史记录", LauncherInputState.browserHistoryKeyword),
         ("link", "打开链接", "link"),
-        ("ai", "询问 AI", "ai"),
         NotepadCommand.create.entry,
     ]
 
@@ -925,7 +679,6 @@ final class AppModel {
     }
 
     nonisolated static let searchCommands = [
-        ("newChat", "打开 AI 对话", "newchat"),
         ("clipboard", "剪贴板历史", "cb"),
         NotepadCommand.open.entry,
     ] + standaloneCommands
@@ -984,17 +737,15 @@ final class AppModel {
         preferences.hasInitializedLoginItem = true
     }
 
-    init(root: URL = LocalStore.defaultRoot, voiceInputController: VoiceInputController = .init(),
-         permissionSettings: PermissionSettingsModel = .init()) throws {
+    init(root: URL = LocalStore.defaultRoot, permissionSettings: PermissionSettingsModel = .init()) throws {
         self.permissionSettings = permissionSettings
         self.keychain = Keychain(root: root)
-        self.voiceInputController = voiceInputController
         AppDialogPresenter.installIfNeeded()
         let store = try LocalStore(root: root)
+        LegacyAISettingsBackup.saveIfNeeded(in: store)
         try SettingsPreferences.migrateBuiltInFeatures(in: store)
         self.store = store
         self.scriptCommands = try ScriptCommandStore(store).all()
-        self.memoryMaintenanceHealth = MemoryMaintenanceHealthStore(store).snapshot()
         self.webSearchBrowserID = WebSearchBrowser.selection(in: store)
         if let saved = store.codableSetting(BrowserSearchSettings.key, as: BrowserSearchSettings.self) {
             self.browserSearch = saved
@@ -1010,8 +761,6 @@ final class AppModel {
         }
         colorHistory = ColorHistory(store: store)
         notepadModel = NotepadModel(store: store)
-        avatarLibrary = AgentAvatarLibrary(store: store)
-        conversationHistory = ConversationHistoryService(store: store)
         let reader = SettingsReader(store: store)
         var loadedSettings = reader.load()
         if store.setting("migration.excludedDirectories.v2") == nil {
@@ -1030,29 +779,24 @@ final class AppModel {
             store.setSetting("migration.excludedDirectories.v3", "1")
         }
         if store.setting("migration.builtinAISources.v1") == nil {
-            loadedSettings.enabledSources.formUnion(AppSettings.defaultBuiltinAISources)
+            loadedSettings.enabledSources.formUnion(AppSettings.defaultBuiltinSources)
             store.setCodableSetting(AppSettings.key, loadedSettings)
             store.setSetting("migration.builtinAISources.v1", "1")
         }
         if store.setting("migration.builtinAISources.v2") == nil {
-            loadedSettings.enabledSources.formUnion([.notepad, .conversations, .launcher])
+            loadedSettings.enabledSources.formUnion([.notepad, .launcher])
             store.setCodableSetting(AppSettings.key, loadedSettings)
             store.setSetting("migration.builtinAISources.v2", "1")
         }
         settings = loadedSettings
         let savedPreferences = store.codableSetting(SettingsPreferences.key, as: SettingsPreferences.self) ?? SettingsPreferences()
         preferences = savedPreferences
-        voiceInputController.glowStyle = savedPreferences.voiceGlowStyle
         SurfaceCompatibility.state.liquidGlassEnabled = savedPreferences.liquidGlass
         BrandTheme.shared.color = BrandColor(rawValue: savedPreferences.brandColor) ?? .purple
         launchLanguage = savedPreferences.language
 
         let confirmations = ConfirmationCenter()
         self.confirmations = confirmations
-        memory = MemoryFolder(store)
-        memory.migrateLegacy(store)
-        let initialSettings = reader.load()
-        try? memory.ensureSoulExists(style: initialSettings.agentPromptStyle.rawValue, customInstructions: initialSettings.agentCustomInstructions)
         let instances = MCPInstanceStore(store)
         let modules = OSAllocatedUnfairLock(initialState: savedPreferences.disabledFeatures)
         disabledModules = modules
@@ -1062,17 +806,11 @@ final class AppModel {
             if s.webSearchEnabled != false { sources.insert(.web) }
             return PolicySnapshot(enabledSources: sources,
                                   mcpInstances: Dictionary(uniqueKeysWithValues: instances.all().map { ($0.id, $0) }),
-                                  approvalMode: s.approvalMode ?? .autoReview,
                                   disabledFeatures: modules.withLock { $0 })
-        }, presenter: { request in
-            await MainActor.run {
-                AgentReplyNotifications.current?.postPendingConfirmation(request: request)
-            }
-            return await confirmations.present(request)
-        },
+        }, presenter: { request in await confirmations.present(request) },
            pluginRuntime: .legacyCompatibility(bundleResources: Bundle.main.resourceURL),
            authorize: { source, origin in try await SystemPermissions.require(source, origin: origin) })
-        tools.capabilities.seedDefaultsIfNeeded()
+        LoginShellPath.loadIfNeeded()
         uiPlugins = tools.plugins.initialUIPlugins
         systemActionMatcher = Self.matcher(for: savedPreferences)
         let exchangeService = ExchangeRateService(cacheURL: store.root.appending(path: "ecb-rates.json"))
@@ -1114,7 +852,6 @@ final class AppModel {
                     return .object(obj)
                 })
             },
-            memoryIndex: { [memory] in memory.read() },
             runtimeStatus: builtinConfig.runtimeStatus ?? { .object([:]) }
         )
         gateway = MCPGateway(store: store, tools: tools, resources: resourceContext)
@@ -1123,19 +860,6 @@ final class AppModel {
             Task { await self?.notepadModel.reloadFromStore(); self?.notifyCloudSyncNotepadChanged() }
         }
         hostBox.setOnPreferencesChanged { [weak self] updated in self?.preferences = updated }
-        hostBox.setEnableFeature { [weak self] feature in
-            try Task.checkCancellation()
-            guard let self, !self.isApplyingImportedConfiguration else {
-                throw ToolError(.unavailable, CoreLocalization.text("当前上下文不支持界面导航"))
-            }
-            if !self.preferences[keyPath: feature.enabledKey] {
-                self.preferences[keyPath: feature.enabledKey] = true
-                guard self.store.codableSetting(SettingsPreferences.key, as: SettingsPreferences.self)?[keyPath: feature.enabledKey] == true else {
-                    self.preferences[keyPath: feature.enabledKey] = false
-                    throw ToolError(.adapterFailure, CoreLocalization.text("无法打开目标界面"))
-                }
-            }
-        }
         hostBox.setIsMCPListening { [weak self] in self?.isMCPListening ?? false }
         Task { [weak self, changes = tools.plugins.uiPluginChanges] in
             await self?.reloadPluginLogos()
@@ -1145,41 +869,18 @@ final class AppModel {
                 await self.reloadPluginLogos()
             }
         }
-        configureVoiceRecognition()
         registerLocalFaviconProvider()
-        refreshMemoryDocuments()
         Self.active = self
     }
 
     func start() async {
         permissionSettings.prewarmIfNeeded()
         Task { [exchange] in await ToolService.prefetchLauncherCurrency(service: exchange) }
-        let settingsReader = SettingsReader(store: store)
-        let notifyMemorySync: @Sendable () -> Void = { [weak self] in
-            Task { @MainActor in
-                self?.refreshMemoryDocuments()
-                self?.cloudSync.notifyLocalChange(.memory)
-            }
-        }
-        await native.register(into: tools, memory: memory,
-                              defaultSoulStyle: { settingsReader.load().agentPromptStyle.rawValue },
-                              defaultCustomInstructions: { settingsReader.load().agentCustomInstructions },
-                              onMemoryMutation: { [store] in
-                                  MemoryConsolidator.markDirty(store)
-                                  notifyMemorySync()
-                              }, onSoulMutation: notifyMemorySync)
-        await tools.register(HistoryTool(store: store))
-        await tools.register(HistoryTool(store: store, reading: true))
-        await tools.register(FileCreateTool(outputDirectory: {
-            settingsReader.load().resolvedGeneratedFilesDirectory
-        }))
-        agent = makeAgentHost()
-        Task(priority: .utility) { [tools] in await tools.externalMCP.connectAllEnabled() }
+        await native.register(into: tools)
         refreshMCPServer()
         ClipboardMonitor.cleanup(clipboardStore)
         maintainCalculatorHistory()
         _ = try? ActivityStore(store).purgeExpired()
-        await maintainConversationHistory()
         historyCleanupTask?.cancel()
         historyCleanupTask = Task { [weak self] in
             while !Task.isCancelled {
@@ -1190,374 +891,32 @@ final class AppModel {
                 Task.detached(priority: .utility) {
                     _ = ManagedStorageSweeper.sweepScreenshotBackdropStaging(in: ScreenshotBackdropStore.defaultRoot)
                 }
-                await self.maintainConversationHistory()
-            }
-        }
-        memoryMaintenanceTask?.cancel()
-        memoryMaintenanceTask = Task { [weak self] in
-            // Initial check shortly after launch to drain any conversations left queued from the previous session.
-            do { try await Task.sleep(for: .seconds(15)) } catch { return }
-            while !Task.isCancelled {
-                guard let self else { return }
-                self.runMemoryMaintenance()
-                do { try await Task.sleep(for: .seconds(300), tolerance: .seconds(30)) } catch { return }
             }
         }
         updater.setAutomatic(preferences.automaticUpdates)
     }
 
     func stopForTermination() {
-        voiceInputController.forceTeardown()
         guard !shuttingDown else { return }
         shuttingDown = true
         terminal.stop()
         mcpServer?.stop()
-        activeMaintenance?.cancel()
         chromeRevision += 1
         browserHistoryStates = [:]
         BrowserHistoryService.clearCache()
         historyCleanupTask?.cancel()
         historyCleanupTask = nil
-        memoryMaintenanceTask?.cancel()
-        memoryMaintenanceTask = nil
         updater.setAutomatic(false)
     }
 
     func shutdown() async {
         stopForTermination()
-        let tools = self.tools
         let terminal = self.terminal
-        let agent = self.agent
         await withTaskGroup(of: Void.self) { group in
-            group.addTask { await tools.externalMCP.disconnectAll(shutdown: true) }
             group.addTask { await ToolService.shutdownSystemActions() }
             group.addTask { await terminal.stopAndWait() }
-            if let agent {
-                group.addTask { await agent.shutdown(grace: .milliseconds(600)) }
-            }
         }
         if !Task.isCancelled { updater.installOnQuit() }
-    }
-
-    func refreshMemoryMaintenanceHealth() {
-        memoryMaintenanceHealth = memoryHealthStore.snapshot()
-    }
-
-    func openPendingConfirmation(_ request: ConfirmationRequest) {
-        if case .agent(let sessionID) = request.origin {
-            _ = onOpenChatFromTool?(nil, sessionID, false)
-            return
-        }
-        if let modal = NSApp.windows.first(where: {
-            $0.isVisible && ($0.level.rawValue >= NSWindow.Level.modalPanel.rawValue || $0 is NSPanel)
-        }) {
-            modal.makeKeyAndOrderFront(nil)
-            return
-        }
-        _ = onOpenChatFromTool?(nil, nil, false)
-    }
-
-    /// Drains pending history rollover summaries, idle conversations in `ExtractionQueue`, and consolidates
-    /// the memory folder when due. Shared by turn-end hooks and the periodic idle loop so concurrent runs never overlap.
-    func runMemoryMaintenance(force: Bool = false) {
-        let shouldRunMemory = !settings.memoryExtractionPaused && settings.enabledSources.contains(.memory)
-        guard !shuttingDown, activeMaintenance == nil else { return }
-        isRunningMemoryMaintenance = true
-        activeMaintenance = Task { [weak self, store, memory, memoryMaintenance] in
-            defer {
-                self?.activeMaintenance = nil
-                self?.isRunningMemoryMaintenance = false
-                self?.refreshMemoryMaintenanceHealth()
-            }
-            guard !Task.isCancelled else { return }
-            await memoryMaintenance.run(
-                store: store,
-                memory: memory,
-                memoryEnabled: shouldRunMemory,
-                force: force,
-                onMemoryChange: { [weak self] in
-                    self?.refreshMemoryDocuments()
-                    self?.cloudSync.notifyLocalChange(.memory)
-                }
-            ) { @MainActor [weak self] in
-                guard let self, let cfg = self.modelConfiguration else {
-                    return .missingModelConfig
-                }
-                return await self.resolveBackgroundCompletion(for: cfg, fastModel: self.modelProfileCatalog.activeProfile?.fastModel(for: cfg))
-            }
-        }
-    }
-
-    func retryMemoryMaintenanceNow() {
-        runMemoryMaintenance(force: true)
-        Task { [weak self, activeMaintenance] in
-            await activeMaintenance?.value
-            guard let self else { return }
-            if memoryMaintenanceHealth.lastReason != .healthy || memoryMaintenanceHealth.consecutiveFailures > 0 {
-                settingsToast.show(NSLocalizedString("请求失败", comment: ""), kind: .error,
-                                   actionTitle: NSLocalizedString("查看模型设置", comment: "")) { [weak self] in
-                    self?.openSettings(.model)
-                }
-            } else {
-                settingsToast.showSuccess(NSLocalizedString("已刷新", comment: ""))
-            }
-        }
-    }
-
-    // MARK: Agent runtime
-
-    private func makeAgentHost() -> AgentHost? {
-        let storage = AgentSessionStorage(root: store.root.appending(path: "runtime"), executions: ExecutionStore(store))
-        let store = store, tools = tools
-        let traces = AgentTraceStore(store)
-        let watermarks = ModelContextWatermarkStore(store)
-        let watermarkLookup: AgentHost.WatermarkLookup = { endpoint, model, defaultThreshold in
-            watermarks.effectiveCompactionThreshold(
-                endpoint: endpoint,
-                model: model,
-                defaultThreshold: defaultThreshold
-            )
-        }
-        let watermarkPersist: AgentHost.WatermarkAdjustmentHandler = { adjustment in
-            try? watermarks.recordRejection(
-                endpoint: adjustment.baseURL,
-                model: adjustment.model,
-                promptTokens: adjustment.rejectedTokens
-            )
-        }
-        return AgentHost(launcher: {
-            NativeRuntime(
-                storage: storage,
-                onWatermarkAdjustment: watermarkPersist,
-                watermarkLookup: watermarkLookup
-            )
-        }, configProvider: { [weak self] in
-            guard let cfg = store.codableSetting(ModelSettings.configKey, as: ModelConfiguration.self) else { return nil }
-            guard let self else { return nil }
-            return try await self.launchConfiguration(for: cfg)
-        }, toolsProvider: {
-            await tools.definitions(for: .agent(sessionID: ""))
-        }, guidanceProvider: {
-            let guidance = await tools.capabilities.guidance()
-            return guidance + (await tools.externalMCP.guidance())
-        }, promptConfigProvider: { [memory] in
-            var cfg = SettingsReader(store: store).load().agentPromptConfiguration
-            cfg.soulContent = memory.soulContext()
-            return cfg
-        }, tracksWriteStart: true, mcpToolActivator: { name in
-            await tools.externalMCP.activateToolIfEnabled(name)
-        }, onStepMetric: { metric in
-            let stepStatus: AgentStepTraceStatus = switch metric.status {
-            case "cancelled": .cancelled
-            case "failed", "error": .failed
-            case "loop_aborted", "interrupted": .interrupted
-            default: .succeeded
-            }
-            _ = try? traces.recordStep(
-                turnID: metric.taskID,
-                conversationID: metric.sessionID,
-                stepIndex: metric.stepIndex,
-                phase: .init(rawValue: metric.phase.rawValue) ?? .initial,
-                durationMs: metric.durationMs,
-                rawFinishReason: metric.rawFinishReason,
-                promptTokens: metric.promptTokens ?? 0,
-                cachedTokens: metric.cachedTokens ?? 0,
-                outputTokens: metric.outputTokens ?? 0,
-                cumulativePromptTokens: metric.cumulativePromptTokens,
-                cumulativeCachedTokens: metric.cumulativeCachedTokens,
-                cumulativeOutputTokens: metric.cumulativeOutputTokens,
-                toolNames: metric.toolNames,
-                status: stepStatus
-            )
-            if let promptTokens = metric.promptTokens, promptTokens > 0,
-               metric.status == "completed" || metric.status == "tool_calls",
-               let cfg = store.codableSetting(ModelSettings.configKey, as: ModelConfiguration.self) {
-                try? watermarks.recordAcceptance(
-                    endpoint: cfg.baseURL,
-                    model: cfg.modelName,
-                    promptTokens: promptTokens
-                )
-            }
-        }, onTurnLifecycle: { event in
-            switch event {
-            case .started(let taskID, let sessionID, let model):
-                let resolvedModel = model.isEmpty
-                    ? (store.codableSetting(ModelSettings.configKey, as: ModelConfiguration.self)?.modelName ?? "")
-                    : model
-                _ = try? traces.startTurn(turnID: taskID, conversationID: sessionID, model: resolvedModel)
-            case .finished(let taskID, let sessionID, let state, let errorCategory):
-                let traceStatus: AgentTurnTraceStatus = switch state {
-                case .completed, .awaitingInput, .awaitingConfirmation: .completed
-                case .cancelled: .cancelled
-                default: .failed
-                }
-                _ = try? traces.finalizeTurn(
-                    turnID: taskID,
-                    status: traceStatus,
-                    endReason: state.rawValue,
-                    errorCategory: errorCategory
-                )
-                if state == .awaitingInput || state == .awaitingConfirmation {
-                    await MainActor.run {
-                        AgentReplyNotifications.current?.postAwaitingInput(
-                            taskID: taskID,
-                            conversationID: sessionID
-                        )
-                    }
-                }
-            }
-        }, watermarkLookup: watermarkLookup, onWatermarkAdjustment: watermarkPersist, toolHandler: { request in
-            await tools.submit(request)
-        })
-    }
-
-    func launchConfiguration(for cfg: ModelConfiguration, effort: ReasoningEffort? = nil) async throws -> RuntimeLaunchConfig {
-        var key = ""
-        if cfg.localProvider == nil {
-            guard let value = try await readModelCredential(account: cfg.credentialRef), !value.isEmpty else {
-                throw AgentHostError.credentialMissing
-            }
-            key = value
-        }
-        return RuntimeLaunchConfig(baseURL: cfg.baseURL.absoluteString, model: cfg.modelName, apiKey: key,
-            reasoningEffort: cfg.localProvider == nil ? effort ?? cfg.reasoningEffort : cfg.resolvedEffort(effort),
-            localProvider: cfg.localProvider, fastModel: modelProfileCatalog.activeProfile?.fastModel(for: cfg))
-    }
-
-    func readModelCredential(account: String) async throws -> String? {
-        try await credentialSession.read(account: account, keychain: keychain,
-            started: { [weak self] in await MainActor.run { self?.onModelAuthenticationStarted?() } },
-            finished: { [weak self] in await MainActor.run { self?.onModelAuthenticationFinished?() } })
-    }
-
-    var localCatalogs: [LocalAIProvider: LocalAICatalog] = [:]
-    @ObservationIgnored private var catalogLoads: [LocalAIProvider: Task<LocalAICatalog?, Never>] = [:]
-
-    func loadLocalModels(for provider: LocalAIProvider) async {
-        guard localCatalogs[provider] == nil else { return }
-        let load = catalogLoads[provider] ?? Task { try? await LocalAICatalog.connect(provider) }
-        catalogLoads[provider] = load
-        let result = await load.value
-        guard catalogLoads[provider] == load else { return }
-        catalogLoads[provider] = nil
-        if localCatalogs[provider] == nil { localCatalogs[provider] = result }
-    }
-
-    func loadConfiguredLocalModels() async {
-        let providers = Set(modelProfileCatalog.profiles.compactMap(\.configuration.localProvider))
-        await withTaskGroup(of: Void.self) { group in
-            for provider in providers {
-                group.addTask { await self.loadLocalModels(for: provider) }
-            }
-        }
-    }
-
-    func configuration(for choice: ModelChoiceID) -> ModelConfiguration? {
-        if choice.profileID.isEmpty { return modelConfiguration }
-        var catalog = modelProfileCatalog
-        return catalog.select(choice, localCatalogs: localCatalogs)?.configuration
-    }
-
-    private(set) var modelConfigurationRevision = 0
-
-    var modelConfiguration: ModelConfiguration? {
-        get {
-            _ = modelConfigurationRevision
-            return store.codableSetting(ModelSettings.configKey, as: ModelConfiguration.self)
-        }
-        set {
-            if let newValue {
-                store.setCodableSetting(ModelSettings.configKey, newValue)
-                if var catalog = store.codableSetting(ModelSettings.profilesKey, as: ModelProfileCatalog.self),
-                   let activeID = catalog.activeID,
-                   let index = catalog.profiles.firstIndex(where: { $0.id == activeID }),
-                   catalog.profiles[index].configuration.credentialRef == newValue.credentialRef {
-                    catalog.profiles[index].configuration = newValue
-                    store.setCodableSetting(ModelSettings.profilesKey, catalog)
-                }
-            } else {
-                store.setSetting(ModelSettings.configKey, nil)
-            }
-            modelConfigurationRevision &+= 1
-        }
-    }
-
-    var modelProfileCatalog: ModelProfileCatalog {
-        get {
-            _ = modelConfigurationRevision
-            if let saved = store.codableSetting(ModelSettings.profilesKey, as: ModelProfileCatalog.self) {
-                return saved
-            }
-            if let legacy = store.codableSetting(ModelSettings.configKey, as: ModelConfiguration.self) {
-                let draft = ModelConfigurationDraft(
-                    provider: preferences.provider,
-                    baseURL: legacy.baseURL.absoluteString,
-                    model: legacy.modelName,
-                    reasoningEffortRaw: legacy.reasoningEffort?.rawValue
-                )
-                let migrated = ModelProfile(provider: draft.provider, configuration: legacy)
-                let catalog = ModelProfileCatalog(profiles: [migrated], activeID: migrated.id)
-                store.setCodableSetting(ModelSettings.profilesKey, catalog)
-                return catalog
-            }
-            return ModelProfileCatalog()
-        }
-        set {
-            var normalized = newValue
-            if let activeID = normalized.activeID,
-               !normalized.profiles.contains(where: { $0.id == activeID }) {
-                normalized.activeID = normalized.profiles.first?.id
-            }
-            store.setCodableSetting(ModelSettings.profilesKey, normalized)
-            if let active = normalized.activeProfile {
-                preferences.provider = active.provider
-                store.setCodableSetting(ModelSettings.configKey, active.configuration)
-            } else {
-                store.setSetting(ModelSettings.configKey, nil)
-            }
-            modelConfigurationRevision &+= 1; notifyCloudSyncSettingsChanged()
-        }
-    }
-
-    func upsertModelProfile(_ profile: ModelProfile, activateIfNone: Bool = true) {
-        var catalog = modelProfileCatalog
-        if let index = catalog.profiles.firstIndex(where: { $0.id == profile.id }) {
-            catalog.profiles[index] = profile
-        } else {
-            catalog.profiles.append(profile)
-            if activateIfNone && catalog.activeID == nil {
-                catalog.activeID = profile.id
-            }
-        }
-        modelProfileCatalog = catalog
-    }
-
-    func selectModelProfile(id: String) {
-        var catalog = modelProfileCatalog
-        guard catalog.profiles.contains(where: { $0.id == id }), catalog.activeID != id else { return }
-        catalog.activeID = id
-        modelProfileCatalog = catalog
-    }
-
-    @discardableResult
-    func deleteModelProfile(id: String) -> (wasActive: Bool, removedCredentialRef: String?) {
-        var catalog = modelProfileCatalog
-        guard let index = catalog.profiles.firstIndex(where: { $0.id == id }) else {
-            return (false, nil)
-        }
-        let removed = catalog.profiles.remove(at: index)
-        let wasActive = catalog.activeID == id
-        if wasActive {
-            catalog.activeID = catalog.profiles.first?.id
-        }
-        modelProfileCatalog = catalog
-        let ref = removed.configuration.credentialRef
-        let stillReferenced = catalog.profiles.contains { $0.configuration.credentialRef == ref }
-        if removed.configuration.localProvider == nil && !stillReferenced {
-            keychain.delete(account: ref)
-            return (wasActive, ref)
-        }
-        return (wasActive, nil)
     }
 
     // MARK: External MCP
@@ -1565,7 +924,7 @@ final class AppModel {
     /// The link socket only listens while at least one instance is enabled.
     func refreshMCPServer() {
         let allInstances = MCPInstanceStore(store).all()
-        let shouldListen = (settings.mcpEnabled ?? true) && allInstances.contains { $0.enabled }
+        let shouldListen = settings.isMCPEnabled && allInstances.contains { $0.enabled }
         if shouldListen, mcpServer == nil {
             let server = MCPLinkServer(gateway: gateway)
             do {
@@ -1585,7 +944,7 @@ final class AppModel {
     func syncMCPInstancesWithSettings() {
         let store = MCPInstanceStore(self.store)
         let capabilities = Array(settings.resolvedMCPCapabilities)
-        let masterEnabled = settings.mcpEnabled ?? true
+        let masterEnabled = settings.isMCPEnabled
         for var inst in store.all() {
             let needsUpdate = Set(inst.sources) != settings.resolvedMCPCapabilities || inst.enabled != masterEnabled
             if needsUpdate {
@@ -1645,7 +1004,6 @@ final class AppModel {
                 let p = loadPrefs()
                 let shortcuts: [String: JSONValue] = [
                     "launcher": .string(p.hotKeyLabel),
-                    "agentChat": .string(p.agentHotKeyLabel),
                     "clipboardHistory": .string(p.clipboardHotKeyLabel),
                     "windowSearch": .string(p.windowSearchHotKeyLabel),
                     "menuSearch": .string(p.menuSearchHotKey?.label ?? ""),
@@ -1767,30 +1125,11 @@ final class AppModel {
                 guard let handler = host.searchApps() else { return [] }
                 return await handler(query, limit)
             },
-            enableFeature: { feature in
-                guard let handler = host.enableFeature() else {
-                    throw ToolError(.unavailable, CoreLocalization.text("当前上下文不支持界面导航"))
-                }
-                try handler(feature)
-            },
             openRoute: { rawURL in
                 guard let handler = host.openRoute() else {
                     throw ToolError(.unavailable, CoreLocalization.text("当前上下文不支持界面导航"))
                 }
                 return await handler(rawURL)
-            },
-            openChat: { prompt, convID, startNew in
-                guard let handler = host.openChat() else {
-                    throw ToolError(.unavailable, CoreLocalization.text("当前上下文不支持打开 AI 对话"))
-                }
-                let ok = await handler(prompt, convID, startNew)
-                guard ok else {
-                    throw ToolError(.adapterFailure, CoreLocalization.text("无法打开 AI 对话窗口"))
-                }
-                var out: [String: JSONValue] = ["opened": true, "newConversation": .bool(startNew)]
-                if let convID { out["conversationID"] = .string(convID) }
-                if let prompt { out["prompt"] = .string(prompt) }
-                return .object(out)
             },
             runtimeStatus: {
                 let s = reader.load()
@@ -1804,13 +1143,11 @@ final class AppModel {
                 ]
                 if p.pluginsEnabled && ToolAccess.denial(for: .plugins) == nil {
                     status["pluginsCount"] = .number(Double(await tools.plugins.installed().count))
-                    status["enabledSkillsCount"] = .number(Double(await tools.capabilities.skills().filter(\.enabled).count))
                 }
                 return .object(status)
             },
             pluginsCatalog: {
                 let installedPlugins = await tools.plugins.installed()
-                let skills = await tools.capabilities.skills()
                 let pluginRows: [JSONValue] = installedPlugins.map { plugin in
                     let toolNames = plugin.manifest.tools.map { "plugin_\(plugin.id)__\($0.name)" }
                     return [
@@ -1822,31 +1159,15 @@ final class AppModel {
                         "tools": .array(toolNames.map(JSONValue.string)),
                     ]
                 }
-                let skillRows: [JSONValue] = skills.map { skill in
-                    [
-                        "name": .string(skill.name),
-                        "summary": .string(skill.summary),
-                        "enabled": .bool(skill.enabled),
-                    ]
-                }
-                return [
-                    "plugins": .array(pluginRows),
-                    "skills": .array(skillRows),
-                ]
+                return ["plugins": .array(pluginRows)]
             }
         )
     }
 }
 
 private final class BuiltinToolHostBox: @unchecked Sendable {
-    typealias EnableFeature = @MainActor @Sendable (AskyFeature) throws -> Void
-    private var _enableFeature: EnableFeature?
-    func setEnableFeature(_ f: @escaping EnableFeature) { lock.withLock { _enableFeature = f } }
-    func enableFeature() -> EnableFeature? { lock.withLock { _enableFeature } }
-
     private let lock = NSLock()
     private var _openRoute: (@MainActor @Sendable (String) async -> OpenRouteOutcome)?
-    private var _openChat: (@MainActor @Sendable (String?, String?, Bool) -> Bool)?
     private var _searchApps: (@MainActor @Sendable (String, Int) async -> [JSONValue])?
     private var _onNotepadChanged: (@MainActor @Sendable () -> Void)?
     private var _onPreferencesChanged: (@MainActor @Sendable (SettingsPreferences) -> Void)?
@@ -1854,9 +1175,6 @@ private final class BuiltinToolHostBox: @unchecked Sendable {
 
     func setOpenRoute(_ f: (@MainActor @Sendable (String) async -> OpenRouteOutcome)?) { lock.withLock { _openRoute = f } }
     func openRoute() -> (@MainActor @Sendable (String) async -> OpenRouteOutcome)? { lock.withLock { _openRoute } }
-
-    func setOpenChat(_ f: (@MainActor @Sendable (String?, String?, Bool) -> Bool)?) { lock.withLock { _openChat = f } }
-    func openChat() -> (@MainActor @Sendable (String?, String?, Bool) -> Bool)? { lock.withLock { _openChat } }
 
     func setSearchApps(_ f: (@MainActor @Sendable (String, Int) async -> [JSONValue])?) { lock.withLock { _searchApps = f } }
     func searchApps() -> (@MainActor @Sendable (String, Int) async -> [JSONValue])? { lock.withLock { _searchApps } }

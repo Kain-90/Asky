@@ -1707,8 +1707,6 @@ enum SettingsRegression {
             .calendar: .application(bundleID: "com.apple.iCal"),
             .reminders: .application(bundleID: "com.apple.reminders"),
             .contacts: .application(bundleID: "com.apple.AddressBook"),
-            .microphone: .privacyGraphic(.microphone),
-            .speechRecognition: .privacyGraphic(.waveform),
             .screenRecording: .systemSetting(.privacyScreenRecording),
             .accessibility: .systemSetting(.privacyAccessibility),
             .automation: .systemSetting(.privacyAutomation),
@@ -3464,7 +3462,7 @@ enum SettingsRegression {
         precondition(moved?.icon != nil && unavailable?.icon == nil)
 
         // Register against the isolated store without starting an MCP server or writing client files.
-        let settings = DataAndMCPSettingsView(app: model)
+        let settings = MCPSettingsView(app: model)
         let (first, oldCredential) = try settings.registerClient(draft.instance(allowWrite: false, sources: []), replacing: [])
         let (_, credential) = try settings.registerClient(first, replacing: [first])
         precondition(model.gateway.authenticate(oldCredential) == nil)
@@ -4556,8 +4554,8 @@ enum SettingsRegression {
         precondition(SettingsSearchIndex.search("clipboard", app: model).filter {
             $0.destination == model.searchCommandDestination("clipboard")
         }.count == 1)
-        let labels = Set(DataAndMCPSettingsView.sourceLabels.map { $0.0 })
-        precondition(labels.isSuperset(of: DataAndMCPSettingsView.exposableSources))
+        let labels = Set(MCPSettingsView.sourceLabels.map { $0.0 })
+        precondition(labels.isSuperset(of: MCPSettingsView.exposableSources))
     }
 
     private static func assertModuleTitleCollapse(_ model: AppModel) async throws {

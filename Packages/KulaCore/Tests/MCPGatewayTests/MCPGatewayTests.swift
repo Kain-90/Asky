@@ -56,7 +56,6 @@ private struct Fixture {
         let gw = MCPGateway(store: store, tools: svc, resources: MCPResourceContext(
             settingsSnapshot: { ["general": ["language": "zh-Hans"]] },
             quicklinks: { [["name": "Docs", "template": "https://example.com"]] },
-            memoryIndex: { "# Memory\n- Prefers dark mode" },
             runtimeStatus: { ["appVersion": "1.0.0", "mcpListening": true] }
         ))
         let path = "/tmp/kmcp-\(UUID().uuidString.prefix(8)).sock"
@@ -577,11 +576,16 @@ private struct Fixture {
         #expect(!limited.text.contains("notepadNotes"))
         inst.sources.append(.notepad)
 
-        // Enabling memory exposes the memory index resource immediately.
-        inst.sources.append(.memory)
+        // Assistant memory and conversations are never exposed, even to an instance saved with those sources.
+        inst.sources += [.memory, .conversations]
         try MCPInstanceStore(f.store).update(inst)
-        let memContent = try await blocking { Result { try client.readResource(uri: "asky://memory/index") } }.get()
-        #expect(memContent.text.contains("Prefers dark mode"))
+        let legacy = try await blocking { Result { try client.listResources() } }.get().map(\.uri)
+        #expect(!legacy.contains("asky://memory/index") && !legacy.contains("asky://conversations"))
+        for uri in ["asky://memory/index", "asky://conversations"] {
+            guard case .failure = await f.gateway.readResource(credential: cred, uri: uri) else {
+                Issue.record("Exposed \(uri)"); continue
+            }
+        }
 
         // Verify MCPStdioServer JSON-RPC resources/list and resources/read.
         let stdio = MCPStdioServer(
@@ -597,11 +601,11 @@ private struct Fixture {
 
         let listResp = try #require(stdio.handle(Data(#"{"jsonrpc":"2.0","id":2,"method":"resources/list"}"#.utf8)))
         let listJSON = try JSONDecoder().decode(JSONValue.self, from: listResp)
-        #expect(listJSON["result"]?["resources"]?.arrayValue?.contains { $0["uri"] == "asky://memory/index" } == true)
+        #expect(listJSON["result"]?["resources"]?.arrayValue?.contains { $0["uri"] == "asky://notepad" } == true)
 
-        let readResp = try #require(stdio.handle(Data(#"{"jsonrpc":"2.0","id":3,"method":"resources/read","params":{"uri":"asky://memory/index"}}"#.utf8)))
+        let readResp = try #require(stdio.handle(Data(#"{"jsonrpc":"2.0","id":3,"method":"resources/read","params":{"uri":"asky://notepad"}}"#.utf8)))
         let readJSON = try JSONDecoder().decode(JSONValue.self, from: readResp)
-        #expect(readJSON["result"]?["contents"]?.arrayValue?.first?["text"]?.stringValue?.contains("Prefers dark mode") == true)
+        #expect(readJSON["result"]?["contents"]?.arrayValue?.first?["text"]?.stringValue?.contains("Roadmap") == true)
     }
 
     @Test func customJSONConfigRoundTrips() throws {

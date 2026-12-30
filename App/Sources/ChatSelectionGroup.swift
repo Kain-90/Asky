@@ -135,11 +135,10 @@ final class ChatSelectionGroup {
         }
         window.makeFirstResponder(view)
         var latest = next
-        var menuOwner: ChatSelectableTextView?
         while true {
             // The document's visible rectangle, rather than one paragraph's bounds, owns autoscroll.
             _ = view.enclosingScrollView?.documentView?.autoscroll(with: latest)
-            menuOwner = extend(to: latest.locationInWindow)
+            _ = extend(to: latest.locationInWindow)
             guard latest.type != .leftMouseUp else { break }
             if let next = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp],
                 until: Date(timeIntervalSinceNow: 1.0 / 60), inMode: .eventTracking, dequeue: true) {
@@ -147,7 +146,6 @@ final class ChatSelectionGroup {
             }
             if !window.isVisible { clear(); return true }
         }
-        menuOwner?.showSelectionMenu()
         return true
     }
 }

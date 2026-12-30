@@ -9,15 +9,13 @@ import DirectActions
         var state = LauncherInputState()
         state.bookmarkToken = "saved"
         state.linkToken = "url"
-        state.aiToken = "ask"
-        for (token, expected) in [("saved", 0), ("url", 1), ("ask", 2)] {
+        for (token, expected) in [("saved", 0), ("url", 1)] {
             state.replaceRawQuery(token, keywords: keywords)
             #expect(!state.hasScope)
             state.replaceRawQuery(token.uppercased() + " hello", keywords: keywords)
             #expect(state.text == "hello")
             #expect(state.bookmarks == (expected == 0))
             #expect(state.links == (expected == 1))
-            #expect(state.ai == (expected == 2))
             #expect(state.rawQuery == token + " hello")
             state.edit("", keywords: keywords)
             let exited = state.backspaceOnEmptyText()
@@ -69,8 +67,8 @@ import DirectActions
         let handled = state.backspaceOnEmptyText()
         #expect(handled)
         #expect(!state.hasScope)
-        state.edit("chat hello", keywords: keywords)
-        #expect(state.command?.keyword == "chat")
+        state.edit("go hello", keywords: keywords)
+        #expect(state.command?.keyword == "go")
     }
 
     @Test func customTerminalKeywordReplacesDefault() {

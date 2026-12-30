@@ -24,12 +24,11 @@ struct ScreenshotPreviewCallbacks {
     let onSave: (ScreenshotPreviewItem) -> Void
     let onPin: (ScreenshotPreviewItem) -> Void
     let onOCR: (ScreenshotPreviewItem) -> Void
-    let onAskAI: (ScreenshotPreviewItem) -> Void
     let onDismiss: (UUID) -> Void
 }
 
 /// Manages Quick Access floating cards that let users drag screenshots
-/// straight into WeChat, Feishu, Finder, browsers, or Asky AI chat.
+/// straight into WeChat, Feishu, Finder or browsers.
 @MainActor
 final class ScreenshotPreviewTrayController {
     private static let maxVisibleCards = 4
@@ -125,10 +124,6 @@ final class ScreenshotPreviewTrayController {
                 self?.dismiss(id: item.id)
             },
             onOCR: { [weak self] in self?.callbacks.onOCR(item) },
-            onAskAI: { [weak self] in
-                self?.callbacks.onAskAI(item)
-                self?.dismiss(id: item.id)
-            },
             onClose: { [weak self] in self?.dismiss(id: item.id) }
         )
 
@@ -224,7 +219,6 @@ private struct ScreenshotPreviewCardView: View {
     let onSave: () -> Void
     let onPin: () -> Void
     let onOCR: () -> Void
-    let onAskAI: () -> Void
     let onClose: () -> Void
 
     @State private var hovered = false
@@ -277,7 +271,6 @@ private struct ScreenshotPreviewCardView: View {
                 PreviewCardActionButton(symbol: "arrow.down.to.line", tooltip: L10n.text("保存"), action: onSave)
                 PreviewCardActionButton(symbol: "pin", tooltip: L10n.text("贴图"), action: onPin)
                 PreviewCardActionButton(symbol: LauncherFunctionIcon.Kind.screenshotOCR.symbol, tooltip: L10n.text("提取文字"), action: onOCR)
-                PreviewCardActionButton(symbol: "sparkles", tooltip: L10n.text("问 Asky"), action: onAskAI)
             }
             .padding(.horizontal, 6)
             .padding(.vertical, 4)
@@ -304,7 +297,7 @@ private struct ScreenshotPreviewCardView: View {
             hovered = isOver
             onHoverChange(isOver)
         }
-        .help(L10n.text("拖拽预览图可直接分享到其他应用或 AI 对话"))
+        .help(L10n.text("拖拽预览图可直接分享到其他应用"))
     }
 }
 

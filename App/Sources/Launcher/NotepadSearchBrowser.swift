@@ -63,7 +63,7 @@ struct NotepadSearchBrowser: View {
         PluginList(
             selection: $model.selection,
             query: model.inputText,
-            submit: { model.submit(.executeSelection) },
+            submit: { model.submit() },
             rows: rows,
             iconBox: { $0.note.isPinned ? "pin" : "text.document" }
         ) { row in

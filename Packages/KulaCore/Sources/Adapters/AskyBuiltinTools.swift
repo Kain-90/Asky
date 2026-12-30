@@ -23,9 +23,7 @@ public struct AskyBuiltinToolsConfig: Sendable {
     public var deleteQuicklink: (@Sendable (UUID) throws -> Bool)?
     public var saveWindowRoom: (@Sendable (WindowRoom) throws -> Void)?
     public var searchApps: (@Sendable (String, Int) async -> [JSONValue])?
-    public var enableFeature: (@MainActor @Sendable (AskyFeature) throws -> Void)?
     public var openRoute: (@Sendable (String) async throws -> OpenRouteOutcome)?
-    public var openChat: (@Sendable (String?, String?, Bool) async throws -> JSONValue)?
     public var runtimeStatus: (@Sendable () async -> JSONValue)?
     public var pluginsCatalog: (@Sendable () async -> JSONValue)?
 
@@ -47,9 +45,7 @@ public struct AskyBuiltinToolsConfig: Sendable {
         deleteQuicklink: (@Sendable (UUID) throws -> Bool)? = nil,
         saveWindowRoom: (@Sendable (WindowRoom) throws -> Void)? = nil,
         searchApps: (@Sendable (String, Int) async -> [JSONValue])? = nil,
-        enableFeature: (@MainActor @Sendable (AskyFeature) throws -> Void)? = nil,
         openRoute: (@Sendable (String) async throws -> OpenRouteOutcome)? = nil,
-        openChat: (@Sendable (String?, String?, Bool) async throws -> JSONValue)? = nil,
         runtimeStatus: (@Sendable () async -> JSONValue)? = nil,
         pluginsCatalog: (@Sendable () async -> JSONValue)? = nil
     ) {
@@ -68,9 +64,7 @@ public struct AskyBuiltinToolsConfig: Sendable {
         self.deleteQuicklink = deleteQuicklink
         self.saveWindowRoom = saveWindowRoom
         self.searchApps = searchApps
-        self.enableFeature = enableFeature
         self.openRoute = openRoute
-        self.openChat = openChat
         self.runtimeStatus = runtimeStatus
         self.pluginsCatalog = pluginsCatalog
     }
@@ -1213,9 +1207,6 @@ extension AskyBuiltinToolsConfig {
             NotepadDeleteTool(self),
             AskySearchTool(self),
             AskyOpenTool(self),
-            AskyEnableFeatureTool(self),
-            HistoryListTool(self),
-            AskyOpenChatTool(self),
             PluginsListTool(self),
         ]
     }

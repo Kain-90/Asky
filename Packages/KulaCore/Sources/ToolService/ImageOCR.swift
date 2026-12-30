@@ -91,28 +91,6 @@ public enum OCRHelperClient {
         }
     }
 
-    /// Locates selected text inside a window snapshot using the short-lived `asky-ocr` helper,
-    /// passing the selection text via stdin so it never appears in process arguments.
-    public nonisolated static func locateSelection(
-        in imagePath: String,
-        text: String,
-        pointer: CGPoint? = nil,
-        timeout: TimeInterval = 1.8,
-        executable: URL? = bundledExecutableURL
-    ) async -> OCRHelperProtocol.LocateResult? {
-        guard let executable, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        let request = OCRHelperProtocol.LocateRequest(
-            text: text,
-            pointerX: pointer.map { Double($0.x) },
-            pointerY: pointer.map { Double($0.y) }
-        )
-        guard let payload = try? JSONEncoder().encode(request) else { return nil }
-        guard let output = await run(executable, arguments: [OCRHelperProtocol.locateFlag, imagePath],
-                                     imageCount: 1, input: payload, timeout: timeout),
-              output.status == 0 else { return nil }
-        return OCRHelperProtocol.decodeLocate(output.data)
-    }
-
     /// Generates a downsampled PNG thumbnail inside the short-lived helper process so
     /// full-size image decodes never retain dirty malloc pages in the main app.
     public nonisolated static func writeThumbnail(from source: URL, to dest: URL, maxPixelSize: Int,
@@ -144,16 +122,6 @@ public enum OCRHelperClient {
         180 + 15 * TimeInterval(imageCount)
     }
 
-    /// Recognizes text from a single image file, preferring the short-lived `asky-ocr` helper.
-    public nonisolated static func recognizeSingle(at url: URL) async -> String? {
-        if let helper = bundledExecutableURL,
-           let map = await recognize(paths: [url.path], executable: helper) {
-            return map[url.path]
-        }
-        return try? await blockingWork {
-            ImageTextRecognizer.recognizeText(at: url)
-        }
-    }
 }
 
 private actor ClipboardOCRIndexer {

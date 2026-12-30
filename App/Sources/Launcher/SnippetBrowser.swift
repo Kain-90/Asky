@@ -29,7 +29,7 @@ struct SnippetBrowser: View {
     }
 
     private var list: some View {
-        PluginList(selection: $model.selection, query: model.inputText, submit: { model.submit(.executeSelection) },
+        PluginList(selection: $model.selection, query: model.inputText, submit: { model.submit() },
                    rows: model.snippetRows, iconBox: { _ in Snippet.listGlyph }) { snippet in
             ForEach(model.snippetOperations, id: \.self) { operation in
                 let action = operation.action

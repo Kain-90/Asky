@@ -142,7 +142,6 @@ struct LauncherView: View {
                 case .calendar(let form): LauncherCalendarView(model: model, form: form).id(ObjectIdentifier(form))
                 case .contact(let form): ContactEditor(model: model, form: form).id(ObjectIdentifier(form))
                 case .snippet(let form): SnippetFormView(model: model, form: form).id(ObjectIdentifier(form))
-                case .quickAction(let form): QuickActionEditor(model: model, form: form).id(ObjectIdentifier(form))
                 case .script(let form): ScriptFormView(model: model, form: form).id(ObjectIdentifier(form))
                 case .quicklink(let form): QuicklinkEditor(model: model, form: form).id(ObjectIdentifier(form))
                 case .capture(let form): WindowRoomCaptureView(model: model, form: form).id(ObjectIdentifier(form))
@@ -210,7 +209,7 @@ struct LauncherView: View {
                     completion: model.calculationCompletion,
                     backspaceOnEmpty: model.backspaceOnEmptyInput,
                     move: model.move,
-                    submit: { model.submit($0 ? .submitToAI : .executeSelection) },
+                    submit: { _ in model.submit() },
                     enterFolder: model.enterSelectedFolder,
                     shortcuts: model.actionPreferences, shortcutScope: "launcher",
                     automaticallyFocus: false, onCreate: { field in
@@ -268,7 +267,6 @@ struct LauncherView: View {
         if model.isTabScope { return L10n.text("搜索开启的标签页") }
         if model.isBrowserHistoryScope { return L10n.text("搜索浏览器历史记录") }
         if model.isBookmarkScope { return L10n.text("搜索书签") }
-        if model.isAIScope { return L10n.text("询问 AI") }
         if model.isLinkScope { return L10n.text("打开链接") }
         if let command = model.commandInput?.command { return L10n.text(command.name, comment: "Built-in website command") }
         return L10n.text("别名指令")
@@ -298,7 +296,7 @@ struct LauncherView: View {
             return L10n.text(category.1)
         }
         if model.hasScope { return scopeAccessibilityLabel }
-        return L10n.text("搜索或输入你的任务", comment: "Launcher empty input placeholder")
+        return L10n.text("搜索应用、文件和命令", comment: "Launcher empty input placeholder")
     }
 
     /// Unmounted while hidden, including scroll state, menus and terminal display.
@@ -369,8 +367,6 @@ struct LauncherView: View {
             LauncherFunctionIcon(kind: .tabs)
         } else if model.isBookmarkScope {
             LauncherFunctionIcon(kind: .bookmark)
-        } else if model.isAIScope {
-            LauncherFunctionIcon(kind: .ai)
         } else if model.isLinkScope {
             LauncherFunctionIcon(kind: .link)
         } else if let command = model.commandInput?.command {

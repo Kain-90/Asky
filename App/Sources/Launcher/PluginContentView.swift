@@ -17,7 +17,7 @@ struct PluginContentView: View {
             } else {
                 HStack(spacing: 0) {
                     let split = session.rows.contains { $0.detail != nil || $0.metadata != nil }
-                    PluginList(selection: $model.selection, query: model.inputText, submit: { model.submit(.executeSelection) },
+                    PluginList(selection: $model.selection, query: model.inputText, submit: { model.submit() },
                                rows: session.rows, columns: page.type == "grid" ? page.columns ?? 4 : 1) { row in
                         let actions = (row.actions ?? []) + (page.actions ?? [])
                         ForEach(actions.indices, id: \.self) { index in

@@ -54,12 +54,8 @@ private func usageSum(_ lhs: Int, _ rhs: Int) -> Int {
 }
 
 extension UsageDay {
-    var total: Int { usageSum(launcher, questions) }
-
     var usageMetrics: [TooltipMetric] {
-        [TooltipMetric(label: L10n.text("总数"), value: total.formatted()),
-         TooltipMetric(label: "Launcher", value: launcher.formatted()),
-         TooltipMetric(label: "AI", value: questions.formatted())]
+        [TooltipMetric(label: L10n.text("启动器呼出次数"), value: launcher.formatted())]
     }
 }
 
@@ -68,7 +64,6 @@ struct UsageSnapshot {
     static let weeks = 20
     let period: UsagePeriod
     let launches: Int
-    let questions: Int
     let activeDays: Int
     let today: Date
     let days: [UsageDay]
@@ -84,16 +79,14 @@ struct UsageSnapshot {
         let lower = period.start(ending: today, calendar: calendar)
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: today)!
         var byDay: [Date: UsageDay] = [:]
-        for record in records where record.date < tomorrow && record.total > 0 {
+        for record in records where record.date < tomorrow && record.launcher > 0 {
             let date = calendar.startOfDay(for: record.date)
             var day = byDay[date] ?? UsageDay(date: date)
             day.launcher = usageSum(day.launcher, record.launcher)
-            day.questions = usageSum(day.questions, record.questions)
             byDay[date] = day
         }
         let totals = byDay.values.filter { $0.date >= lower }
         launches = totals.reduce(0) { usageSum($0, $1.launcher) }
-        questions = totals.reduce(0) { usageSum($0, $1.questions) }
         activeDays = totals.count
 
         let weekday = (calendar.component(.weekday, from: today) + 5) % 7
@@ -102,7 +95,7 @@ struct UsageSnapshot {
         canGoBack = byDay.keys.contains { $0 < first }
         days = (0..<(Self.weeks * 7)).map { index in
             let date = calendar.date(byAdding: .day, value: index, to: first)!
-            return UsageDay(date: date, launcher: byDay[date]?.launcher ?? 0, questions: byDay[date]?.questions ?? 0)
+            return UsageDay(date: date, launcher: byDay[date]?.launcher ?? 0)
         }
     }
 
@@ -113,7 +106,7 @@ struct UsageSnapshot {
     }
 
     func level(_ day: UsageDay) -> Int {
-        switch day.total {
+        switch day.launcher {
         case 0: 0
         case 1...4: 1
         case 5...14: 2

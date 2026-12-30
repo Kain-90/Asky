@@ -394,10 +394,7 @@ private final class SettingsSplitViewController: NSSplitViewController {
 
     func updateChrome() {
         guard let window = view.window else { return }
-        // Only Agent owns a local path. Other pages can leave animated headers
-        // mounted briefly after a new destination has become active.
-        let router = app.settingsRouter
-        let displayTitle = router.selectedTab == .agent ? (subpageTitle ?? router.activePageTitle) : router.activePageTitle
+        let displayTitle = app.settingsRouter.activePageTitle
         let fullTitle = "\(displayTitle) — \(NSLocalizedString("Asky 设置", comment: ""))"
         if window.title != fullTitle {
             window.title = fullTitle

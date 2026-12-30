@@ -24,7 +24,7 @@ extension CommandLinkDispatcher {
             if CalendarCommand(rawValue: id) != nil && !app.calendarEnabled { return .sourceDisabled(.calendar) }
             if route.feature == .browserSearch && !app.chromeEnabled { return .sourceDisabled(.chrome) }
             if !app.isSearchCommandEnabled(id) {
-                let tabs = ["clipboard": "clipboard", "windows": "windows", "newChat": "agent",
+                let tabs = ["clipboard": "clipboard", "windows": "windows",
                             "script-search": "scriptCommands", "script-history": "scriptCommands",
                             "script-create": "scriptCommands", "quickLinks": "quicklinks", "quicklink-create": "quicklinks"]
                 return disabled(route.feature?.settingsTab ?? tabs[id] ?? "commands")
@@ -44,8 +44,6 @@ extension CommandLinkDispatcher {
             if prefs.disabledSystemActions.contains(id) { return disabled("systemActions") }
         case .systemSetting:
             if prefs.disabledSystemSettings.contains(id) { return disabled("systemSettings") }
-        case .quickAction:
-            if prefs.quickActions.actions.contains(where: { $0.id == id && !$0.enabled }) { return disabled("quickActions") }
         case .contact:
             if !app.isSearchCommandEnabled("contacts") { return disabled("contacts") }
         case .snippet:
@@ -58,7 +56,7 @@ extension CommandLinkDispatcher {
             if prefs.hiddenShortcutNames.contains(where: { AskyCommandLink.catalogID($0) == id }) { return disabled("shortcutAliases") }
         case .script:
             if app.scriptCommands.contains(where: { $0.id == UUID(uuidString: id) && !$0.isEnabled }) { return disabled("scriptCommands") }
-        case .application, .aiExtension, .quicklink, .quicklinkSelection, .plugin, .windowRoom: break
+        case .application, .quicklink, .quicklinkSelection, .plugin, .windowRoom: break
         }
         return nil
     }
@@ -67,7 +65,7 @@ extension CommandLinkDispatcher {
         let permission: SystemPermission
         switch link.kind {
         case .contact: permission = .contacts
-        case .windowCommand, .windowRoom, .snippet, .quickAction: permission = .accessibility
+        case .windowCommand, .windowRoom, .snippet: permission = .accessibility
         case .command:
             if ScreenshotCommand(rawValue: link.id) != nil { permission = .screenRecording }
             else if CalendarCommand(rawValue: link.id) != nil { permission = .calendar }

@@ -6,7 +6,7 @@ import ToolService
 
 @MainActor @Observable
 final class OnboardingFlow {
-    enum Step: Int, CaseIterable { case welcome, shortcut, permissions, ai, ready }
+    enum Step: Int, CaseIterable { case welcome, shortcut, permissions, ready }
     enum Action { case back, next, launcherHotKey }
     enum Outcome { case stay, openLauncher }
 
@@ -223,7 +223,6 @@ struct OnboardingView: View {
                 .padding(.horizontal, 24)
                 .onboardingCard()
             }
-        case .ai: OnboardingAIView(app: app)
         case .ready: ready
         }
     }
@@ -454,43 +453,6 @@ private struct OnboardingPermissionRow: View {
     }
 }
 
-private struct OnboardingAIView: View {
-    @Bindable var app: AppModel
-    @State private var editing = false
-
-    var body: some View {
-        VStack(spacing: OnboardingView.titleSpacing) {
-            OnboardingTitle(title: L10n.text("连接 AI", table: .onboarding), detail: L10n.text("无需连接 AI，也能使用本地搜索和剪贴板", table: .onboarding))
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 2), spacing: 14) {
-                ForEach(LocalAIProvider.allCases, id: \.self) { provider in
-                    LocalAIProviderRow(app: app, provider: provider,
-                                       result: $app.localCatalogs[provider], onboarding: true)
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 16)
-                        .onboardingCard(radius: 18)
-                }
-            }
-            .frame(width: 632)
-            Button { editing = true } label: {
-                HStack(spacing: 6) {
-                    Image(mingCute: "plus", size: 15)
-                    Text(L10n.text("添加 API 供应商"))
-                }
-                .padding(.horizontal, 14)
-                .frame(height: 34)
-            }
-            .buttonStyle(OnboardingButtonStyle())
-            .accessibilityIdentifier("onboarding-add-provider")
-        }
-        .settingsDialog(isPresented: editing) {
-            ModelProfileEditorDialog(app: app, initialProfileID: nil, onSaved: { _ in
-                editing = false
-                app.settingsToast.showSuccess(L10n.text("已保存"))
-            }, close: { editing = false })
-        }
-    }
-}
-
 struct OnboardingTitle: View {
     let title: String
     let detail: String?
@@ -549,23 +511,13 @@ struct OnboardingButtonStyle: ButtonStyle {
 }
 
 struct OnboardingCapsule: View {
-    enum Label {
-        case grant, granted, connect, connected, unavailable
+    enum Label: CaseIterable {
+        case grant, granted
 
         var title: String {
             switch self {
             case .grant: L10n.text("去授权")
             case .granted: L10n.text("已授权")
-            case .connect: L10n.text("连接")
-            case .connected: L10n.text("已连接")
-            case .unavailable: L10n.text("未安装")
-            }
-        }
-
-        var group: [Label] {
-            switch self {
-            case .grant, .granted: [.grant, .granted]
-            case .connect, .connected, .unavailable: [.connect, .connected, .unavailable]
             }
         }
     }
@@ -607,7 +559,7 @@ struct OnboardingCapsule: View {
         let shape = Capsule(style: .circular)
         // Let SwiftUI measure every localized state in the same font before showing the active one.
         return ZStack {
-            ForEach(label.group, id: \.self) { state in
+            ForEach(Label.allCases, id: \.self) { state in
                 Text(state.title).hidden()
             }
             Text(label.title)
@@ -668,18 +620,5 @@ extension View {
         background {
             OnboardingGlass(shape: RoundedRectangle(cornerRadius: radius, style: .continuous))
         }
-    }
-
-    func onboardingIcon() -> some View {
-        let tint = Color.primary
-        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
-        // Keep the provider mark inset inside its onboarding tile.
-        return scaleEffect(0.75)
-            .frame(width: 28, height: 28)
-            .background {
-                shape.fill(LinearGradient(colors: [tint.opacity(0.15), tint.opacity(0.04)],
-                                          startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .overlay(shape.strokeBorder(tint.opacity(0.12), lineWidth: 0.8))
-            }
     }
 }

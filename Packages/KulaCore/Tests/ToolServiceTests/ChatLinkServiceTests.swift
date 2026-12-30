@@ -316,37 +316,6 @@ final class ChatLinkServiceTests: XCTestCase {
         XCTAssertEqual(LinkFixtureProtocol.count(for: URL(string: "https://www.kr-fixture.test/favicon.ico")!), 1)
     }
 
-    func testSeedChatLinkPreviewsFromStoredExecutions() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let store = try LocalStore(inMemoryWithRoot: root)
-        let executions = ExecutionStore(store)
-        let now = Date()
-        let url = URL(string: "https://m.36kr.com/p/999999")!
-        try executions.upsert(ExecutionRecord(
-            requestID: "req-1",
-            tool: "web_search",
-            argumentsDigest: "d1",
-            origin: "agent:conv-1",
-            taskID: "t1",
-            status: .completed,
-            result: ExecutionResult(requestID: "req-1", status: .completed, output: [
-                "results": [[
-                    "url": .string(url.absoluteString),
-                    "title": .string("历史对话里的新闻标题 - 36氪"),
-                    "publishedAt": .string("2026-11-18")
-                ]]
-            ]),
-            createdAt: now,
-            updatedAt: now
-        ))
-        let service = ChatLinkService(configuration: .ephemeral)
-        ToolService.seedChatLinkPreviews(conversationIDs: ["conv-1"], in: store, into: service)
-        let cached = service.cachedPreview(for: url)
-        XCTAssertEqual(cached?.title, "历史对话里的新闻标题 - 36氪")
-        XCTAssertEqual(cached?.siteName, "36氪")
-        XCTAssertEqual(cached?.publishedAt, "2026-11-18")
-    }
-
     func testCoverImagePrefersOpenGraphAndResolvesRelativeURLs() {
         let base = URL(string: "https://news.example.com/article/1")!
         let html = """

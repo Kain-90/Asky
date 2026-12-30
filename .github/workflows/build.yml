@@ -18,7 +18,11 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - run: swift --version
+      - name: Use the newest installed Xcode
+        run: |
+          ls -d /Applications/Xcode*.app
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | grep -v -i beta | sort -V | tail -1)"
+          xcodebuild -version && swift --version
       - name: Bridge build
         run: cd MCPBridge && swift build
       - name: KulaCore tests
@@ -29,6 +33,11 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - name: Use the newest installed Xcode
+        run: |
+          ls -d /Applications/Xcode*.app
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | grep -v -i beta | sort -V | tail -1)"
+          xcodebuild -version && swift --version
       - run: which xcodegen || brew install xcodegen
       # Unsigned: the project signs with the upstream developer's certificate.
       - name: App build

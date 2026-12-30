@@ -23,7 +23,7 @@ struct OnboardingWelcome: View {
         VStack(spacing: 16) {
             OnboardingMark()
             OnboardingTitle(title: L10n.text("欢迎使用 Asky", table: .onboarding),
-                            detail: L10n.text("用一个快捷键搜索文件、查看剪贴板或与 AI 对话", table: .onboarding), hero: true)
+                            detail: L10n.text("用一个快捷键搜索文件、查看剪贴板", table: .onboarding), hero: true)
         }
         .padding(.top, Self.markCenterY - OnboardingView.headerHeight - OnboardingMark.size / 2)
         .frame(maxWidth: 630, maxHeight: .infinity, alignment: .top)

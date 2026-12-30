@@ -407,7 +407,7 @@ struct ChatFormPickerTrigger<Icon: View>: View {
     let fieldLabel: String
     let fieldMarkerID: String
     let pickerID: String
-    let anchorBox: ChatBubbleAnchorBox
+    let anchorBox: ViewAnchorBox
     let action: () -> Void
     @ViewBuilder let icon: () -> Icon
 
@@ -428,7 +428,7 @@ struct ChatFormPickerTrigger<Icon: View>: View {
         .frame(maxWidth: maxWidth ?? .infinity, alignment: .leading)
         .background(ChatFormControlMarker(id: fieldMarkerID))
         .background(ChatFormControlMarker(id: pickerID, trigger: active ? action : nil))
-        .background(ChatBubbleAnchorReader(box: anchorBox).allowsHitTesting(false))
+        .background(ViewAnchorReader(box: anchorBox).allowsHitTesting(false))
         .actionArrowCursor(enabled: active)
         .accessibilityLabel(fieldLabel)
         .accessibilityValue(unitSuffix.map { "\(text) \($0)" } ?? text)

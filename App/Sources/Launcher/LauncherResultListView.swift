@@ -62,7 +62,7 @@ struct LauncherResultListView: View {
     /// Flatten sections so even an unrealized row has a scroll target in the lazy stack.
     private var rows: [Row] {
         let visible = Array(model.results.enumerated())
-        if let first = visible.first, model.hasAnswerCard || first.element.source == .askAI {
+        if let first = visible.first, model.hasAnswerCard {
             var rows: [Row] = [.result(index: first.offset, value: first.element)]
             if visible.count > 1 {
                 rows.append(.header(id: "answer-commands", title: L10n.text("搜索指令")))
@@ -169,7 +169,7 @@ struct LauncherResultListView: View {
                                         pointerSelection = i
                                         model.selection = i
                                     }
-                                    model.submit(.executeSelection)
+                                    model.submit()
                                 }
                             )
                             .accessibilityElement(children: .combine)
@@ -177,7 +177,7 @@ struct LauncherResultListView: View {
                             .accessibilityAddTraits(i == model.selection ? [.isSelected, .isButton] : [.isButton])
                             .accessibilityAction {
                                 model.selection = i
-                                model.submit(.executeSelection)
+                                model.submit()
                             }
                             .id(r.id)
                         }
@@ -296,7 +296,7 @@ struct LauncherResultListView: View {
                                         pointerSelection = i
                                         model.selection = i
                                     }
-                                    model.submit(.executeSelection)
+                                    model.submit()
                                 }
                             )
                             .accessibilityElement(children: .combine)
@@ -304,7 +304,7 @@ struct LauncherResultListView: View {
                             .accessibilityAddTraits(i == model.selection ? [.isSelected, .isButton] : [.isButton])
                             .accessibilityAction {
                                 model.selection = i
-                                model.submit(.executeSelection)
+                                model.submit()
                             }
                             .padding(.bottom, r.id == lastRowID ? bottomPadding : 0)
                             .id(r.id)
@@ -355,10 +355,8 @@ struct LauncherResultSections {
 
     init(_ results: [SearchResult], sectionOverrides: [String: String] = [:]) {
         var positions: [String: Int] = [:]
-        var nonAISections = Set<String>()
         for (index, result) in results.enumerated() {
             let title = sectionOverrides[result.id] ?? Self.section(for: result, at: index, in: results)
-            if result.source != .askAI { nonAISections.insert(title) }
             if let position = positions[title] {
                 groups[position].indices.append(index)
             } else {
@@ -366,17 +364,10 @@ struct LauncherResultSections {
                 groups.append((title, [index]))
             }
         }
-        showsHeaders = nonAISections.count > 1
+        showsHeaders = groups.count > 1
     }
 
     static func section(for result: SearchResult, at index: Int, in allResults: [SearchResult]) -> String {
-        if result.target.kind == AICapabilitiesLauncherDomain.targetKind {
-            if let anchorIdx = AICapabilitiesLauncherDomain.anchorIndex(for: result.target.identifier, in: allResults),
-               anchorIdx < index {
-                return baseSection(for: allResults[anchorIdx])
-            }
-            return L10n.text("AI 扩展", table: .launcher)
-        }
         return baseSection(for: result)
     }
 
@@ -438,7 +429,6 @@ struct LauncherResultSections {
         case .contact: L10n.text("联系人", table: .launcher)
         case .shortcut: L10n.text("快捷指令")
         case .keyword: L10n.text("默认搜索")
-        case .askAI: "AI"
         case .calculator, .conversion, .currency, .timeZone: L10n.text("计算与换算")
         case .terminal: L10n.text("终端命令")
         case .clipboard: L10n.text("剪贴板")

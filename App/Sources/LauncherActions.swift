@@ -11,7 +11,6 @@ import UniformTypeIdentifiers
 enum LauncherActionIcon: Equatable {
     /// The operation's monochrome MingCute symbol.
     case glyph(String)
-    case capability(MessageCapabilityTag)
     /// Bundled Asky command artwork, shared with the result row for the same command.
     case command(LauncherFunctionIcon.Kind)
     /// Asky's own logo, for operations Asky performs on its own behalf.
@@ -107,8 +106,6 @@ struct LauncherActionIconView: View {
         switch icon {
         case .glyph(let symbol):
             Image(mingCute: symbol, size: size)
-        case .capability(let tag):
-            CapabilityLogo(tag: tag, size: size)
         case .command(let kind):
             LauncherFunctionIcon(kind: kind)
         case .asky:
@@ -147,7 +144,6 @@ struct LauncherAction: Identifiable {
     var id: Kind { kind }
 
     enum Kind: Hashable {
-        case copyCommandLink(URL), askAIScoped
         case tileWindow(WindowTilingCommandID), moveWindowDisplay(Int), minimizeWindow, hideWindowApplication, quitWindowApplication, closeWindow
         case continueCalculation, deleteCalculation, deleteColor
         case editCommand(String), disableCommand(String)
@@ -258,8 +254,6 @@ struct LauncherAction: Identifiable {
         case .runShortcut:
             ("运行快捷指令", "square.stack.3d.up",
              .application(bundleID: "com.apple.shortcuts"))
-        case .askAI:
-            ("询问 AI", "sparkles", .command(.ai))
         }
         self.init(
             title: presentation.0,
@@ -503,7 +497,7 @@ struct MoreActionRowLabel: View {
     let title: String
     let shortcut: String?
     var minimumGap: CGFloat = 8
-    var metrics = AgentMenuLayout.rows
+    var metrics = GlassMenuLayout.rows
     var value: String?
     var trailingIcon: String?
     var reserveIcon = false
@@ -557,7 +551,7 @@ struct ActionMenuButton: View {
     var disabled = false
     var highlighted = false
     var tracksHover = true
-    var metrics = AgentMenuLayout.rows
+    var metrics = GlassMenuLayout.rows
     var shortcut: String?
     var value: String?
     var trailingIcon: String?

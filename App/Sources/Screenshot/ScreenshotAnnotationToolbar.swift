@@ -162,7 +162,6 @@ struct ScreenshotAnnotationToolbar: View {
     let onOCR: () -> Void
     var onExitOCRForAnnotation: (() -> Void)? = nil
     let onPin: () -> Void
-    let onAskAI: () -> Void
     let onSave: () -> Void
     let onCancel: () -> Void
     let onCopy: () -> Void
@@ -198,7 +197,6 @@ struct ScreenshotAnnotationToolbar: View {
             }
             ScreenshotToolbarIconButton(symbol: LauncherFunctionIcon.Kind.screenshotOCR.symbol, tooltip: L10n.text("提取文字"), selected: isOCRActive, action: onOCR)
             ScreenshotToolbarIconButton(symbol: "pin", tooltip: L10n.text("贴图置顶"), shortcut: "P", action: onPin)
-            ScreenshotToolbarIconButton(symbol: "sparkles", tooltip: L10n.text("问 Asky"), action: onAskAI)
 
             ToolbarDivider()
 

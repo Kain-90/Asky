@@ -406,8 +406,7 @@ extension LauncherModel {
         guard result.source == .keyword else { return nil }
         if result.target.kind == "script" { return app.preferences.scriptAlias(for: result.target.identifier) }
         if result.target.kind == "application-menu-item"
-            || result.target.kind == "application-menu-permission"
-            || result.target.kind == AICapabilitiesLauncherDomain.targetKind {
+            || result.target.kind == "application-menu-permission" {
             return nil
         }
         if result.target.kind == "search-command",
@@ -431,10 +430,6 @@ extension LauncherModel {
         if result.target.kind == "window-command",
            let command = WindowTilingCommandID(rawValue: result.target.identifier) {
             let alias = app.preferences.windowCommandAlias(command)
-            return alias.isEmpty ? nil : alias
-        }
-        if result.target.kind == "quick-action" {
-            let alias = app.preferences.quickActions.active(result.target.identifier)?.alias ?? ""
             return alias.isEmpty ? nil : alias
         }
         if result.target.kind == "system-action",
@@ -461,8 +456,7 @@ extension LauncherModel {
         if kind == "script" { return scriptScope == nil ? app.preferences.scriptAlias(for: id) : nil }
         if kind == "quicklink-expanded"
             || kind == "application-menu-item"
-            || kind == "application-menu-permission"
-            || kind == AICapabilitiesLauncherDomain.targetKind {
+            || kind == "application-menu-permission" {
             return nil
         }
         if kind == "launcher-alias" {
@@ -514,10 +508,6 @@ extension LauncherModel {
         }
         if kind == "window-command", let command = WindowTilingCommandID(rawValue: id) {
             let alias = app.preferences.windowCommandAlias(command)
-            return alias.isEmpty ? nil : alias
-        }
-        if kind == "quick-action" {
-            let alias = app.preferences.quickActions.active(id)?.alias ?? ""
             return alias.isEmpty ? nil : alias
         }
         if kind == "system-action", let actionID = SystemActionID(rawValue: id) {
@@ -576,8 +566,8 @@ extension LauncherModel {
             let isCategory = command.id == AppModel.quicklinkCreate.0 || command.id == AppModel.scriptCreate.0
                 || calendarCommand != nil || snippetCommand != nil || notepadCommand != nil
                 || ContactsCommand(rawValue: command.id) != nil || LauncherFilter(commandID: command.id) != nil
-                || ["newChat", "clipboard", "bookmark", "browserHistory", "tabs", "link", "colorPicker",
-                    "screenshotArea", "screenshotFullScreen", "screenshotScroll", "screenshotOCR", "screenshotPin", "screenshotAskAI",
+                || ["clipboard", "bookmark", "browserHistory", "tabs", "link", "colorPicker",
+                    "screenshotArea", "screenshotFullScreen", "screenshotScroll", "screenshotOCR", "screenshotPin",
                     "windowPreviousDisplay", "windowNextDisplay"].contains(command.id)
             var exactTitle = false
             var categoryName = false
@@ -624,8 +614,6 @@ extension LauncherModel {
 
     private func matchesBuiltInCommandAlias(id: String, matcher: BuiltInCommandMatcher) -> Bool {
         let aliases: [String] = switch id {
-        case "newChat":
-            ["new chat", "ai chat", "ask ai"]
         case "browserHistory":
             ["history", "browser history", "browsing history", "浏览历史", "历史记录"]
         case "bookmark":
@@ -644,8 +632,6 @@ extension LauncherModel {
             ["ocr", "text recognition", "extract text", "文字识别", "识别文字", "取字"]
         case "screenshotPin":
             ["pin", "pin image", "float", "贴图", "置顶图片"]
-        case "screenshotAskAI":
-            ["ask ai", "window ai", "capture window", "window to ai", "link window", "截取当前窗口到 AI", "截取窗口到 AI", "窗口截图", "当前窗口", "截屏问 AI", "链接窗口"]
         case "colorHistory":
             ["color history", "颜色历史"]
         case "link", "quickLinks", AppModel.quicklinkCreate.0, AppModel.scriptCreate.0:
@@ -726,10 +712,6 @@ extension LauncherModel {
         recordSearchCommandUsage(commandID: r.target.identifier, title: r.title)
         guard AppModel.searchCommands.contains(where: { $0.0 == r.target.identifier }),
               app.isSearchCommandEnabled(r.target.identifier) else { return }
-        if r.target.identifier == "newChat" {
-            onOpenNewChat?()
-            return
-        }
         if let notepadCommand = NotepadCommand(rawValue: r.target.identifier), notepadCommand != .search {
             onHide()
             onOpenNotepad?(notepadCommand)
@@ -773,9 +755,8 @@ extension LauncherModel {
             return
         }
         if let screenshotCommand = ScreenshotCommand(rawValue: r.target.identifier) {
-            let externalPID = behindLauncherExternalPID
             onHide()
-            onExecuteScreenshot?(screenshotCommand, true, externalPID)
+            onExecuteScreenshot?(screenshotCommand, true)
             return
         }
         if r.target.identifier == "windowPreviousDisplay" || r.target.identifier == "windowNextDisplay" {
@@ -817,7 +798,6 @@ extension LauncherModel {
     /// Use the selected identity, since multiple commands can share their typed prefix.
     func enterScopedCommand(_ id: String, query: String) {
         switch id {
-        case "ai": inputState.enterAI(query)
         case "link": inputState.enterLinks(query)
         default:
             guard let preset = KeywordCommand.builtIn.first(where: { $0.keyword == id }),

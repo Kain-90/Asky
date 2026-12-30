@@ -161,7 +161,7 @@ enum LauncherCommandArtworkRegression {
                 for (source, kind) in sources {
                     guard let name = kind.assetName, let artwork = NSImage(named: name), !artwork.isTemplate
                     else { fatalError("Missing color artwork for \(source)") }
-                    let settings = DataAndMCPSettingsView.sourceIcon(source).frame(width: 24, height: 24)
+                    let settings = MCPSettingsView.sourceIcon(source).frame(width: 24, height: 24)
                     let expected = LauncherFunctionIcon(kind: kind)
                     precondition(
                         pixels(settings, scheme, scale) == pixels(expected, scheme, scale),

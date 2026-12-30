@@ -120,13 +120,13 @@ final class ContentPreviewWindow: NSWindowController, NSWindowDelegate {
         galleryState.clear()
         chromeState.configure(title: title, text: text)
         let highlights = language.map { SyntaxHighlighter.highlight(text, as: $0) } ?? []
-        showContent(PreviewPlainText(text: text, highlights: highlights, label: title))
+        showContent(PreviewPlainText(text: text, highlights: highlights))
     }
 
     func showMarkdown(text: String, directory: URL, title: String) {
         galleryState.clear()
         chromeState.configure(title: title, text: text)
-        showContent(PreviewMarkdown(text: text, directory: directory, label: title))
+        showContent(PreviewMarkdown(text: text, directory: directory))
     }
 
     func show(gallery items: [PreviewGalleryItem], initialIndex: Int) {
@@ -163,11 +163,11 @@ final class ContentPreviewWindow: NSWindowController, NSWindowDelegate {
                     title: label, in: panel)
         case .markdown(let text, let directory, let title, let copy):
             chromeState.configure(title: title, text: copy)
-            install(PreviewMarkdown(text: text, directory: directory, label: title), title: title, in: panel)
+            install(PreviewMarkdown(text: text, directory: directory), title: title, in: panel)
         case .text(let text, let title, let copy, let transient):
             chromeState.configure(title: title, text: copy)
             chromeState.transientCopy = transient
-            install(PreviewWrappedText(text: text, label: title, transientCopy: transient), title: title, in: panel)
+            install(PreviewWrappedText(text: text, transientCopy: transient), title: title, in: panel)
         case .color(let color, let title, let copy):
             chromeState.configure(title: title, text: copy)
             install(PreviewColorCardView(color: color), title: title, in: panel)
@@ -688,7 +688,7 @@ struct ScriptPreviewOutput: View {
     let state: PreviewChromeState
 
     var body: some View {
-        PreviewPlainText(text: state.customCopyText ?? "", highlights: [], label: state.title)
+        PreviewPlainText(text: state.customCopyText ?? "", highlights: [])
     }
 }
 
@@ -1067,11 +1067,11 @@ struct PreviewFileView: View {
                         .id(url)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 case .success(.markdown(let text, let directory)):
-                    PreviewMarkdown(text: text, directory: directory, fileURL: file.url, label: label)
+                    PreviewMarkdown(text: text, directory: directory)
                 case .success(.plainText(let text, let highlights)):
-                    PreviewPlainText(text: text, highlights: highlights, fileURL: file.url, label: label)
+                    PreviewPlainText(text: text, highlights: highlights)
                 case .success(.wrappedText(let text)):
-                    PreviewWrappedText(text: text, fileURL: file.url, label: label)
+                    PreviewWrappedText(text: text)
                 case .failure:
                     Text(NSLocalizedString("无法预览此文件", comment: ""))
                 case nil:
@@ -1132,8 +1132,7 @@ private final class PreviewPanel: NSPanel {
     }
 }
 
-/// Guards covered preview text against leaking an I-beam cursor onto the floating More menu or chrome,
-/// and enables line-numbered selection quoting ("引用到 Asky 对话") via context menu and `⇧⌘J`.
+/// Guards covered preview text against leaking an I-beam cursor onto the floating More menu or chrome.
 final class PreviewCursorGuardedTextView: NSTextView {
     var copyFeedback: (() -> Void)?
     var transientCopy = false
@@ -1151,9 +1150,6 @@ final class PreviewCursorGuardedTextView: NSTextView {
         if NSPasteboard.general.changeCount != before { copyFeedback?() }
     }
 
-    var sourceFilePath: String?
-    var sourceDisplayName: String = ""
-
     override func cursorUpdate(with event: NSEvent) {
         guard !ActionArrowCursor.applyIfCovered(event, in: window) else { return }
         super.cursorUpdate(with: event)
@@ -1162,69 +1158,6 @@ final class PreviewCursorGuardedTextView: NSTextView {
     override func mouseMoved(with event: NSEvent) {
         guard !ActionArrowCursor.applyIfCovered(event, in: window) else { return }
         super.mouseMoved(with: event)
-    }
-
-    override func menu(for event: NSEvent) -> NSMenu? {
-        let baseMenu = super.menu(for: event) ?? NSMenu()
-        guard hasQuotableSelection else { return baseMenu }
-        let quoteItem = NSMenuItem(
-            title: CaptureMermaidCopy.quoteToAskyChat,
-            action: #selector(quoteSelectionToAskyChat(_:)),
-            keyEquivalent: "J"
-        )
-        quoteItem.keyEquivalentModifierMask = [.command, .shift]
-        quoteItem.target = self
-        baseMenu.insertItem(.separator(), at: 0)
-        baseMenu.insertItem(quoteItem, at: 0)
-        return baseMenu
-    }
-
-    override func keyDown(with event: NSEvent) {
-        guard !hasMarkedText() else {
-            super.keyDown(with: event)
-            return
-        }
-        let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
-        if flags == [.command, .shift],
-           event.charactersIgnoringModifiers?.lowercased() == "j",
-           hasQuotableSelection {
-            quoteSelectionToAskyChat(self)
-            return
-        }
-        super.keyDown(with: event)
-    }
-
-    private var hasQuotableSelection: Bool {
-        let range = selectedRange()
-        guard range.length > 0, let storage = textStorage, NSMaxRange(range) <= storage.length else { return false }
-        let text = (storage.string as NSString).substring(with: range)
-        return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    @objc private func quoteSelectionToAskyChat(_ sender: Any?) {
-        let range = selectedRange()
-        guard range.length > 0, let storage = textStorage, NSMaxRange(range) <= storage.length else { return }
-        let fullText = storage.string
-        let selected = (fullText as NSString).substring(with: range)
-        guard !selected.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        let lineRange = AskyLineRangeCalculator.lineRange(for: range, in: fullText)
-        let displayName = sourceDisplayName.isEmpty
-            ? (sourceFilePath.map { URL(filePath: $0).lastPathComponent } ?? NSLocalizedString("文本预览", comment: ""))
-            : sourceDisplayName
-        let reference = AskyLineRangeCalculator.middleTruncatedReference(
-            filePath: sourceFilePath,
-            displayName: displayName,
-            lineRange: lineRange
-        )
-        AskyLineQuoteDispatcher.post(AskyLineQuoteRequest(
-            source: .filePreview,
-            filePath: sourceFilePath,
-            displayName: displayName,
-            displayReference: reference,
-            startLine: lineRange.lowerBound,
-            endLine: lineRange.upperBound,
-            selectedText: selected
-        ))
     }
 }
 
@@ -1243,8 +1176,6 @@ struct PreviewPlainText: NSViewRepresentable {
 
     let text: String
     let highlights: [SyntaxHighlight]
-    var fileURL: URL? = nil
-    var label: String = ""
 
     private static let font = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
     private static let boldFont = NSFont.monospacedSystemFont(ofSize: 13, weight: .semibold)
@@ -1257,8 +1188,6 @@ struct PreviewPlainText: NSViewRepresentable {
         scroll.autohidesScrollers = true
         scroll.installAskyFadingViewport(axes: [.vertical, .horizontal])
         let view = scroll.documentView as! PreviewCursorGuardedTextView
-        view.sourceFilePath = fileURL?.path
-        view.sourceDisplayName = label
         view.drawsBackground = false
         view.isEditable = false
         view.isSelectable = true
@@ -1277,8 +1206,6 @@ struct PreviewPlainText: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         if let guarded = scroll.documentView as? PreviewCursorGuardedTextView {
             guarded.copyFeedback = copyFeedback
-            guarded.sourceFilePath = fileURL?.path
-            guarded.sourceDisplayName = label
         }
         guard let view = scroll.documentView as? NSTextView,
               view.string != text || context.coordinator.highlights != highlights else { return }

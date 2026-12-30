@@ -15,7 +15,7 @@ extension SettingsInteractionRegression {
         var body: some View {
             VStack(spacing: 0) {
                 SettingsPageScaffold(
-                    iconAction: DataAndMCPSettingsView.foldersRefreshButton(loading: false) {}
+                    iconAction: MCPSettingsView.foldersRefreshButton(loading: false) {}
                 ) {
                     SettingsSubpageHeader(title: L10n.text("授权的备忘录文件夹"), onBack: {})
                 } content: { Color.clear }

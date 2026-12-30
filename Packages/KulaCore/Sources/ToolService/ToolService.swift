@@ -22,9 +22,9 @@ public struct AdapterOutput: Sendable, Hashable {
     public var output: JSONValue
     public var targets: [TargetRef]
     package var routeOutcome: OpenRouteOutcome?
-    package init(route outcome: OpenRouteOutcome, url: String?, enabled: AskyFeature? = nil) {
+    package init(route outcome: OpenRouteOutcome, url: String?) {
         routeOutcome = outcome
-        output = outcome.receipt(url: url, inChat: ToolAccess.inChat, enabled: enabled)
+        output = outcome.receipt(url: url)
         if let url, outcome.succeeded { targets = [TargetRef(kind: "asky-route", identifier: url)] }
         else { targets = [] }
     }
@@ -111,18 +111,6 @@ public struct PolicySnapshot: Sendable {
 public enum ToolAccess {
     @TaskLocal package static var policy: (@Sendable () -> PolicySnapshot)?
     @TaskLocal package static var origin: CallerOrigin?
-    @TaskLocal package static var approvedFeatureRequest: ActionRequest?
-    @TaskLocal package static var approvedDestination: String?
-
-    public static var confirmedFeatureURL: String? {
-        guard inChat, approvedFeatureRequest != nil else { return nil }
-        return approvedDestination
-    }
-
-    public static var inChat: Bool {
-        if case .agent = origin { return true }
-        return false
-    }
 
     public static func denial(for source: DataSourceID?, feature: AskyFeature? = nil) -> OpenRouteOutcome? {
         guard let snapshot = policy?() else { return nil }
@@ -157,9 +145,7 @@ public actor ToolService {
         let presenterTask: Task<Void, Never>
     }
 
-    public nonisolated let externalMCP: ExternalMCPManager
     public nonisolated let plugins: PluginManager
-    public nonisolated let capabilities: AICapabilityManager
     private var adapters: [String: any ToolAdapter] = [:]
     private let executions: ExecutionStore
     private let policy: @Sendable () -> PolicySnapshot
@@ -173,18 +159,14 @@ public actor ToolService {
     private var inFlightSessions: [String: String] = [:]
     private var sessionApprovedTools: Set<SessionApprovalKey> = []
     private var pendingConfirmations: [UUID: PendingConfirmation] = [:]
-    public var activeAgentSessionIDs: Set<String> { Set(inFlightSessions.values) }
 
     public init(store: LocalStore, policy: @escaping @Sendable () -> PolicySnapshot,
                 presenter: @escaping ConfirmationPresenter, timeout: Duration = ToolService.defaultTimeout,
                 authorizeTimeout: Duration = ToolService.defaultAuthorizeTimeout,
                 pluginRuntime: PluginRuntimeConfiguration = .init(),
-                externalMCPSecrets: (any ExternalMCPSecretStore)? = nil,
                 authorize: @escaping @Sendable (DataSourceID, CallerOrigin) async throws -> Void = { _, _ in }) {
         executions = ExecutionStore(store)
-        externalMCP = ExternalMCPManager(store: store, secrets: externalMCPSecrets)
         plugins = PluginManager(store: store, runtime: pluginRuntime)
-        capabilities = AICapabilityManager(store: store)
         self.policy = policy
         self.presenter = presenter
         self.timeout = timeout
@@ -207,8 +189,7 @@ public actor ToolService {
     /// Tools visible to a caller under the current policy.
     public func definitions(for origin: CallerOrigin) async -> [ToolDefinition] {
         let p = policy()
-        return (adapters.values.map(\.definition) + (await capabilities.definitions()) + (await plugins.definitions())
-                + (await externalMCP.definitions()))
+        return (adapters.values.map(\.definition) + (await plugins.definitions()))
             .filter { exposureError($0, origin: origin, policy: p) == nil }
             .sorted { $0.name < $1.name }
     }
@@ -257,7 +238,6 @@ public actor ToolService {
             let result = await ToolAccess.$policy.withValue(policy) {
                 await ToolAccess.$origin.withValue(request.origin) { await self.process(request) }
             }
-            ToolExecutionProgress.current?.finished(result)
             return result
         }
         inFlight[request.requestID] = (request, task)
@@ -274,12 +254,7 @@ public actor ToolService {
 
     private func process(_ request: ActionRequest) async -> ExecutionResult {
         var candidate = adapters[request.tool]
-        if ExternalMCPManager.owns(request.tool) {
-            candidate = await externalMCP.adapter(named: request.tool, origin: request.origin)
-        } else if candidate == nil { candidate = await plugins.adapter(named: request.tool, origin: request.origin) }
-        if candidate == nil, AICapabilityManager.owns(request.tool) {
-            candidate = await capabilities.adapter(named: request.tool, origin: request.origin)
-        }
+        if candidate == nil { candidate = await plugins.adapter(named: request.tool, origin: request.origin) }
         guard let adapter = candidate else {
             return .failure(request.requestID, .unknownTool, CoreLocalization.format("未知工具：%@", String(describing: request.tool)))
         }
@@ -287,14 +262,10 @@ public actor ToolService {
         let backgroundRead = request.isSubagentRequest
         if backgroundRead && (!def.agentExposable || def.effect != .read || def.confirmation != .never
             || def.name.hasSuffix("_subtask") || def.name.hasSuffix("_subagent")
-            || needsConfirmation(def, request) || ["research_subtask", "ask_user", "tool_output_read", "soul_update",
-                "file_create", "memory_save", "memory_correct", "memory_forget"].contains(def.name)) {
+            || needsConfirmation(def, request)) {
             return .failure(request.requestID, .permissionDenied, CoreLocalization.text("agent.subtask.denied"), status: .rejected)
         }
-        if def.name == "soul_update" && (request.intent != .explicitRequest || request.requestID.contains(":sub")) {
-            return .failure(request.requestID, .permissionDenied, CoreLocalization.text("memory.soul.update"), status: .rejected)
-        }
-        if inFlight[request.requestID] != nil, !ExternalMCPManager.owns(def.name) {
+        if inFlight[request.requestID] != nil {
             inFlightSources[request.requestID] = def.source
         }
         do { try await adapter.prepare(requestID: request.requestID) } catch { return failure(request, error) }
@@ -304,29 +275,25 @@ public actor ToolService {
             return .failure(request.requestID, err.code, err.message, status: .rejected)
         }
         do {
-            if !Self.builtInAgentTools.contains(def.name) && !AICapabilityManager.owns(def.name) && !ExternalMCPManager.owns(def.name) {
-                let source = def.source
-                let origin = request.origin
-                let authorizeFn = self.authorize
-                do {
-                    try await withTimeout(authorizeTimeout) {
-                        try await SystemPermissions.$allowPrompts.withValue(!backgroundRead) {
-                            try await authorizeFn(source, origin)
-                        }
+            let source = def.source
+            let origin = request.origin
+            let authorizeFn = self.authorize
+            do {
+                try await withTimeout(authorizeTimeout) {
+                    try await SystemPermissions.$allowPrompts.withValue(!backgroundRead) {
+                        try await authorizeFn(source, origin)
                     }
-                } catch let e as ToolError where e.code == .timeout {
-                    if !backgroundRead { await SystemPermissions.cancelPending(for: source) }
-                    throw ToolError(.timeout, CoreLocalization.text("操作超时，请重试"))
                 }
+            } catch let e as ToolError where e.code == .timeout {
+                if !backgroundRead { await SystemPermissions.cancelPending(for: source) }
+                throw ToolError(.timeout, CoreLocalization.text("操作超时，请重试"))
             }
         } catch { return failure(request, error) }
         if let err = exposureError(def, origin: request.origin, policy: policy()) {
             return .failure(request.requestID, err.code, err.message, status: .rejected)
         }
         if def.effect == .read && !needsConfirmation(def, request) {
-            return await MemoryWriteContext.$allowsHistory.withValue(p.enabledSources.contains(.conversations)) {
-                await runRead(adapter, request)
-            }
+            return await runRead(adapter, request)
         }
 
         if Task.isCancelled { return failure(request, CancellationError()) }
@@ -349,14 +316,12 @@ public actor ToolService {
         let alreadyApprovedForSession = sessionKey.map { sessionApprovedTools.contains($0) } ?? false
 
         let confirmScript = ScriptTool.requiresApproval(def.name)
-        let freshApproval = confirmScript || def.name == AskyFeature.enableTool
-        let requiresMemoryRequest = def.source == .memory && def.effect == .write
-        if !freshApproval && def.confirmation != .never && request.intent == .aiSuggested &&
-            (requiresMemoryRequest || (!fullAccess && !alreadyApprovedForSession)) {
+        if !confirmScript && def.confirmation != .never && request.intent == .aiSuggested &&
+            !fullAccess && !alreadyApprovedForSession {
             return ExecutionResult(requestID: request.requestID, status: .suggestion, confirmation: confirmation)
         }
 
-        if freshApproval || (!fullAccess && !alreadyApprovedForSession && needsConfirmation(def, request)) {
+        if confirmScript || (!fullAccess && !alreadyApprovedForSession && needsConfirmation(def, request)) {
             if Task.isCancelled { return failure(request, CancellationError()) }
             persist(request, status: .awaitingConfirmation, result: nil)
             let decision = await requestConfirmation(confirmation, sessionKey: sessionKey)
@@ -378,11 +343,6 @@ public actor ToolService {
                                                        confirmation: confirmation))
             }
         }
-        if def.name == AskyFeature.enableTool {
-            return await ToolAccess.$approvedFeatureRequest.withValue(request) {
-                await runWrite(adapter, request)
-            }
-        }
         if confirmScript {
             return await ScriptTool.$approvedPreview.withValue(preview) {
                 await runWrite(adapter, request)
@@ -393,7 +353,7 @@ public actor ToolService {
 
     private nonisolated static func sessionApprovalKey(for def: ToolDefinition, origin: CallerOrigin) -> SessionApprovalKey? {
         guard case .agent(let sessionID) = origin,
-              def.name != AskyFeature.enableTool, !ScriptTool.requiresApproval(def.name), def.writeKind != .delete, def.name != AICapabilityManager.skillRunToolName else { return nil }
+              !ScriptTool.requiresApproval(def.name), def.writeKind != .delete else { return nil }
         return SessionApprovalKey(sessionID: sessionID, toolName: def.name)
     }
 
@@ -506,9 +466,6 @@ public actor ToolService {
     }
 
     static func writeLockKey(for definition: ToolDefinition) -> String {
-        if ExternalMCPManager.owns(definition.name), let separator = definition.name.range(of: "__") {
-            return "mcp:" + definition.name[..<separator.lowerBound].dropFirst(4)
-        }
         if definition.source == .plugins,
            definition.name.hasPrefix("plugin_"),
            let separator = definition.name.range(of: "__") {
@@ -550,15 +507,13 @@ public actor ToolService {
             prior.requestID = request.requestID
             return record(request, prior)
         }
-        guard !Task.isCancelled, ToolExecutionProgress.current?.beginWrite() != false else {
+        guard !Task.isCancelled else {
             return record(request, failure(request, CancellationError()))
         }
         persist(request, status: .pendingVerification, result: nil)
         do {
             let out = try await withTimeout(adapter.executionTimeout ?? timeout) {
-                try await MemoryWriteContext.$userRequested.withValue(request.intent == .explicitRequest) {
-                    try await adapter.execute(request.arguments, requestID: request.requestID, origin: request.origin)
-                }
+                try await adapter.execute(request.arguments, requestID: request.requestID, origin: request.origin)
             }
             let readback = await adapter.readback(request.arguments, output: out, requestID: request.requestID)
             let status = out.routeOutcome?.executionStatus ?? (readback == nil ? ExecutionStatus.pendingVerification : .completed)
@@ -575,7 +530,7 @@ public actor ToolService {
             return record(request, ExecutionResult(requestID: request.requestID, status: rb == nil ? .pendingVerification : .completed,
                                                    readback: rb, error: ToolError(.cancelled, CoreLocalization.text("已取消，结果需核实"))))
         } catch {
-            if adapter.definition.source == .plugins, !ExternalMCPManager.owns(request.tool), (error as? ToolError)?.code != .invalidArguments {
+            if adapter.definition.source == .plugins, (error as? ToolError)?.code != .invalidArguments {
                 let rb = await adapter.readback(request.arguments, output: nil, requestID: request.requestID)
                 return record(request, ExecutionResult(requestID: request.requestID, status: rb == nil ? .pendingVerification : .completed,
                                                        readback: rb, error: ToolError(.adapterFailure, error.localizedDescription)))
@@ -586,39 +541,14 @@ public actor ToolService {
 
     // MARK: policy
 
-    private static let builtInAgentTools: Set<String> = ["history_search", "history_read", FileCreateTool.toolName]
-
     nonisolated func exposureError(_ def: ToolDefinition, origin: CallerOrigin, policy p: PolicySnapshot) -> ToolError? {
-        if ExternalMCPManager.owns(def.name) {
-            if case .agent = origin { return nil }
-            return ToolError(.notExposed, CoreLocalization.text("该工具不向 AI 以外的调用方开放"))
-        }
-        if def.name == AskyFeature.enableTool || ScriptTool(rawValue: def.name) != nil {
+        if ScriptTool(rawValue: def.name) != nil {
             guard case .agent = origin else {
                 return ToolError(.notExposed, CoreLocalization.text("该工具不向 AI 以外的调用方开放"))
             }
         }
-        if def.name == FileCreateTool.toolName {
-            if case .agent = origin { return nil }
-            return ToolError(.notExposed, CoreLocalization.text("生成文件仅向应用内 Agent 开放"))
-        }
-        if def.name == "history_search" || def.name == "history_read" {
-            if case .agent = origin { return nil }
-            if case .launcher = origin {
-                return ToolError(.notExposed, CoreLocalization.text("聊天历史仅向应用内 Agent 开放"))
-            }
-            // External MCP callers fall through to standard per-instance `.conversations` policy checks.
-        }
-        // Only the read tool can be shared with opt-in MCP instances.
-        if AICapabilityManager.owns(def.name) {
-            if case .agent = origin { return nil }
-            if case .launcher = origin {
-                return ToolError(.notExposed, CoreLocalization.text("该工具不向 AI 以外的调用方开放"))
-            }
-        }
         if let feature = p.disabledFeatures.first(where: { $0.source == def.source }) {
-            let inChat = if case .agent = origin { true } else { false }
-            return ToolError(.sourceDisabled, feature.disabledMessage(inChat: inChat))
+            return ToolError(.sourceDisabled, feature.disabledMessage)
         }
         guard p.enabledSources.contains(def.source) else {
             return ToolError(.sourceDisabled, CoreLocalization.format("数据源未启用：%@", String(describing: def.source.rawValue)))
@@ -673,35 +603,6 @@ public actor ToolService {
             ChatLinkService.shared.seed(fromTool: request.tool, output: result.output)
         }
         return result
-    }
-
-    private static let maxSeededConversationCache = 512
-    private static let seededWebPreviewConversations = OSAllocatedUnfairLock(initialState: (seen: Set<String>(), order: [String]()))
-
-    /// Hydrate ChatLinkService from saved web_search / web_read_page results for the opened conversations.
-    public static func seedChatLinkPreviews(conversationIDs: [String], in store: LocalStore, into service: ChatLinkService = .shared) {
-        let pending: [String]
-        if service === ChatLinkService.shared {
-            pending = seededWebPreviewConversations.withLock { state in
-                var fresh: [String] = []
-                for id in conversationIDs where !id.isEmpty && state.seen.insert(id).inserted {
-                    state.order.append(id)
-                    fresh.append(id)
-                }
-                while state.order.count > maxSeededConversationCache {
-                    let evicted = state.order.removeFirst()
-                    state.seen.remove(evicted)
-                }
-                return fresh
-            }
-        } else {
-            pending = Array(Set(conversationIDs.filter { !$0.isEmpty }))
-        }
-        guard !pending.isEmpty else { return }
-        let origins = pending.map { "agent:\($0)" }
-        for entry in ExecutionStore(store).completedWebOutputs(origins: origins) {
-            service.seed(fromTool: entry.tool, output: entry.output)
-        }
     }
 
     private nonisolated func failure(_ request: ActionRequest, _ error: Error) -> ExecutionResult {

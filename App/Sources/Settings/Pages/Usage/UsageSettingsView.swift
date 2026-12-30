@@ -115,8 +115,6 @@ struct UsageNumbers: View {
         HStack(spacing: 0) {
             number(L10n.text("启动器呼出次数"), snapshot.launches)
             Divider()
-            number(L10n.text("AI 提问次数"), snapshot.questions)
-            Divider()
             number(L10n.text("活跃天数"), snapshot.activeDays)
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -243,9 +241,7 @@ struct UsageGrid: View {
         if interactive {
             tile.modifier(UsageDayTooltip(day: day))
                 .accessibilityLabel(day.date.formatted(date: .long, time: .omitted))
-                .accessibilityValue([L10n.text("总数") + " " + day.total.formatted(),
-                                     L10n.text("启动器呼出次数") + " " + day.launcher.formatted(),
-                                     L10n.text("AI 提问次数") + " " + day.questions.formatted()].joined(separator: "\n"))
+                .accessibilityValue(L10n.text("启动器呼出次数") + " " + day.launcher.formatted())
         } else {
             tile
         }

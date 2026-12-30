@@ -146,15 +146,14 @@ private struct LauncherPendingConfirmationRow: View {
 
     private var originLabel: String {
         switch request.origin {
-        case .agent: "Asky AI"
         case .mcp: "Asky MCP"
-        case .launcher: "Asky"
+        case .agent, .launcher: "Asky"
         }
     }
 
     private var iconKind: LauncherFunctionIcon.Kind {
         switch request.origin {
-        case .agent, .launcher: .aiChat
+        case .agent, .launcher: .applications
         case .mcp: .searchCommand("plugins")
         }
     }

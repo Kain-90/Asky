@@ -118,12 +118,6 @@ private final class DraftProbe: ToolAdapter, Sendable {
         #expect(result.output?["sent"] == false)
         #expect(result.output?["handle"] == "+1 202-555-0100")
         #expect(result.output?["body"] == "你好")
-
-        let card = ToolResultCard.from(tool: tool.definition.name, arguments: arguments, result: result)
-        #expect(card?.kind == .messagesDraft)
-        #expect(card?.action?.kind == .openMessagesDraft)
-        #expect(card?.action?.target == "+1 202-555-0100")
-        #expect(card?.action?.detail == "你好")
     }
 
     @Test func approvedMCPDraftHandsOffToMessages() async throws {

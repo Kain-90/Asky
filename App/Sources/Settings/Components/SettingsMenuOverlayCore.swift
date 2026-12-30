@@ -8,14 +8,14 @@ enum SettingsChoiceLayout {
     static let menuCornerRadius = rowCornerRadius + menuPadding
     static let menuPadding: CGFloat = 6
     static let rowSpacing: CGFloat = 2
-    static let rowHeight = AgentMenuLayout.rowHeight
+    static let rowHeight = GlassMenuLayout.rowHeight
     static let rowCornerRadius: CGFloat = 8
     static let rowHorizontalPadding: CGFloat = 10
     static let iconSize: CGFloat = 16
     static let iconSpacing: CGFloat = 8
     static let checkmarkSize: CGFloat = 12
     static let compactMinMenuWidth: CGFloat = 136
-    static let searchableMinMenuWidth = AgentMenuLayout.width
+    static let searchableMinMenuWidth = GlassMenuLayout.width
     static let maxMenuWidth: CGFloat = 340
     static let maxMenuHeight: CGFloat = 320
     static let dividerHeight: CGFloat = 0.5
@@ -61,7 +61,7 @@ struct MenuRowMetrics: Equatable {
     var font: Font { .system(size: fontSize, weight: .medium) }
     var measurementFont: NSFont { .systemFont(ofSize: fontSize, weight: .medium) }
 
-    static let settings = AgentMenuLayout.rows
+    static let settings = GlassMenuLayout.rows
 
     // Standalone tools keep their smaller popups independently of Settings and chat.
     static let compact = MenuRowMetrics(

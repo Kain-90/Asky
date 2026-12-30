@@ -13,12 +13,6 @@ public struct KeywordCommand: Sendable, Hashable, Identifiable {
         self.urlTemplate = urlTemplate
     }
 
-    public var supportsQuery: Bool {
-        if urlTemplate.contains("{query}") { return true }
-        guard let url = url(for: "") else { return false }
-        return url.host?.lowercased() == "chatgpt.com" && ["", "/"].contains(url.path)
-    }
-
     public func url(for query: String) -> URL? {
         var allowed = CharacterSet.urlQueryAllowed
         allowed.remove(charactersIn: "&+=?#/")
@@ -30,27 +24,11 @@ public struct KeywordCommand: Sendable, Hashable, Identifiable {
         guard let url = URL(string: s), let scheme = url.scheme?.lowercased(),
               ["http", "https"].contains(scheme), let host = url.host, !host.isEmpty,
               url.user == nil, url.password == nil else { return nil }
-        if !query.isEmpty, !address.contains("{query}"), url.host?.lowercased() == "chatgpt.com",
-           ["", "/"].contains(url.path), var components = URLComponents(url: url, resolvingAgainstBaseURL: false) {
-            var items = components.queryItems ?? []
-            items.removeAll { $0.name == "q" }
-            items.append(URLQueryItem(name: "q", value: query))
-            components.queryItems = items
-            // A literal plus must not be interpreted as a space by query parsers.
-            components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
-            return components.url
-        }
         return url
     }
 
-    public static let websitePresets: [KeywordCommand] = [
-        KeywordCommand(keyword: "chat", name: "ChatGPT", urlTemplate: "https://chatgpt.com"),
-        KeywordCommand(keyword: "ds", name: "DeepSeek", urlTemplate: "https://chat.deepseek.com/?q={query}"),
-    ]
-
     public static let builtIn: [KeywordCommand] = [
         KeywordCommand(keyword: "go", name: "Google 搜索", urlTemplate: "https://www.google.com/search?q={query}"),
-    ] + websitePresets + [
         KeywordCommand(keyword: "yt", name: "YouTube 搜索", urlTemplate: "https://www.youtube.com/results?search_query={query}"),
         KeywordCommand(keyword: "dy", name: "抖音搜索", urlTemplate: "https://www.douyin.com/search/{query}"),
         KeywordCommand(keyword: "tb", name: "淘宝搜索", urlTemplate: "https://s.taobao.com/search?q={query}"),

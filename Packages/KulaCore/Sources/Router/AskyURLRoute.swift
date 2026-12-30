@@ -8,10 +8,7 @@ public enum AskyURLSettingsTab: String, CaseIterable, Sendable, Equatable {
     case search, commands, clipboard, terminal
     case apps, builtIn, systemActions, systemSettings, quicklinks, scriptCommands, shortcutAliases, snippets, calendar, contacts, windows, calculator, mcp, backup, usage
     case shortcuts
-    case screenshot, notepad, colorPicker, chrome, aiCapabilities, settingsPages
-    case model, quickActions, voiceInput
-    case agent
-    case dataAndMCP
+    case screenshot, notepad, colorPicker, chrome, settingsPages
     case permissions
     case about
 
@@ -39,26 +36,17 @@ public enum AskyURLSettingsTab: String, CaseIterable, Sendable, Equatable {
         case "calendar": self = .calendar
         case "windows": self = .windows
         case "calculator": self = .calculator
-        case "mcp": self = .mcp
+        case "mcp", "sources", "dataandmcp", "data-and-mcp": self = .mcp
         case "usage": self = .usage
         case "backup": self = .backup
         case "shortcuts":
             self = .shortcuts
-        case "voiceinput", "voice-input": self = .voiceInput
-        case "quickactions": self = .quickActions
-        case "model":
-            self = .model
-        case "agent":
-            self = .agent
-        case "sources", "dataandmcp", "data-and-mcp":
-            self = .dataAndMCP
         case "permissions":
             self = .permissions
         case "screenshot": self = .screenshot
         case "notepad": self = .notepad
         case "colorpicker": self = .colorPicker
         case "chrome": self = .chrome
-        case "aicapabilities": self = .aiCapabilities
         case "settingspages": self = .settingsPages
         case "about":
             self = .about
@@ -85,14 +73,11 @@ public enum AskyURLRouteError: Error, Sendable, Equatable {
 ///
 /// Security boundary:
 /// - Command links are requests only. The app resolves enabled catalog entries and checks
-///   consent before dispatch. There is no arbitrary shell, file, tool or AI submission route.
-/// - `.chat` intentionally exposes only prefill parameters (`prompt`, `startNewConversation`)
-///   and never an auto-send flag.
+///   consent before dispatch. There is no arbitrary shell, file or tool route.
 public enum AskyURLRoute: Sendable, Equatable {
     case search(query: String?)
     case clipboard(query: String?)
     case windows(query: String?)
-    case chat(prompt: String?, startNewConversation: Bool)
     case settings(tab: AskyURLSettingsTab?)
     case colorPicker
     case command(AskyCommandLink)
@@ -106,7 +91,6 @@ public enum AskyURLRoute: Sendable, Equatable {
     public static let scheme = "asky"
     public static let maxURLLength = 8192
     public static let maxSearchQueryLength = 512
-    public static let maxChatPromptLength = 4096
 
     /// Parses and validates an external URL string into a safe `AskyURLRoute` without silently re-encoding malformed escapes.
     public static func parse(
@@ -157,7 +141,7 @@ public enum AskyURLRoute: Sendable, Equatable {
             }
             return .failure(.malformedURL)
         }
-        if containsDisallowedControlCharacters(rawHost, allowMultiline: false) {
+        if containsDisallowedControlCharacters(rawHost) {
             return .failure(.malformedURL)
         }
 
@@ -171,7 +155,7 @@ public enum AskyURLRoute: Sendable, Equatable {
                   pathSegments.count == (kind == .plugin ? 2 : 1),
                   pathSegments.allSatisfy({ segment in
                       segment != "." && segment != ".." && !segment.contains("\\")
-                          && !containsDisallowedControlCharacters(segment, allowMultiline: false)
+                          && !containsDisallowedControlCharacters(segment)
                           && !segment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                   }) else { return .failure(.malformedURL) }
             let id = pathSegments.joined(separator: "/")
@@ -184,16 +168,15 @@ public enum AskyURLRoute: Sendable, Equatable {
                 guard !["terminal", "shell", "quit", "exec"].contains(id.lowercased()) else {
                     return .failure(.unknownRoute(host))
                 }
-            case .systemAction, .windowCommand, .systemSetting, .quickAction, .snippet, .contact,
-                 .plugin, .application, .aiExtension, .fileSearch, .shortcutID: break
+            case .systemAction, .windowCommand, .systemSetting, .snippet, .contact,
+                 .plugin, .application, .fileSearch, .shortcutID: break
             }
             guard queryItems.isEmpty || (
-                ([.command, .quicklink, .quicklinkSelection, .script, .plugin, .aiExtension, .fileSearch].contains(kind)
+                ([.command, .quicklink, .quicklinkSelection, .script, .plugin, .fileSearch].contains(kind)
                     || (kind == .systemAction && id == "set-volume"))
                     && queryItems.count == 1 && queryItems[0].name.lowercased() == "q"
             ) else { return .failure(.invalidParameter(name: "q")) }
-            return validateTextParameter(named: "q", in: queryItems, maxLength: maxSearchQueryLength,
-                                         allowMultiline: false).flatMap { query in
+            return validateTextParameter(named: "q", in: queryItems, maxLength: maxSearchQueryLength).flatMap { query in
                 if kind == .systemAction, !queryItems.isEmpty {
                     guard let query, let volume = Int(query), (0...100).contains(volume),
                           String(volume) == query else { return .failure(.invalidParameter(name: "q")) }
@@ -216,8 +199,7 @@ public enum AskyURLRoute: Sendable, Equatable {
             switch validateTextParameter(
                 named: "q",
                 in: queryItems,
-                maxLength: Self.maxSearchQueryLength,
-                allowMultiline: false
+                maxLength: Self.maxSearchQueryLength
             ) {
             case .failure(let error):
                 return .failure(error)
@@ -235,8 +217,7 @@ public enum AskyURLRoute: Sendable, Equatable {
             switch validateTextParameter(
                 named: "q",
                 in: queryItems,
-                maxLength: Self.maxSearchQueryLength,
-                allowMultiline: false
+                maxLength: Self.maxSearchQueryLength
             ) {
             case .failure(let error):
                 return .failure(error)
@@ -251,39 +232,13 @@ public enum AskyURLRoute: Sendable, Equatable {
             switch validateTextParameter(
                 named: "q",
                 in: queryItems,
-                maxLength: Self.maxSearchQueryLength,
-                allowMultiline: false
+                maxLength: Self.maxSearchQueryLength
             ) {
             case .failure(let error):
                 return .failure(error)
             case .success(let query):
                 return .success(.windows(query: query))
             }
-
-        case "chat":
-            guard pathSegments.isEmpty else {
-                return .failure(.unexpectedPath(components.path))
-            }
-            let prompt: String?
-            switch validateTextParameter(
-                named: "prompt",
-                in: queryItems,
-                maxLength: Self.maxChatPromptLength,
-                allowMultiline: true
-            ) {
-            case .failure(let error):
-                return .failure(error)
-            case .success(let value):
-                prompt = value
-            }
-            let startNew: Bool
-            switch parseBooleanParameter(named: "new", in: queryItems) {
-            case .failure(let error):
-                return .failure(error)
-            case .success(let value):
-                startNew = value
-            }
-            return .success(.chat(prompt: prompt, startNewConversation: startNew))
 
         case "settings":
             if pathSegments.isEmpty {
@@ -319,13 +274,12 @@ public enum AskyURLRoute: Sendable, Equatable {
     private static func validateTextParameter(
         named name: String,
         in items: [URLQueryItem],
-        maxLength: Int,
-        allowMultiline: Bool
+        maxLength: Int
     ) -> Result<String?, AskyURLRouteError> {
         guard let value = queryValue(named: name, in: items) else {
             return .success(nil)
         }
-        if containsDisallowedControlCharacters(value, allowMultiline: allowMultiline) {
+        if containsDisallowedControlCharacters(value) {
             return .failure(.invalidParameter(name: name))
         }
         if value.count > maxLength {
@@ -335,24 +289,6 @@ public enum AskyURLRoute: Sendable, Equatable {
             return .success(nil)
         }
         return .success(value)
-    }
-
-    private static func parseBooleanParameter(
-        named name: String,
-        in items: [URLQueryItem]
-    ) -> Result<Bool, AskyURLRouteError> {
-        guard let raw = queryValue(named: name, in: items) else {
-            return .success(false)
-        }
-        let normalized = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        switch normalized {
-        case "", "0", "false":
-            return .success(false)
-        case "1", "true":
-            return .success(true)
-        default:
-            return .failure(.invalidParameter(name: name))
-        }
     }
 
     private static func isTerminalPrefixed(_ query: String, terminalKeyword: String) -> Bool {
@@ -366,18 +302,10 @@ public enum AskyURLRoute: Sendable, Equatable {
         return false
     }
 
-    private static func containsDisallowedControlCharacters(_ text: String, allowMultiline: Bool) -> Bool {
+    private static func containsDisallowedControlCharacters(_ text: String) -> Bool {
         for scalar in text.unicodeScalars {
             let v = scalar.value
-            if v == 0x7F {
-                return true
-            }
-            if v < 0x20 {
-                if allowMultiline && (v == 0x0A || v == 0x0D || v == 0x09) {
-                    continue
-                }
-                return true
-            }
+            if v == 0x7F || v < 0x20 { return true }
         }
         return false
     }

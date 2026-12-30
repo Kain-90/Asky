@@ -20,7 +20,6 @@ enum ScreenshotOverlayOutcome {
     case save(CGImage, label: String?, artwork: ScreenshotArtwork?)
     case pin(CGImage, screenRect: CGRect, label: String?, artwork: ScreenshotArtwork?)
     case ocr(CGImage, screenRect: CGRect, label: String?)
-    case askAI(CGImage, label: String?)
     case scroll(displayID: CGDirectDisplayID, screenRect: CGRect, screenFrame: CGRect, scaleFactor: CGFloat, targetPID: pid_t?, label: String?)
     case copyColor(SampledRGB)
 }
@@ -438,14 +437,7 @@ final class ScreenshotSelectionOverlaySession {
 
     private func finish(_ outcome: ScreenshotOverlayOutcome) {
         guard !isCompleted else { return }
-        let shouldRestoreFocus: Bool
-        switch outcome {
-        case .askAI:
-            shouldRestoreFocus = false
-        default:
-            shouldRestoreFocus = true
-        }
-        dismiss(restoreFocus: shouldRestoreFocus)
+        dismiss(restoreFocus: true)
         onComplete(outcome)
     }
 
@@ -546,7 +538,6 @@ final class ScreenshotSelectionOverlaySession {
             onBeautify: { [weak self] in self?.performAction(.beautify) },
             onOCR: { [weak self] in self?.performAction(.ocr) },
             onPin: { [weak self] in self?.performAction(.pin) },
-            onAskAI: { [weak self] in self?.performAction(.askAI) },
             onSave: { [weak self] in self?.performAction(.save) },
             onCancel: { [weak self] in self?.finish(.cancel) },
             onCopy: { [weak self] in self?.performAction(.copy) }
@@ -633,7 +624,7 @@ final class ScreenshotSelectionOverlaySession {
     }
 
     private enum ToolbarAction {
-        case copy, save, pin, beautify, ocr, askAI, scroll
+        case copy, save, pin, beautify, ocr, scroll
     }
 
     private func confirmDefault() {
@@ -679,7 +670,7 @@ final class ScreenshotSelectionOverlaySession {
 
         // Shadow padding would shift vectors out of their display-local viewport.
         let annotated = annotationCanvas?.session.document.annotations.isEmpty == false
-        let shadow = includeWindowShadow && !annotated && (action == .copy || action == .save || action == .askAI)
+        let shadow = includeWindowShadow && !annotated && (action == .copy || action == .save)
         let unobstructed = ScreenshotCropGeometry.isWindowUnobstructed(
             candidate, in: displayFrame.windows, screenFrame: displayFrame.screenFrame
         )
@@ -749,7 +740,6 @@ final class ScreenshotSelectionOverlaySession {
         case .copy: finish(.copyDefault(output, label: label, artwork: artwork))
         case .save: finish(.save(output, label: label, artwork: artwork))
         case .pin: finish(.pin(output, screenRect: screenRect, label: label, artwork: artwork))
-        case .askAI: finish(.askAI(output, label: label))
         case .beautify, .ocr, .scroll: break
         }
     }

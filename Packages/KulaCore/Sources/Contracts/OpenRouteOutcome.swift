@@ -3,9 +3,7 @@ import Foundation
 /// Only local module switches. Data sharing and system permissions are never writable here.
 public enum AskyFeature: String, CaseIterable, Sendable {
     case notepad, snippets, windowManagement, systemActions, systemSettings, browserSearch
-    case colorPicker, screenshot, contacts, plugins, quickActions
-
-    public static let enableTool = "asky_enable_feature"
+    case colorPicker, screenshot, contacts, plugins
 
     public var source: DataSourceID? {
         switch self {
@@ -16,7 +14,7 @@ public enum AskyFeature: String, CaseIterable, Sendable {
         case .browserSearch: .chrome
         case .contacts: .contacts
         case .plugins: .plugins
-        case .systemSettings, .colorPicker, .screenshot, .quickActions: nil
+        case .systemSettings, .colorPicker, .screenshot: nil
         }
     }
 
@@ -41,14 +39,11 @@ public enum AskyFeature: String, CaseIterable, Sendable {
         case .screenshot: CoreLocalization.text("截图")
         case .contacts: CoreLocalization.text("通讯录")
         case .plugins: CoreLocalization.text("插件")
-        case .quickActions: CoreLocalization.text("快捷操作")
         }
     }
 
-    public func disabledMessage(inChat: Bool) -> String {
-        var message = CoreLocalization.format("%@ 未开启", title) + " (asky://settings/\(settingsTab))"
-        if inChat { message += " " + CoreLocalization.format("经用户确认后可调用 %@ 开启", Self.enableTool + "(feature: \(rawValue))") }
-        return message
+    public var disabledMessage: String {
+        CoreLocalization.format("%@ 未开启", title) + " (asky://settings/\(settingsTab))"
     }
 }
 
@@ -72,10 +67,9 @@ public enum OpenRouteOutcome: Sendable, Hashable {
         }
     }
 
-    public func receipt(url: String?, inChat: Bool, enabled: AskyFeature? = nil) -> JSONValue {
+    public func receipt(url: String?) -> JSONValue {
         var result: [String: JSONValue] = ["opened": .bool(url != nil && succeeded)]
         if let url { result["url"] = .string(url) }
-        if let enabled { result["enabledFeature"] = .string(enabled.rawValue) }
         var tab: String?
         let status: String
         switch self {
@@ -93,16 +87,14 @@ public enum OpenRouteOutcome: Sendable, Hashable {
             tab = feature.settingsTab
             result["featureKey"] = .string(feature.rawValue)
             result["featureName"] = .string(feature.title)
-            result["canEnableInChat"] = .bool(inChat)
-            result["reason"] = .string(feature.disabledMessage(inChat: inChat))
-            if inChat { result["tool"] = .string(AskyFeature.enableTool) }
+            result["reason"] = .string(feature.disabledMessage)
         case .commandDisabled(let id, let settingsTab):
             status = "commandDisabled"
             tab = settingsTab
             result["commandID"] = .string(id)
         case .sourceDisabled(let source):
             status = "sourceDisabled"
-            tab = "dataAndMCP"
+            tab = "mcp"
             result["source"] = .string(source.rawValue)
         case .permissionDenied(let permission):
             status = "permissionDenied"

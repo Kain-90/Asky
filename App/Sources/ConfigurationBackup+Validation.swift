@@ -124,15 +124,10 @@ extension ConfigurationBackupCodec {
                                 allowEmpty: preferences.windowSearchHotKey == .unassignedGlobal)
         try validateShortString(preferences.clipboardHotKeyLabel, field: "preferences.clipboardHotKeyLabel",
                                 allowEmpty: preferences.clipboardHotKey == .unassignedGlobal)
-        try validateShortString(preferences.agentHotKeyLabel, field: "preferences.agentHotKeyLabel",
-                                allowEmpty: preferences.agentHotKey == .unassignedGlobal)
         try validateShortString(preferences.revealInFinderHotKey.label, field: "preferences.revealInFinderHotKey.label",
                                 allowEmpty: preferences.revealInFinderHotKey == .unassignedGlobal)
         try validateShortString(preferences.copyPathHotKey.label, field: "preferences.copyPathHotKey.label",
                                 allowEmpty: preferences.copyPathHotKey == .unassignedGlobal)
-        if preferences.voiceInputHotKey != .unassignedGlobal {
-            try validateCommandShortcut(preferences.voiceInputHotKey, "preferences.voiceInputHotKey")
-        }
         try validateCollectionCount(preferences.pluginHotKeys.count, field: "preferences.pluginHotKeys")
         for (id, shortcut) in preferences.pluginHotKeys {
             try validateShortString(id, field: "preferences.pluginHotKeys.key", allowEmpty: false)

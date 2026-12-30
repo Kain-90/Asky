@@ -41,12 +41,8 @@ import ToolService
                 openedBox.withLock { $0.append(url) }
                 return .opened
             },
-            openChat: { prompt, convID, startNew in
-                openedBox.withLock { $0.append("chat:\(prompt ?? "")") }
-                return ["opened": true, "newConversation": .bool(startNew), "conversationID": .string(convID ?? "")]
-            },
             runtimeStatus: { ["appVersion": "2.0.0", "mcpListening": true] },
-            pluginsCatalog: { ["plugins": .array([]), "skills": .array([["name": "demo", "enabled": true]])] }
+            pluginsCatalog: { ["plugins": .array([["id": "demo"]])] }
         )
         return (store, config, quicklinksBox, openedBox)
     }
@@ -111,25 +107,16 @@ import ToolService
         #expect(deleted.output["deleted"] == true)
     }
 
-    @Test func statusHistoryOpenChatAndPluginsCatalogWork() async throws {
-        let (store, config, _, opened) = try makeFixture()
-        let conversations = ConversationStore(store)
-        let convID = try conversations.create(title: "Asky MCP Chat")
-        _ = try conversations.append(conversationID: convID, role: "user", text: "Hello Asky MCP")
-
+    @Test func statusAndPluginsCatalogWork() async throws {
+        let (_, config, _, _) = try makeFixture()
         let status = try await AskyStatusTool(config).execute([:])
         #expect(status.output["appVersion"] == "2.0.0")
-        #expect(status.output["counts"]?["conversations"] == 1)
-
-        let history = try await HistoryListTool(config).execute(["limit": 10])
-        #expect(history.output["conversations"]?.arrayValue?.first?["id"] == .string(convID))
-
-        let chat = try await AskyOpenChatTool(config).execute(["prompt": "Summarize today"])
-        #expect(chat.output["opened"] == true)
-        #expect(opened.withLock { $0.contains("chat:Summarize today") })
+        #expect(status.output["counts"]?["conversations"] == nil)
+        #expect(status.output["pendingReminders"] == nil)
 
         let catalog = try await PluginsListTool(config).execute([:])
-        #expect(catalog.output["skills"]?.arrayValue?.first?["name"] == "demo")
+        #expect(catalog.output["plugins"]?.arrayValue?.first?["id"] == "demo")
+        #expect(catalog.output["skills"] == nil)
     }
 
     @Test func mcpPerInstanceToggleControlsNewAskyCapabilities() async throws {
@@ -142,8 +129,6 @@ import ToolService
         for adapter in config.adapters() {
             await service.register(adapter)
         }
-        await service.register(HistoryTool(store: store))
-        await service.register(HistoryTool(store: store, reading: true))
 
         var inst = MCPInstance(id: "asky-client", name: "Agent", enabled: true, readOnly: true, sources: [.notepad])
         try instances.save(inst, credentialHash: "hash")
@@ -152,23 +137,20 @@ import ToolService
         #expect(onlyNotepad.contains("notepad_list"))
         #expect(onlyNotepad.contains("notepad_read"))
         #expect(!onlyNotepad.contains("notepad_create")) // readOnly = true
-        #expect(!onlyNotepad.contains("history_search")) // .conversations off
 
         inst.readOnly = false
         inst.sources = [.notepad, .conversations, .launcher, .askySettings, .plugins]
         try instances.update(inst)
         let expanded = await service.definitions(for: .mcp(instanceID: inst.id)).map(\.name)
         #expect(expanded.contains("notepad_create"))
-        #expect(expanded.contains("history_list"))
-        #expect(expanded.contains("history_search"))
-        #expect(expanded.contains("history_read"))
-        #expect(expanded.contains("asky_open_chat"))
         #expect(expanded.contains("asky_search"))
         #expect(expanded.contains("asky_open"))
         #expect(expanded.contains("asky_status"))
         #expect(expanded.contains("asky_inspect_settings"))
         #expect(expanded.contains("calculator_evaluate"))
         #expect(expanded.contains("plugins_list"))
+        let removed: Set = ["history_list", "history_search", "history_read", "asky_open_chat", "asky_enable_feature", "skill_run"]
+        #expect(removed.isDisjoint(with: expanded))
     }
 
     @Test func disabledFeaturesProtectReadsWritesAndRoutes() async throws {
@@ -184,7 +166,6 @@ import ToolService
         for name in ["list", "read", "create", "update", "append", "delete"] {
             let result = await call("notepad_" + name, ["id": .string(note.id), "content": "changed"])
             #expect(result.error?.code == .sourceDisabled)
-            #expect(result.error?.message.contains(AskyFeature.enableTool) == true)
         }
         #expect(NotepadStore(store).notes().map(\.content) == ["private-marker"])
         let results = await call("asky_search", ["query": "private-marker"])
@@ -193,7 +174,7 @@ import ToolService
             let explicit = await call("asky_search", ["query": "private-marker", "scopes": [.string(scope)]])
             #expect(explicit.error?.code == .sourceDisabled)
         }
-        let status = await call("asky_status", ["includeReminders": false, "includeUsage": false])
+        let status = await call("asky_status", ["includeUsage": false])
         #expect(status.output?["counts"]?["notepadNotes"] == nil)
         let routes: [(JSONValue, AskyFeature)] = [
             (["target": "notepad"], .notepad), (["url": "asky://command/notepad"], .notepad),
@@ -202,8 +183,7 @@ import ToolService
             (["url": "asky://command/windowManagement"], .windowManagement),
             (["url": "asky://command/snippets"], .snippets), (["url": "asky://system-action/lock-screen"], .systemActions),
             (["url": "asky://command/systemSettings"], .systemSettings), (["url": "asky://command/plugins"], .plugins),
-            (["url": "asky://command/contacts"], .contacts), (["url": "asky://command/tabs"], .browserSearch),
-            (["url": "asky://quick-action/grammar"], .quickActions)
+            (["url": "asky://command/contacts"], .contacts), (["url": "asky://command/tabs"], .browserSearch)
         ]
         for (arguments, feature) in routes {
             let result = await call("asky_open", arguments)
@@ -212,7 +192,6 @@ import ToolService
             #expect(result.output?["status"] == "featureDisabled")
             #expect(result.output?["featureKey"] == .string(feature.rawValue))
             #expect(result.output?["settingsURL"] == .string("asky://settings/" + feature.settingsTab))
-            #expect(result.output?["canEnableInChat"] == true)
             #expect(result.targets.isEmpty)
         }
         #expect(opened.withLock { $0.isEmpty })
@@ -221,7 +200,7 @@ import ToolService
         #expect(Keychain.systemOperationCount == 0)
     }
 
-    @Test func launcherGrantDoesNotAuthorizeOtherSourcesOrEnablement() async throws {
+    @Test func launcherGrantDoesNotAuthorizeOtherSources() async throws {
         let (store, config, _, opened) = try makeFixture()
         _ = try NotepadStore(store).createNote(content: "private-marker")
         let instance = MCPInstance(id: "limited", name: "limited", enabled: true, readOnly: false, sources: [.launcher])
@@ -230,13 +209,9 @@ import ToolService
         }, presenter: { _ in .approved })
         for adapter in config.adapters() { await service.register(adapter) }
         let origin = CallerOrigin.mcp(instanceID: instance.id)
-        let catalog = await service.definitions(for: origin).map(\.name)
-        #expect(!catalog.contains(AskyFeature.enableTool))
         func call(_ name: String, _ arguments: JSONValue) async -> ExecutionResult {
             await service.submit(.init(tool: name, arguments: arguments, origin: origin, intent: .explicitRequest))
         }
-        let rejected = await call(AskyFeature.enableTool, ["feature": "notepad"])
-        #expect(rejected.error?.code == .notExposed)
         let results = await call("asky_search", ["query": "private-marker"])
         #expect(results.output?["results"] == .array([]))
         let explicit = await call("asky_search", ["query": "private-marker", "scopes": ["apps", "notepad"]])
@@ -247,48 +222,6 @@ import ToolService
         #expect(opened.withLock { $0.isEmpty })
     }
 
-    @Test func enableAlwaysRequiresFreshApprovalEvenWithFullAccess() async throws {
-        let (store, fixture, _, opened) = try makeFixture()
-        let disabled = OSAllocatedUnfairLock(initialState: Set([AskyFeature.notepad]))
-        let prompts = OSAllocatedUnfairLock(initialState: [ConfirmationRequest]())
-        var config = fixture
-        config.enableFeature = { feature in _ = disabled.withLock { $0.remove(feature) } }
-        config.openRoute = { url in
-            #expect(ToolAccess.confirmedFeatureURL == url)
-            opened.withLock { $0.append(url) }
-            return .opened
-        }
-        let service = ToolService(store: store, policy: {
-            PolicySnapshot(enabledSources: [.launcher, .notepad], approvalMode: .fullAccess, disabledFeatures: disabled.withLock { $0 })
-        }, presenter: { request in
-            prompts.withLock { list in
-                list.append(request)
-                return list.count == 2 ? .approvedForSession : .rejected
-            }
-        })
-        for adapter in config.adapters() { await service.register(adapter) }
-        let args: JSONValue = ["feature": "notepad", "thenOpenTarget": "notepad"]
-        func call(_ arguments: JSONValue) async -> ExecutionResult {
-            await service.submit(.init(tool: AskyFeature.enableTool, arguments: arguments,
-                                       origin: .agent(sessionID: "chat"), intent: .aiSuggested))
-        }
-        let invalid = await call(["feature": "notepad", "thenOpenURL": "asky://system-action/lock-screen"])
-        #expect(invalid.error?.code == .invalidArguments)
-        let denied = await call(args)
-        #expect(denied.error?.code == .userRejected)
-        #expect(disabled.withLock { $0.contains(.notepad) })
-        #expect(opened.withLock { $0.isEmpty })
-        let approved = await call(args)
-        #expect(approved.output?["opened"] == true)
-        #expect(approved.output?["enabledFeature"] == "notepad")
-        #expect(disabled.withLock { $0.isEmpty })
-        let repeated = await call(args)
-        #expect(repeated.error?.code == .userRejected)
-        #expect(prompts.withLock { $0.count } == 3)
-        #expect(opened.withLock { $0 } == ["asky://command/notepad"])
-        #expect(Keychain.systemOperationCount == 0)
-    }
-
     @Test func unverifiedAndNegativeOutcomesNeverProduceSuccess() async throws {
         let (store, fixture, _, _) = try makeFixture()
         let service = ToolService(store: store, policy: { PolicySnapshot(enabledSources: [.launcher, .notepad]) },
@@ -297,10 +230,7 @@ import ToolService
             .permissionDenied("accessibility"), .sourceDisabled(.notepad), .commandDisabled("notepad", settingsTab: "notepad")]
         for outcome in outcomes {
             var config = fixture
-            config.openRoute = { _ in
-                #expect(ToolAccess.confirmedFeatureURL == nil)
-                return outcome
-            }
+            config.openRoute = { _ in outcome }
             await service.register(AskyOpenTool(config))
             let result = await service.submit(.init(tool: "asky_open", arguments: ["target": "notepad"],
                                                     origin: .agent(sessionID: "chat"), intent: .explicitRequest))

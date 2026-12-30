@@ -6,14 +6,13 @@ import cmark_gfm_extensions
 
 /// One set of actions drives search results, shortcuts and disabled states.
 enum NotepadAction: CaseIterable {
-    case new, duplicate, chat, pin, browse, back, forward
+    case new, duplicate, pin, browse, back, forward
     case find, copyMarkdown, copyText, copyLink
 
     var shortcut: String {
         switch self {
         case .new: "⌘N"
         case .duplicate: "⌘D"
-        case .chat: "⌘J"
         case .pin: "⇧⌘P"
         case .browse: "⌘P"
         case .back: "⌘["
@@ -29,7 +28,6 @@ enum NotepadAction: CaseIterable {
         switch self {
         case .new: "plus"
         case .duplicate: "copy"
-        case .chat: "sparkles"
         case .pin: "pin"
         case .browse: "square.stack.3d.up"
         case .back: "arrow.left"
@@ -45,7 +43,6 @@ enum NotepadAction: CaseIterable {
         switch self {
         case .new: L10n.text("新建笔记")
         case .duplicate: L10n.text("创建副本", table: .notepad)
-        case .chat: L10n.text("添加到 AI 对话", table: .notepad)
         case .pin: pinned ? L10n.text("取消置顶") : L10n.text("置顶笔记", table: .notepad)
         case .browse: L10n.text("搜索与切换笔记", table: .notepad)
         case .back: L10n.text("后退", table: .notepad)
@@ -82,21 +79,20 @@ extension NotepadModel {
         case .back: !backStack.isEmpty
         case .forward: !forwardStack.isEmpty
         case .pin, .copyLink: selectedNoteID != nil
-        case .duplicate, .chat, .copyText, .copyMarkdown, .find: !draftText.isEmpty
+        case .duplicate, .copyText, .copyMarkdown, .find: !draftText.isEmpty
         }
     }
 
     func perform(_ action: NotepadAction, pasteboard: NSPasteboard? = nil) {
         editor?.flushPendingEdit(force: true)
         guard canPerform(action) else { return }
-        if picker != nil { closePicker(restoreFocus: action != .find && action != .chat) }
+        if picker != nil { closePicker(restoreFocus: action != .find) }
         switch action {
         case .new: prepareForNewNote()
         case .duplicate:
             let text = draftText
             prepareForNewNote()
             userDidEditText(text)
-        case .chat: onAddToChat?(draftText)
         case .pin:
             if let selectedNoteID { togglePin(id: selectedNoteID) }
         case .browse: openNoteList()

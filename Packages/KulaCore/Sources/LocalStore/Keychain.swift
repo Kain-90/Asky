@@ -88,11 +88,6 @@ public struct Keychain: Sendable {
             }
         }
 
-        public var requiresAuthentication: Bool {
-            switch self {
-            case .status(let status): status == errSecInteractionNotAllowed || status == errSecAuthFailed
-            }
-        }
     }
 
     public func set(_ secret: String, account: String) throws {

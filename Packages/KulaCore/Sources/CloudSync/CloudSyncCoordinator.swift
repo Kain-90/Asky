@@ -7,7 +7,6 @@ import ToolService
 public actor CloudSyncCoordinator {
     public let store: LocalStore
     public let metadata: CloudSyncMetadataStore
-    public let memoryFolder: MarkdownMemoryFolder
     public let containerID: String
     public let debounceNanoseconds: UInt64
 
@@ -17,7 +16,6 @@ public actor CloudSyncCoordinator {
 
     private let notepadAdapter: NotepadSyncAdapter
     private let snippetAdapter: SnippetSyncAdapter
-    private let memoryAdapter: MemorySyncAdapter
     private let settingsAdapter: SettingsSyncAdapter
 
     private var preferences: CloudSyncPreferences
@@ -37,7 +35,6 @@ public actor CloudSyncCoordinator {
     public init(
         store: LocalStore,
         metadata: CloudSyncMetadataStore? = nil,
-        memoryFolder: MarkdownMemoryFolder? = nil,
         settingsBridge: (any CloudSyncSettingsBridge)? = nil,
         entitlementChecker: any CloudSyncEntitlementChecking = SystemCloudSyncEntitlementChecker(),
         transport: (any CloudSyncTransport)? = nil,
@@ -47,7 +44,6 @@ public actor CloudSyncCoordinator {
         debounceNanoseconds: UInt64 = 2_500_000_000
     ) {
         let resolvedMetadata = metadata ?? CloudSyncMetadataStore(store: store)
-        let resolvedMemory = memoryFolder ?? MarkdownMemoryFolder(store)
         let resolvedTransport: any CloudSyncTransport
         if let transport {
             resolvedTransport = transport
@@ -70,7 +66,6 @@ public actor CloudSyncCoordinator {
         }
         self.store = store
         self.metadata = resolvedMetadata
-        self.memoryFolder = resolvedMemory
         self.settingsBridge = settingsBridge
         self.entitlementChecker = entitlementChecker
         self.transport = resolvedTransport
@@ -79,7 +74,6 @@ public actor CloudSyncCoordinator {
 
         self.notepadAdapter = NotepadSyncAdapter(store: store, metadata: resolvedMetadata)
         self.snippetAdapter = SnippetSyncAdapter(store: store, metadata: resolvedMetadata)
-        self.memoryAdapter = MemorySyncAdapter(memoryFolder: resolvedMemory, metadata: resolvedMetadata)
         self.settingsAdapter = SettingsSyncAdapter(metadata: resolvedMetadata, bridge: settingsBridge)
 
         let loaded = store.codableSetting(CloudSyncPreferences.storageKey, as: CloudSyncPreferences.self)
@@ -350,13 +344,6 @@ public actor CloudSyncCoordinator {
                 )
                 if res.applied { appliedDomains.insert(.snippets) }
             }
-            if enabledDomains.contains(.memory) {
-                let res = try memoryAdapter.applyRemoteChanges(
-                    changed: fetched.changedRecords,
-                    deleted: fetched.deletedRecords
-                )
-                if res.applied { appliedDomains.insert(.memory) }
-            }
             if enabledDomains.contains(.settings) {
                 let res = try await settingsAdapter.applyRemoteChanges(changed: fetched.changedRecords)
                 if res.applied { appliedDomains.insert(.settings) }
@@ -389,11 +376,6 @@ public actor CloudSyncCoordinator {
             saves.append(contentsOf: part.saves)
             deletions.append(contentsOf: part.deletions)
         }
-        if enabledDomains.contains(.memory) {
-            let part = try memoryAdapter.collectOutboundChanges()
-            saves.append(contentsOf: part.saves)
-            deletions.append(contentsOf: part.deletions)
-        }
         if enabledDomains.contains(.settings) {
             let part = try await settingsAdapter.collectOutboundChanges()
             saves.append(contentsOf: part.saves)
@@ -418,11 +400,6 @@ public actor CloudSyncCoordinator {
         if enabledDomains.contains(.snippets) {
             let res = try snippetAdapter.handlePushResult(result)
             if res.applied { appliedDomains.insert(.snippets) }
-            needsFollowUp = needsFollowUp || res.needsFollowUpPush
-        }
-        if enabledDomains.contains(.memory) {
-            let res = try memoryAdapter.handlePushResult(result)
-            if res.applied { appliedDomains.insert(.memory) }
             needsFollowUp = needsFollowUp || res.needsFollowUpPush
         }
         if enabledDomains.contains(.settings) {

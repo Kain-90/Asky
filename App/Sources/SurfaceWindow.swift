@@ -964,25 +964,6 @@ enum SolidWindowPalette {
         return scheme == .dark ? gray(0x35) : gray(0xDE)
     }
 
-    struct DitherPalette {
-        let highlight: Color
-        let primary: Color
-        let deep: Color
-        let isDark: Bool
-
-        init(isDark: Bool) {
-            self.isDark = isDark
-            highlight = .gray
-            primary = isDark ? .gray : .black
-            deep = isDark ? .white : .gray
-        }
-
-        func color(at t: Double, opacity: Double) -> Color {
-            let level = 0.5 + (isDark ? 0.5 : -0.5) * min(max(t, 0), 1)
-            return Color(white: level).opacity(opacity)
-        }
-    }
-
     struct StarlightPalette {
         let baseStops: [Gradient.Stop]
         let auroraA: Color
@@ -1043,31 +1024,9 @@ enum SolidWindowPalette {
         scheme == .dark ? gray(0x2C) : gray(0xEB)
     }
 
-    static func agentAvatarBackdrop(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? windowBackground(.dark) : gray(0xFF)
-    }
-
-    /// Subtle hairline ring around the solid circular AI companion avatar.
-    static func agentAvatarBorder(_ scheme: ColorScheme, contrast: ColorSchemeContrast = .standard) -> Color {
-        if contrast == .increased {
-            return scheme == .dark ? Color.white.opacity(0.28) : Color.black.opacity(0.22)
-        }
-        return scheme == .dark ? Color.white.opacity(0.12) : Color.black.opacity(0.08)
-    }
-
     /// Keep assistant replies, typing dots, tool cards and notices distinct over both dark and light frosted backdrops.
     static func chatBubble(_ scheme: ColorScheme) -> Color {
         scheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.07)
-    }
-
-    /// Header divider that blends with the translucent chat bubble.
-    static func chatCardDivider(contrast: ColorSchemeContrast) -> ThemeColor {
-        contrast == .increased ? .kBorderPrimary : .kBorder
-    }
-
-    /// Opaque base for sent messages, their brand tint and inline capability badges.
-    static func userBubbleBase(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? gray(0x24) : gray(0xF4)
     }
 
     /// Code block surface inside chat bubbles.
@@ -1075,61 +1034,11 @@ enum SolidWindowPalette {
         scheme == .dark ? gray(0x1B) : gray(0xEC)
     }
 
-    /// Resting fill for interactive option rows inside solid assistant form bubbles.
-    /// Unselected rows use the same crisp fill as form inputs so they never read as washed out;
-    /// selected rows stay elevated in dark mode. Hover never changes this fill: only the border responds.
-    static func chatFormOptionFill(_ scheme: ColorScheme, selected: Bool) -> Color {
-        if selected {
-            return scheme == .dark ? Color.white.opacity(0.09) : gray(0xFF)
-        }
-        return inputBackground(scheme)
-    }
-
     /// Softened monochrome focus ring shared by focused inputs, active triggers, and selected controls.
     static func focusBorder(_ scheme: ColorScheme, contrast: ColorSchemeContrast = .standard) -> Color {
         let boost: Double = contrast == .increased ? 0.16 : 0
         let base: Double = scheme == .dark ? 0.34 : 0.28
         return (scheme == .dark ? Color.white : Color.black).opacity(min(1, base + boost))
-    }
-
-    /// Surface fill for Composer quote banners and attachment tiles across standard and reduce-transparency modes.
-    static func composerSurfaceFill(
-        _ scheme: ColorScheme,
-        reduceTransparency: Bool,
-        hovered: Bool = false,
-        lighterFallback: Bool = false
-    ) -> Color {
-        if reduceTransparency {
-            return scheme == .dark ? gray(0x38) : gray(lighterFallback ? 0xF0 : 0xEB)
-        }
-        if scheme == .dark {
-            return Color.white.opacity(hovered ? 0.12 : 0.085)
-        }
-        return Color.black.opacity(hovered ? 0.08 : 0.05)
-    }
-
-    /// Hairline border for Composer quote banners and attachment tiles.
-    static func composerSurfaceBorder(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06)
-    }
-
-    /// Internal row divider for Composer quote banners.
-    static func composerSurfaceDivider(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.07)
-    }
-
-    /// Surface fill for sent file cards in chat bubbles.
-    static func sentFileCardFill(_ scheme: ColorScheme, hovered: Bool) -> Color {
-        if scheme == .dark {
-            return gray(hovered ? 0x38 : 0x2E)
-        }
-        return gray(hovered ? 0xFA : 0xF4)
-    }
-
-    /// Surface fill for sent dog-eared pasted-text note cards in chat bubbles:
-    /// crisp white paper lifted off the off-white chat canvas in light mode, elevated neutral gray in dark mode.
-    static func sentNoteCardFill(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? gray(0x30) : gray(0xFF)
     }
 
     // MARK: - Generated File Cards
@@ -1140,37 +1049,11 @@ enum SolidWindowPalette {
         scheme == .dark ? Color.white.opacity(0.07) : gray(0xEA)
     }
 
-    /// Crisp inset stage surface inside social post and web snippet link cards:
-    /// pure white over light bubbles, translucent lifted highlight over dark bubbles.
-    static func linkPreviewStageFill(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color.white.opacity(0.07) : .white
-    }
-
-    /// Hairline border around inset link preview stages.
-    static func linkPreviewStageBorder(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.07)
-    }
-
     /// Brand accents for social platform badges and verified checkmarks inside link preview cards.
     static var linkPlatformWeiboAccent: Color { srgb(0xE64F33) }
     static var linkPlatformXiaohongshuAccent: Color { srgb(0xFC2945) }
     static var linkVerifiedXAccent: Color { srgb(0x1D9BF0) }
     static var linkVerifiedWeiboAccent: Color { srgb(0xFA8F14) }
-
-    /// Inline code pill fill inside miniature Markdown previews.
-    static func generatedFileInlineCodeFill(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color.white.opacity(0.09) : Color.black.opacity(0.06)
-    }
-
-    /// Subtle code-block well inside miniature Markdown previews.
-    static func generatedFileMarkdownCodeBlockFill(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color.white.opacity(0.05) : Color.black.opacity(0.04)
-    }
-
-    /// Muted line-number gutter ink inside source-code previews.
-    static func generatedFileCodeGutter(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? srgb(0x88909C) : srgb(0x76808C)
-    }
 
     /// Subtle header shading and gridlines for CSV/TSV miniature table previews.
     static func generatedFileTableHeaderFill(_ scheme: ColorScheme) -> Color {
@@ -1179,46 +1062,6 @@ enum SolidWindowPalette {
 
     static func generatedFileTableGridBorder(_ scheme: ColorScheme) -> Color {
         scheme == .dark ? Color.white.opacity(0.09) : Color.black.opacity(0.08)
-    }
-
-    /// Xcode-inspired syntax colors calibrated for light (`#EAEAEA`) and lifted dark (`#313131`) preview surfaces.
-    enum CodePreviewTokenRole: Sendable, Hashable {
-        case plain, comment, string, number, keyword, type, function, attribute, property, inserted, deleted, meta
-    }
-
-    static func codePreviewColor(for role: CodePreviewTokenRole, scheme: ColorScheme) -> Color {
-        let dark = scheme == .dark
-        switch role {
-        case .plain: return dark ? srgb(0xECEEF2) : srgb(0x1C1F24)
-        case .comment: return dark ? srgb(0x94A0AD) : srgb(0x636E7B)
-        case .string: return dark ? srgb(0x8CE09A) : srgb(0x1A7F37)
-        case .number: return dark ? srgb(0xE5D47A) : srgb(0x1C00CF)
-        case .keyword: return dark ? srgb(0xFF7AB2) : srgb(0x9B2393)
-        case .type: return dark ? srgb(0x6CE0FF) : srgb(0x0A5885)
-        case .function: return dark ? srgb(0xC39BFF) : srgb(0x6639BA)
-        case .attribute: return dark ? srgb(0xFFA657) : srgb(0x8A6300)
-        case .property: return dark ? srgb(0x82CCF0) : srgb(0x0E639C)
-        case .inserted: return dark ? srgb(0x75DC8A) : srgb(0x1A7F37)
-        case .deleted: return dark ? srgb(0xFF8B82) : srgb(0xB3261E)
-        case .meta: return dark ? srgb(0xC39BFF) : srgb(0x6639BA)
-        }
-    }
-
-    /// Surface fill for non-key ReminderBanner action capsules.
-    static func bannerButtonFill(_ scheme: ColorScheme, prominent: Bool, hovered: Bool) -> Color {
-        if prominent {
-            return scheme == .dark
-                ? Color.white.opacity(hovered ? 0.98 : 0.90)
-                : gray(hovered ? 0x2E : 0x1A, alpha: 0.92)
-        }
-        return scheme == .dark
-            ? Color.white.opacity(hovered ? 0.14 : 0.08)
-            : Color.black.opacity(hovered ? 0.09 : 0.055)
-    }
-
-    /// Hairline border for non-key ReminderBanner action capsules.
-    static func bannerButtonBorder(_ scheme: ColorScheme, prominent: Bool) -> Color {
-        prominent ? .clear : composerSurfaceBorder(scheme)
     }
 
     /// Subtle outer border for borderless solid windows so edges stay defined over similar desktops.

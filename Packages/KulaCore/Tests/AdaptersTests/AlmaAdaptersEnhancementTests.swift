@@ -1,7 +1,6 @@
 import Contracts
 import Foundation
 import LocalStore
-import Memory
 import Testing
 import ToolService
 @testable import Adapters
@@ -18,7 +17,7 @@ struct AlmaAdaptersEnhancementTests {
 
     @Test func nativeToolsRegistersBackgroundMenuToolsWithExpectedPolicies() {
         let native = NativeTools(notesFolders: { [] })
-        let defs = Dictionary(uniqueKeysWithValues: native.adapters(memory: nil).map { ($0.definition.name, $0.definition) })
+        let defs = Dictionary(uniqueKeysWithValues: native.adapters().map { ($0.definition.name, $0.definition) })
 
         let search = defs["app_menu_search"]
         #expect(search?.effect == .read)
@@ -68,18 +67,6 @@ struct AlmaAdaptersEnhancementTests {
         }
     }
 
-    // MARK: - 2. MemorySearchTool Bilingual Retrieval Hint
-
-    @Test func memorySearchToolSchemaIncludesBilingualRetrievalHint() {
-        let folder = MemoryFolder(root: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))
-        let tool = MemorySearchTool(folder)
-        let desc = tool.definition.inputSchema["properties"]?["query"]?["description"]?.stringValue ?? ""
-        #expect(desc == CoreLocalization.text("memory.search.query"))
-        let hint = CoreLocalization.text("memory.search.query", language: "zh-Hans")
-        #expect(hint.contains("原语言") && hint.contains("英文"))
-        #expect(!hint.contains("归一化"))
-    }
-
     // MARK: - 3. Calendar Midnight Boundary Overlap & Inclusive Local Day Span
 
     @Test func calendarOverlapAndLocalDaySpanHandleMidnightBoundariesAccurately() throws {
@@ -123,13 +110,10 @@ struct AlmaAdaptersEnhancementTests {
         let (store, root) = try makeStore()
         defer { try? FileManager.default.removeItem(at: root) }
 
-        let memory = MemoryFolder(root: root.appending(path: "memory"))
-        try memory.add("User's favorite drink is green tea", section: "Preferences")
-
         let config = AskyBuiltinToolsConfig(store: store)
         let service = ToolService(
             store: store,
-            policy: { PolicySnapshot(enabledSources: [.notepad, .snippets, .memory]) },
+            policy: { PolicySnapshot(enabledSources: [.notepad, .snippets]) },
             presenter: { _ in .approved }
         )
         await service.register(NotepadCreateTool(config))
@@ -137,7 +121,6 @@ struct AlmaAdaptersEnhancementTests {
         await service.register(NotepadAppendTool(config))
         await service.register(SnippetsCreateTool(config))
         await service.register(SnippetsUpdateTool(config))
-        await service.register(MemoryCorrectTool(memory))
 
         let origin = CallerOrigin.agent(sessionID: "diff-session")
 
@@ -188,16 +171,5 @@ struct AlmaAdaptersEnhancementTests {
         #expect(updatedSnippet.status == .completed)
         #expect(updatedSnippet.readback?["before"]?.stringValue == "Hello old")
         #expect(updatedSnippet.readback?["after"]?.stringValue == "Hello new")
-
-        // 3) memory_correct
-        let correctedMemory = await service.submit(ActionRequest(
-            tool: "memory_correct",
-            arguments: ["old": "User's favorite drink is green tea", "content": "User's favorite drink is oat latte"],
-            origin: origin,
-            intent: .explicitRequest
-        ))
-        #expect(correctedMemory.status == .completed)
-        #expect(correctedMemory.readback?["before"]?.stringValue?.contains("green tea") == true)
-        #expect(correctedMemory.readback?["after"]?.stringValue?.contains("oat latte") == true)
     }
 }

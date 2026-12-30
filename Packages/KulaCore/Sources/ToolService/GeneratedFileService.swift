@@ -4,10 +4,12 @@ import Foundation
 import PDFKit
 import UniformTypeIdentifiers
 
-/// Explicit user-initiated actions on AI-generated files: save copy, copy text content,
+/// Explicit user-initiated actions on previewed files: save copy, copy text content,
 /// drag out to Finder/other apps, and open with the system default application.
 @MainActor
 public enum GeneratedFileService {
+    nonisolated private static let maxFileBytes = 50 * 1024 * 1024
+
     /// Opens an `NSSavePanel` defaulting to `~/Downloads` and atomically copies the file to the chosen path.
     @discardableResult
     public static func saveCopy(
@@ -61,7 +63,7 @@ public enum GeneratedFileService {
     public static func extractCopyableText(of url: URL) -> String? {
         guard let info = try? url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .ubiquitousItemDownloadingStatusKey]),
               info.isRegularFile == true, info.ubiquitousItemDownloadingStatus != .notDownloaded,
-              let size = info.fileSize, size <= ComposerAttachmentService.maxFileBytes else { return nil }
+              let size = info.fileSize, size <= maxFileBytes else { return nil }
         let ext = url.pathExtension.lowercased()
         if ext == "pdf" {
             guard let doc = PDFDocument(url: url) else { return nil }
@@ -81,29 +83,6 @@ public enum GeneratedFileService {
         guard var text = String(data: data, encoding: encoding), !text.utf8.contains(0) else { return nil }
         if text.hasPrefix("\u{FEFF}") { text.removeFirst() }
         return text
-    }
-
-    /// Creates an `NSItemProvider` that allows dragging the generated file directly onto Desktop, Finder, Mail, or chat apps.
-    public static func dragItemProvider(for url: URL, fileName: String? = nil) -> NSItemProvider {
-        guard FileManager.default.fileExists(atPath: url.path) else { return NSItemProvider() }
-        let provider = NSItemProvider()
-        provider.suggestedName = (fileName?.isEmpty == false) ? fileName! : url.lastPathComponent
-        let fileURLData = Data(url.absoluteString.utf8)
-        provider.registerDataRepresentation(forTypeIdentifier: UTType.fileURL.identifier, visibility: .all) { completion in
-            completion(fileURLData, nil)
-            return nil
-        }
-        if let type = UTType(filenameExtension: url.pathExtension) {
-            provider.registerFileRepresentation(
-                forTypeIdentifier: type.identifier,
-                fileOptions: [],
-                visibility: .all
-            ) { completion in
-                completion(url, false, nil)
-                return nil
-            }
-        }
-        return provider
     }
 
     public static let blockedAutoOpenExtensions: Set<String> = [
@@ -130,32 +109,4 @@ public enum GeneratedFileService {
         return NSWorkspace.shared.open(url)
     }
 
-    /// Prompts the user to pick a directory for storing AI-generated files.
-    public static func chooseOutputDirectory(initial: URL) async -> URL? {
-        let panel = NSOpenPanel()
-        panel.title = CoreLocalization.text("选择生成文件目录")
-        panel.message = CoreLocalization.text("选择 AI 生成文件的默认保存文件夹")
-        panel.prompt = CoreLocalization.text("选择")
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.canCreateDirectories = true
-        panel.resolvesAliases = true
-        if FileManager.default.fileExists(atPath: initial.path) {
-            panel.directoryURL = initial
-        } else {
-            let parent = initial.deletingLastPathComponent()
-            if FileManager.default.fileExists(atPath: parent.path) {
-                panel.directoryURL = parent
-            }
-        }
-        return await panel.presentSheetOrModal() == .OK ? panel.url?.standardizedFileURL : nil
-    }
-
-    /// Opens the configured generated-files directory in Finder, creating it first if needed.
-    @discardableResult
-    public static func openOutputDirectory(_ url: URL) -> Bool {
-        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return NSWorkspace.shared.open(url)
-    }
 }

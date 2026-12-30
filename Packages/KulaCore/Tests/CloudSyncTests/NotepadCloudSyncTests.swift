@@ -39,7 +39,6 @@ struct NotepadCloudSyncTests {
             isEnabled: true,
             syncNotepad: true,
             syncSnippets: false,
-            syncMemory: false,
             syncSettings: false
         )
         await coordA.updatePreferences(prefs)

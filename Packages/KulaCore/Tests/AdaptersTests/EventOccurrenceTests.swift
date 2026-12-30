@@ -171,7 +171,7 @@ private struct FixtureOccurrenceSource: EventOccurrenceSource {
     }
 
     @Test func updateAndDeleteAcceptAnOccurrenceArgument() throws {
-        let tools = NativeTools(notesFolders: { [] }).adapters(memory: nil)
+        let tools = NativeTools(notesFolders: { [] }).adapters()
         for name in ["calendar_update_event", "calendar_delete_event"] {
             let definition = try #require(tools.first { $0.definition.name == name }?.definition)
             #expect(definition.inputSchema["properties"]?["occurrence"] != nil, Comment(rawValue: name))

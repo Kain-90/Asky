@@ -3,13 +3,6 @@ import SwiftUI
 import Theme
 import ToolService
 
-struct ChatBubbleContextActions {
-    let copy: () -> Void
-    let copyFullTurn: (() -> Void)?
-    let reply: () -> Void
-    let share: () -> Void
-}
-
 enum ChatTextSelection {
     static func attributes(for scheme: ColorScheme) -> [NSAttributedString.Key: Any] {
         [
@@ -19,40 +12,23 @@ enum ChatTextSelection {
     }
 }
 
-private struct ChatQuoteActionKey: EnvironmentKey {
-    static var defaultValue: ((String) -> Void)? { nil }
-}
 private struct ChatCopyFeedbackActionKey: EnvironmentKey {
     static var defaultValue: (() -> Void)? { nil }
 }
-private struct ChatBubbleContextActionsKey: EnvironmentKey {
-    static var defaultValue: ChatBubbleContextActions? { nil }
-}
 extension EnvironmentValues {
-    var chatQuoteAction: ((String) -> Void)? {
-        get { self[ChatQuoteActionKey.self] }
-        set { self[ChatQuoteActionKey.self] = newValue }
-    }
     var chatCopyFeedbackAction: (() -> Void)? {
         get { self[ChatCopyFeedbackActionKey.self] }
         set { self[ChatCopyFeedbackActionKey.self] = newValue }
-    }
-    var chatBubbleContextActions: ChatBubbleContextActions? {
-        get { self[ChatBubbleContextActionsKey.self] }
-        set { self[ChatBubbleContextActionsKey.self] = newValue }
     }
 }
 extension NSAttributedString.Key {
     static let chatSelectionText = NSAttributedString.Key("AskySelectionText")
 }
 
-/// Attachment glyphs retain readable source when copied or quoted.
+/// Attachment glyphs retain readable source when copied.
 class ChatSelectableTextView: NSTextView {
-    var quoteAction: ((String) -> Void)?
     var copyFeedbackAction: (() -> Void)?
-    var contextActions: ChatBubbleContextActions?
     weak var selectionGroup: ChatSelectionGroup?
-    private var selectionMenu: ChatSelectionMenu?
 
     var selectedContent: String { selectionGroup?.selectedText ?? localSelectedContent }
 
@@ -122,84 +98,6 @@ class ChatSelectableTextView: NSTextView {
         if MessageClipboard.copy(selectedContent) { copyFeedbackAction?() }
     }
 
-    override func menu(for event: NSEvent) -> NSMenu? {
-        guard contextActions != nil else { return super.menu(for: event) }
-        selectionMenu?.close(clearSelection: false)
-        let menu = NSMenu()
-        let hasSelection = !selectedContent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        if hasSelection {
-            let copySelection = NSMenuItem(
-                title: NSLocalizedString("复制选中内容", comment: ""),
-                action: #selector(copy(_:)),
-                keyEquivalent: ""
-            )
-            copySelection.target = self
-            menu.addItem(copySelection)
-            if quoteAction != nil {
-                let quoteSelection = NSMenuItem(
-                    title: NSLocalizedString("添加到对话", comment: ""),
-                    action: #selector(performQuoteSelection(_:)),
-                    keyEquivalent: ""
-                )
-                quoteSelection.target = self
-                menu.addItem(quoteSelection)
-            }
-            menu.addItem(.separator())
-        }
-        let copyItem = NSMenuItem(
-            title: NSLocalizedString("复制", comment: ""),
-            action: #selector(performBubbleCopy(_:)),
-            keyEquivalent: ""
-        )
-        copyItem.target = self
-        menu.addItem(copyItem)
-        if contextActions?.copyFullTurn != nil {
-            let copyTurn = NSMenuItem(title: NSLocalizedString("复制整轮回复", comment: ""),
-                                      action: #selector(performFullTurnCopy(_:)), keyEquivalent: "")
-            copyTurn.target = self
-            menu.addItem(copyTurn)
-        }
-
-        let replyItem = NSMenuItem(
-            title: NSLocalizedString("回复消息", comment: ""),
-            action: #selector(performBubbleReply(_:)),
-            keyEquivalent: ""
-        )
-        replyItem.target = self
-        menu.addItem(replyItem)
-
-        let shareItem = NSMenuItem(
-            title: NSLocalizedString("分享回复", comment: ""),
-            action: #selector(performBubbleShare(_:)),
-            keyEquivalent: ""
-        )
-        shareItem.target = self
-        menu.addItem(shareItem)
-        return menu
-    }
-
-    @objc private func performQuoteSelection(_ sender: Any?) {
-        let content = selectedContent
-        guard !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        quoteAction?(content)
-    }
-
-    @objc private func performBubbleCopy(_ sender: Any?) {
-        contextActions?.copy()
-    }
-
-    @objc private func performFullTurnCopy(_ sender: Any?) {
-        contextActions?.copyFullTurn?()
-    }
-
-    @objc private func performBubbleReply(_ sender: Any?) {
-        contextActions?.reply()
-    }
-
-    @objc private func performBubbleShare(_ sender: Any?) {
-        contextActions?.share()
-    }
-
     override func cursorUpdate(with event: NSEvent) {
         guard !ActionArrowCursor.applyIfCovered(event, in: window) else { return }
         super.cursorUpdate(with: event)
@@ -211,175 +109,19 @@ class ChatSelectableTextView: NSTextView {
     }
 
     override func selectAll(_ sender: Any?) {
-        if let selectionGroup { selectionGroup.selectAll(); showSelectionMenu() }
+        if let selectionGroup { selectionGroup.selectAll() }
         else { super.selectAll(sender) }
     }
 
     override func mouseDown(with event: NSEvent) {
-        selectionMenu?.close(clearSelection: false)
         if selectionGroup?.trackDrag(from: self, event: event) == true { return }
         selectionGroup?.clear(except: self)
         super.mouseDown(with: event)
-        showSelectionMenu()
     }
 
     override func keyDown(with event: NSEvent) {
-        selectionMenu?.close(clearSelection: event.keyCode == 53)
         if event.keyCode == 53 { selectionGroup?.clear(); return }
         if !event.modifierFlags.contains(.command) { selectionGroup?.clear(except: self) }
         super.keyDown(with: event)
-        if event.keyCode != 53 { showSelectionMenu() }
-    }
-
-    func showSelectionMenu() {
-        selectionMenu?.close(clearSelection: false)
-        guard quoteAction != nil, !selectedContent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        let menu = ChatSelectionMenu(textView: self)
-        selectionMenu = menu
-        menu.show()
-    }
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        if window == nil { selectionMenu?.close(); selectionMenu = nil }
-    }
-}
-
-@MainActor
-final class ChatSelectionMenu {
-    private static weak var active: ChatSelectionMenu?
-    static var copyToClipboard: (String) -> Bool = { MessageClipboard.copy($0) }
-    let panel = SurfacePanel()
-    private weak var textView: ChatSelectableTextView?
-    private var monitor: Any?
-    private var resignObserver: NSObjectProtocol?
-    private var activated = false
-
-    init(textView: ChatSelectableTextView) { self.textView = textView }
-
-    func show() {
-        guard let textView, let parent = textView.window, let manager = textView.layoutManager,
-              let container = textView.textContainer, let screen = parent.screen else { return }
-        let range = textView.selectedRange()
-        let glyphs = manager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
-        var rect = manager.boundingRect(forGlyphRange: glyphs, in: container)
-        rect.origin.x += textView.textContainerOrigin.x
-        rect.origin.y += textView.textContainerOrigin.y
-        rect = rect.intersection(textView.visibleRect)
-        guard !rect.isEmpty else { return }
-        if let active = Self.active {
-            let sameGroup = textView.selectionGroup != nil && active.textView?.selectionGroup === textView.selectionGroup
-            active.close(clearSelection: !sameGroup)
-        }
-        Self.active = self
-        let selection = textView.selectedContent
-        let action = textView.quoteAction
-        let copyFeedback = textView.copyFeedbackAction
-        let content = ChatSelectionActions(copy: { [weak self] in
-            guard let self, !self.activated else { return }
-            if Self.copyToClipboard(selection) {
-                self.activated = true
-                self.close()
-                copyFeedback?()
-            }
-        }, quote: { [weak self] in
-            guard let self, !self.activated else { return }
-            self.activated = true
-            self.close()
-            action?(selection)
-        })
-        let size = SurfacePanel.fittingSize(of: content, maxWidth: 320)
-        let host = FirstMouseHostingView(rootView: content)
-        host.sizingOptions = []
-        host.frame = NSRect(origin: .zero, size: size)
-        // Keep system shadow on both Liquid Glass and legacy material so the floating pill separates from chat content.
-        panel.hasShadow = true
-        panel.setContentSize(size)
-        panel.contentView = WindowSurface.glassContentView(host, cornerRadius: size.height / 2)
-        if let surface = panel.contentView { WindowSurface.updateCorners(of: surface, radius: size.height / 2, circular: true) }
-        panel.invalidateShadow()
-        panel.appearance = parent.effectiveAppearance
-        let anchor = parent.convertToScreen(textView.convert(rect, to: nil))
-        let limits = screen.visibleFrame.intersection(parent.frame).insetBy(dx: 8, dy: 8)
-        var y = anchor.maxY + 6
-        if y + size.height > limits.maxY { y = anchor.minY - size.height - 6 }
-        let x = min(max(anchor.midX - size.width / 2, limits.minX), limits.maxX - size.width)
-        panel.setFrameOrigin(NSPoint(x: x, y: max(limits.minY, y)))
-        parent.addChildWindow(panel, ordered: .above)
-        panel.matchesActiveAppearance = parent.isKeyWindow
-        panel.orderFront(nil)
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .scrollWheel, .keyDown]) { [weak self] event in
-            guard let self else { return event }
-            if ScreenshotSelectionOverlaySession.isOverlayVisible { return event }
-            if event.type == .keyDown {
-                if event.keyCode == 53 { self.close(); return nil }
-                // Let the text responder process shortcuts/Shift-arrows before changing its range.
-                return event
-            }
-            if event.window !== self.panel {
-                let insideText = event.type != .scrollWheel && event.window === self.textView?.window
-                    && self.textView.map { $0.bounds.contains($0.convert(event.locationInWindow, from: nil)) } == true
-                let insideSelection = event.type == .rightMouseDown && event.window === self.textView?.window
-                    && self.textView?.selectionGroup?.orderedViews.contains {
-                        $0.selectedRange().length > 0 && $0.bounds.contains($0.convert(event.locationInWindow, from: nil))
-                    } == true
-                self.close(clearSelection: !insideText && !insideSelection)
-            }
-            return event
-        }
-        resignObserver = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification,
-            object: parent, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    guard !ScreenshotSelectionOverlaySession.isOverlayVisible else { return }
-                    self?.close()
-                }
-            }
-    }
-
-    func close(clearSelection: Bool = true) {
-        if Self.active === self { Self.active = nil }
-        if clearSelection, let textView {
-            textView.selectionGroup?.clear()
-            let location = min(textView.selectedRange().location, (textView.string as NSString).length)
-            textView.setSelectedRange(NSRange(location: location, length: 0))
-            textView.needsDisplay = true
-        }
-        if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
-        if let resignObserver { NotificationCenter.default.removeObserver(resignObserver); self.resignObserver = nil }
-        panel.remove()
-    }
-}
-
-private struct ChatSelectionActions: View {
-    let copy: () -> Void
-    let quote: () -> Void
-
-    var body: some View {
-        HStack(spacing: 2) {
-            Button(action: copy) {
-                Label { Text("复制") } icon: { Image("ChatCopy").resizable().frame(width: 14, height: 14) }
-                    .padding(.horizontal, 10).frame(height: 30)
-            }
-            .buttonStyle(ChatSelectionActionStyle())
-            Button(action: quote) {
-                Label { Text("添加到对话") } icon: { Image(mingCute: "bubble.left", size: 14) }
-                    .padding(.horizontal, 10).frame(height: 30)
-            }
-            .buttonStyle(ChatSelectionActionStyle())
-        }
-        .font(.system(size: 13)).foregroundStyle(ThemeColor.kText)
-        .padding(4)
-        .windowSurfaceBackground(in: Capsule())
-        .glassHoverFeedback(in: Capsule(), illumination: false)
-    }
-}
-
-/// Unified flat capsule hover and subtle press-down scale for selection pill actions.
-private struct ChatSelectionActionStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .contentShape(Capsule())
-            .glassHoverFeedback(in: Capsule())
-            .buttonPressScale(configuration.isPressed)
     }
 }

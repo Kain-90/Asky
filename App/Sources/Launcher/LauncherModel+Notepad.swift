@@ -67,7 +67,7 @@ enum NotepadSearchGroup: Equatable, Sendable {
 }
 
 enum NotepadSearchOperation: String, CaseIterable {
-    case create, pin, copyMarkdown, copyText, copyLink, addToChat, delete
+    case create, pin, copyMarkdown, copyText, copyLink, delete
 
     var shortcut: LauncherActionShortcut {
         switch self {
@@ -76,7 +76,6 @@ enum NotepadSearchOperation: String, CaseIterable {
         case .copyMarkdown: .init(code: UInt32(kVK_ANSI_M), modifiers: UInt32(cmdKey | shiftKey), label: "⇧⌘ M")
         case .copyText: .init(code: UInt32(kVK_ANSI_T), modifiers: UInt32(cmdKey | optionKey), label: "⌥⌘ T")
         case .copyLink: .init(code: UInt32(kVK_ANSI_D), modifiers: UInt32(cmdKey | shiftKey), label: "⇧⌘ D")
-        case .addToChat: .init(code: UInt32(kVK_ANSI_J), modifiers: UInt32(cmdKey), label: "⌘ J")
         case .delete: .init(code: UInt32(kVK_ANSI_X), modifiers: UInt32(controlKey), label: "⌃ X")
         }
     }
@@ -98,8 +97,6 @@ enum NotepadSearchOperation: String, CaseIterable {
             title = "复制纯文本"; icon = "doc.text"; table = .notepad; group = .copy
         case .copyLink:
             title = "复制笔记链接"; icon = "link"; table = .notepad; group = .copy
-        case .addToChat:
-            title = "添加到 AI 对话"; icon = "sparkles"; table = .notepad; group = .configure
         case .delete:
             title = "删除笔记"; icon = "trash"; table = .notepad; group = .destructive
         }
@@ -175,9 +172,6 @@ extension LauncherModel {
             operations += [.copyMarkdown, .copyText]
         }
         operations.append(.copyLink)
-        if !note.content.isEmpty {
-            operations.append(.addToChat)
-        }
         operations.append(.delete)
         return operations
     }
@@ -222,14 +216,6 @@ extension LauncherModel {
             if transientCopier(url.absoluteString) {
                 onHide()
                 showToast(L10n.text("已复制链接"), kind: .success)
-            }
-        case .addToChat:
-            guard !note.content.isEmpty else { return }
-            onHide()
-            if let handler = app.notepadModel.onAddToChat {
-                handler(note.content)
-            } else {
-                onAskAI(note.content)
             }
         case .delete:
             let previousSelection = selection

@@ -34,7 +34,6 @@ struct CommandLinkDispatcher {
     var openNotepad: ((NotepadCommand) async -> OpenRouteOutcome)?
     var runScreenshot: ((ScreenshotCommand) async -> OpenRouteOutcome)?
     var settingsVisible: () -> Bool = { false }
-    var chatVisible: () -> Bool = { false }
     var restoreRoom: ((WindowRoom) async -> OpenRouteOutcome)?
     let performWindowCommand: (WindowTilingCommandID) async -> OpenRouteOutcome
 
@@ -92,12 +91,6 @@ struct CommandLinkDispatcher {
         guard !Task.isCancelled else { throw CancellationError() }
         let key = command.key(for: url)
         guard Self.requiresConsent(link), grants.labels[key] == nil else { return command }
-        // A fresh in-chat decision covers only its exact built-in command. Never create
-        // a reusable link grant or skip consent for a mutable external target.
-        if link.kind == .command, link.query == nil, let raw = ToolAccess.confirmedFeatureURL,
-           case .success(let approved) = AskyURLRoute.parse(raw), approved.commandLink == link {
-            return command
-        }
         let response = await request(command.title, url, link.query)
         guard response == .alertSecondButtonReturn || response == .alertThirdButtonReturn else { return nil }
         guard model.activeForm == nil, !model.isConfirmingPluginCommand,
@@ -180,12 +173,6 @@ struct CommandLinkDispatcher {
                 model.publish()
                 return shown(launcher.isVisible && model.filter == .files)
             }
-        case .aiExtension:
-            guard let item = AICapabilitiesLauncherDomain.entries(in: model).first(where: { $0.id == id }) else { return nil }
-            return Command(item.askTitle) {
-                launcher.showSearch(query: item.handleDisplay + (text.isEmpty ? "" : " " + text))
-                return shown(launcher.isVisible)
-            }
         case .windowCommand:
             guard app.preferences.windowManagementEnabled, let item = WindowTilingCatalog.command(rawValue: id),
                   preferences.isWindowCommandVisibleInLauncher(item.id) else { return nil }
@@ -237,14 +224,6 @@ struct CommandLinkDispatcher {
             let title = L10n.text(item.titleKey, table: .systemSettings)
             return Command(title) {
                 return shown(model.executeSystemSetting(row(link.kind.rawValue, id, title), fromLink: !launcher.isVisible))
-            }
-        case .quickAction:
-            guard let action = preferences.quickActions.active(id) else { return nil }
-            return Command(action.title, revision: action) {
-                app.quickActionRunner.dismiss()
-                let target = launcher.isVisible ? model.snippetPasteTarget : ClipboardPasteTarget.capture()
-                model.runQuickAction(id: id, target: target)
-                return await app.quickActionRunner.presentationOutcome()
             }
         case .contact:
             guard model.canAccessContacts, text.isEmpty else { return nil }
@@ -429,13 +408,6 @@ struct CommandLinkDispatcher {
                     return shown(launcher.isVisible && model.activeForm != nil)
                 }
             }
-            if id == "newChat" {
-                guard text.isEmpty else { return nil }
-                return Command(title) {
-                    model.onOpenNewChat?()
-                    return shown(chatVisible())
-                }
-            }
             if id == "clipboard" {
                 return Command(title) {
                     launcher.showClipboard(query: text.isEmpty ? nil : text, scope: .all, openedDirectly: true)
@@ -464,7 +436,7 @@ struct CommandLinkDispatcher {
                 guard text.isEmpty else { return nil }
                 return Command(title) {
                     if let runScreenshot { return await runScreenshot(screenshotCommand) }
-                    model.onExecuteScreenshot?(screenshotCommand, false, nil)
+                    model.onExecuteScreenshot?(screenshotCommand, false)
                     return .pending
                 }
             }
@@ -481,7 +453,7 @@ struct CommandLinkDispatcher {
                     return await performWindowCommand(id == "windowPreviousDisplay" ? .previousDisplay : .nextDisplay)
                 }
             }
-            guard id == "link" || id == "ai" else { return nil }
+            guard id == "link" else { return nil }
             return scopedCommand(id, title, text)
         }
         guard let preset = KeywordCommand.builtIn.first(where: { $0.keyword == id }),
@@ -493,7 +465,7 @@ struct CommandLinkDispatcher {
         return Command(title) {
             launcher.showCommand(query: "")
             model.enterScopedCommand(id, query: text)
-            let active = id == "ai" ? model.isAIScope : id == "link" ? model.isLinkScope : model.inputState.command != nil
+            let active = id == "link" ? model.isLinkScope : model.inputState.command != nil
             return shown(launcher.isVisible && active)
         }
     }

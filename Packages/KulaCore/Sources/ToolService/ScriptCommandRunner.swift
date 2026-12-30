@@ -28,7 +28,7 @@ public enum ScriptCommandRunner {
     public static func run(_ item: ScriptCommand, argument: String? = nil, timeout: TimeInterval = 30) async throws -> Output {
         guard item.isEnabled, item.isValid, !item.requiresArgument || argument != nil,
               argument?.utf8.contains(0) != true else { throw ToolError(.invalidArguments, CoreLocalization.text("快捷脚本或参数无效")) }
-        await LocalAIProcess.loadLoginPath.value
+        await LoginShellPath.load.value
         let control = PluginProcessControl()
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
@@ -53,7 +53,7 @@ public enum ScriptCommandRunner {
         let path = (item.workingDirectory ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let cwd = path.isEmpty ? home : URL(filePath: (path as NSString).expandingTildeInPath, directoryHint: .isDirectory, relativeTo: home).absoluteURL
         var env = TerminalRunner.sanitizedEnvironment()
-        env["PATH"] = LocalAIProcess.searchPath.joined(separator: ":")
+        env["PATH"] = TerminalRunner.searchPath.joined(separator: ":")
         var command = item.interpreter.rawValue.split(separator: " ").map(String.init)
         if item.script.hasPrefix("#!") {
             // Let the kernel interpret the exact shebang, including env -S and interpreter flags.

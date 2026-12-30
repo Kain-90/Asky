@@ -22,7 +22,6 @@ struct CommandsAndAliasesExtensionDescriptor: SettingsExtensionDescriptor {
             return ("\(featureCrumb) › \(SettingsTab.calendar.title)", SettingsTab.calendar.iconAsset)
         }
         switch id {
-        case "newChat": return (SettingsTab.agent.title, SettingsTab.agent.iconAsset)
         case "clipboard":
             return ("\(featureCrumb) › \(SettingsTab.clipboard.title)", SettingsTab.clipboard.iconAsset)
         case "files":
@@ -45,7 +44,7 @@ struct CommandsAndAliasesExtensionDescriptor: SettingsExtensionDescriptor {
             return ("\(launcherCrumb) › \(SettingsTab.systemSettings.title)", SettingsTab.systemSettings.iconAsset)
         case "colorPicker", "colorHistory":
             return ("\(featureCrumb) › \(SettingsTab.colorPicker.title)", SettingsTab.colorPicker.iconAsset)
-        case "screenshotArea", "screenshotFullScreen", "screenshotScroll", "screenshotOCR", "screenshotPin", "screenshotAskAI":
+        case "screenshotArea", "screenshotFullScreen", "screenshotScroll", "screenshotOCR", "screenshotPin":
             return ("\(featureCrumb) › \(SettingsTab.screenshot.title)", SettingsTab.screenshot.iconAsset)
         case "bookmark", "tabs", "browserHistory":
             return ("\(featureCrumb) › \(SettingsTab.chrome.title)", SettingsTab.chrome.iconAsset)

@@ -3,8 +3,6 @@ import Foundation
 /// FIFO permits. A research job owns one subagent slot and borrows leaf slots
 /// only while executing a model step or tool. Never acquire in reverse order.
 public actor ConcurrencyLimiter {
-    public static let globalSubagentSlots = ConcurrencyLimiter(limit: 4)
-    public static let globalLeafExecutionSlots = ConcurrencyLimiter(limit: 4)
 
     private struct Waiter {
         let id: UUID

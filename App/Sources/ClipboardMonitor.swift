@@ -199,7 +199,6 @@ final class ClipboardMonitor {
             }
             lastCleanup = now
         }
-        guard !ClipboardAccess.isCopyingSelection else { return }
         let changeCount = pasteboard.changeCount
         if changeCount != lastChange { lastActivity = now }
         if recording { schedule(idle: now.timeIntervalSince(lastActivity) >= 30) }

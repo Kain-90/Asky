@@ -8,10 +8,8 @@ public struct AskyCommandLink: Equatable, Sendable {
         case windowRoom = "window-room"
         case systemAction = "system-action"
         case systemSetting = "system-setting"
-        case quickAction = "quick-action"
         case shortcut, application
         case shortcutID = "shortcut-id"
-        case aiExtension = "ai-extension"
         case quicklinkSelection = "quicklink-selection"
         case fileSearch = "file-search"
     }

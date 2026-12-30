@@ -58,7 +58,6 @@ extension ConfigurationBackupService {
         reserve(app.uiPlugins.flatMap(\.availableCommands).compactMap(\.command.keyword))
         reserve(preferences.quicklinks.compactMap(\.normalizedKeyword))
         reserve(preferences.windowRooms.compactMap(\.keyword))
-        reserve(preferences.quickActions.actions.map(\.alias))
         reserve(AppModel.searchCommands.map { app.commandKeyword($0.0) })
         reserve(app.keywords.commands.map(\.keyword) + [app.settings.terminalCommandKeyword])
         for map in [preferences.windowCommandAliases, preferences.settingsPageAliases, preferences.systemActionAliases,

@@ -144,7 +144,7 @@ private struct ChatCardHeaderIconButton: View {
         .onHover { hovered = $0 }
         .help(help)
         .accessibilityLabel(help)
-        .chatCardAccessibility(item.identifier, action: perform)
+        .accessibilityIdentifier(item.identifier)
         .task(id: feedbackID) {
             guard feedbackID != nil else { return }
             try? await Task.sleep(for: .milliseconds(900))

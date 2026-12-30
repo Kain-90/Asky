@@ -64,21 +64,10 @@ struct SettingsView: View {
                  .windows, .snippets, .notepad, .calendar, .contacts, .chrome, .colorPicker, .screenshot, .systemActions, .systemSettings, .commands, .apps, .builtIn, .quicklinks, .scriptCommands, .shortcutAliases:
                 SettingsFeatureStack(app: app, tab: tab)
                     .id(tab)
-            case .quickActions:
-                QuickActionsSettingsView(app: app)
             case .settingsPages:
                 SettingsPageCommandsView(app: app)
-            case .model:
-                ModelSettingsView(app: app)
-            case .voiceInput:
-                VoiceInputSettingsView(app: app)
-            case .agent:
-                AgentSettingsView(app: app)
-            case .aiCapabilities:
-                AICapabilitiesSettingsView(app: app)
-            case .dataAndMCP, .mcp:
-                DataAndMCPSettingsView(app: app)
-                    .id(tab)
+            case .mcp:
+                MCPSettingsView(app: app)
             case .usage:
                 UsageSettingsView(store: app.store)
             case .backup:

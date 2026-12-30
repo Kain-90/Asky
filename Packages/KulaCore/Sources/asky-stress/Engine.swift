@@ -1,5 +1,4 @@
 import Foundation
-import AgentHost
 import Contracts
 import Search
 import LocalStore
@@ -21,10 +20,9 @@ enum Engine {
         switch run.suite {
         case "clipboard": try await run.clipboard()
         case "launcher": try await run.launcher()
-        case "agent":
-            try await run.agent()
-            try await run.concurrentAgent()
-        case "files": try await run.files()
+        case "files":
+            try await run.files()
+            try await run.highlight()
         case "storage":
             try await run.storage()
             try await run.syncStorage()
@@ -118,7 +116,7 @@ extension StressRun {
                               details: [:]))
     }
 
-    func agent() async throws {
+    func highlight() async throws {
         let languages: [(SyntaxLanguage, String)] = [
             (.swift, "let result = run(value: 42) // note\n"),
             (.json, "{\"value\":123,\"enabled\":true},\n"),
@@ -133,30 +131,5 @@ extension StressRun {
                 }
             }
         }
-        let db = try LocalStore(root: root)
-        let id = try StressFixtures.conversation(db, full: full)
-        let store = ConversationStore(db)
-        let history = ConversationHistoryService(store: db)
-        let messages: [JSONValue] = store.messages(conversationID: id, limit: 1000).map {
-            ["role": .string($0.role), "content": .string($0.text)]
-        }
-        guard messages.count >= 500 else { throw StressFailure("Incomplete history") }
-        try await engine("messages", count: full ? 30 : 4) { _ in
-            store.messages(conversationID: id, limit: 1000).count
-        }
-        try await engine("compact", count: full ? 30 : 3) { _ in
-            let input = NativeContextCompactor.projectForRequest(messages)
-            guard NativeContextCompactor.shouldCompact(messages: input, lastPromptTokens: nil),
-                  let plan = NativeContextCompactor.splitPlan(for: input)
-            else { throw StressFailure("Expected compaction") }
-            return NativeContextCompactor.prepareCompactionInput(input).count +
-                NativeContextCompactor.applySummary("summary", to: input, plan: plan).count
-        }
-        let probe = StressProbe(ping: false)
-        let start = Tick.now
-        let deleted = try await history.cleanup(retention: .sevenDays, now: Date().addingTimeInterval(864000))
-        let duration = elapsed(start)
-        guard deleted.deletedIDs.contains(id) else { throw StressFailure("History cleanup") }
-        rows.append(try await probe.finish("historyCleanup", [duration]))
     }
 }

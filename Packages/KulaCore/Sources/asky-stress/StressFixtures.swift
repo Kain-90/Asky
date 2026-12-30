@@ -85,42 +85,6 @@ enum StressFixtures {
     static let keys = ["p", "pr", "pro", "proj", "pro", "pr", "c", "cq", "chong", "chongqing",
                        "yh", "yinhang", "重庆", "重庆p", "重庆pro🚀", String(repeating: "x", count: 500), "project"]
 
-    static let markdown = """
-    ## Project 重庆 🚀
-
-    **Analysis** with inline math $a^2+b^2=c^2$ and a [reference](https://example.invalid/docs).
-
-    | Name | Value |
-    | ---- | ----- |
-    | Cost | 42    |
-
-    ```swift
-    let message = "hello"
-    ```
-
-    $$\\frac{1}{2} + \\sqrt{x}$$
-
-    ```json
-    {"count": 123}
-    ```
-
-    """
-
-    static func conversation(_ db: LocalStore, full: Bool) throws -> String {
-        let store = ConversationStore(db)
-        let id = try store.create(title: "Transcript")
-        let example = markdown.replacingOccurrences(of: "[reference](https://example.invalid/docs)", with: "reference")
-        let prose = String(repeating: "The **project** includes several steps. Check the final output. ", count: full ? 40 : 20)
-        try db.db.transaction {
-            for i in 0..<(full ? 640 : 500) {
-                let user = i % 2 == 0
-                let reply = i % 8 == 1 ? example + prose : prose
-                try store.append(conversationID: id, role: user ? "user" : "assistant",
-                                 text: user ? "Explain project \(i)" : "\(i)\n\(reply)", id: "msg-\(i)")
-            }
-        }
-        return id
-    }
 }
 
 struct StressProvider: SearchProvider {

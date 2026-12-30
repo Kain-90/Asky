@@ -58,31 +58,6 @@ enum CaptureMermaidCopy {
         localized(zhHans: "放大查看", zhHant: "放大檢視", en: "Zoom Preview", ja: "拡大表示", ko: "크게 보기", es: "Ampliar", fr: "Agrandir", pt: "Ampliar")
     }
 
-    nonisolated static var quoteToAskyChat: String {
-        localized(
-            zhHans: "引用到 Asky 对话",
-            zhHant: "引用到 Asky 對話",
-            en: "Quote in Asky Chat",
-            ja: "Asky チャットに引用",
-            ko: "Asky 대화에 인용",
-            es: "Citar en chat de Asky",
-            fr: "Citer dans Asky",
-            pt: "Citar no chat do Asky"
-        )
-    }
-
-    nonisolated static var quotedToAskyChat: String {
-        localized(
-            zhHans: "已引用到 Asky 对话",
-            zhHant: "已引用到 Asky 對話",
-            en: "Quoted in Asky Chat",
-            ja: "Asky チャットに引用しました",
-            ko: "Asky 대화에 인용됨",
-            es: "Citado en chat de Asky",
-            fr: "Cité dans Asky",
-            pt: "Citado no chat do Asky"
-        )
-    }
 }
 
 // MARK: - Semantic Palette (100% Asky ThemeColor & SolidWindowPalette Tokens, Zero Raw Colors per E10)

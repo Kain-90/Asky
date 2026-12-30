@@ -261,7 +261,7 @@ struct ChatMarkdownTableBlock<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        ChatCardDetailList(spacing: ChatCardTokens.entrySpacing) {
+        VStack(alignment: .leading, spacing: ChatCardTokens.entrySpacing) {
             if !nonInteractive, let tableData {
                 HStack(spacing: 8) {
                     HStack(spacing: 5) {
