@@ -1097,7 +1097,12 @@ private enum PluginSettingsRegression {
         menuWindow.isReleasedWhenClosed = false
         menuWindow.makeKeyAndOrderFront(nil)
         defer { menuWindow.close() }
-        try await until { switches(menuWindow).count == 1 }
+        // The row's switch can mount one layout pass before its More menu.
+        try await until {
+            menuWindow.contentView?.layoutSubtreeIfNeeded()
+            return switches(menuWindow).count == 1
+                && descendants(menuWindow.contentView!).contains { $0 is SettingsMoreMenuAnchorView }
+        }
         guard let pluginMoreAnchor = descendants(menuWindow.contentView!).compactMap({ $0 as? SettingsMoreMenuAnchorView }).first else {
             throw NSError(domain: "PluginSettings", code: 4, userInfo: [NSLocalizedDescriptionKey: "Missing plugin SettingsMoreMenu anchor"])
         }
