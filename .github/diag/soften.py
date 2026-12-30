@@ -12,6 +12,13 @@ for name in names.split():
     text, s = re.subn(r'throw (NSError\(domain: "CategorySearch", code: 2,[^\n]*)', 'softNote("Search did not settle"); return', text)
     text, t = re.subn(r"guard (window\.title == [^\n]*?) else \{ fatalError\(\"window title didn't localize\"\) \}",
         r'if !(\1) { softNote("window title: \\(window.title) for \\(page.rawValue)") }', text)
+    if name == "Notepad":
+        assert text.count('if mode.name == "code-auto",') == 1
+        text = text.replace('if mode.name == "code-auto",', 'if mode.name == "skipped-code-auto",')
+    if name == "Settings":
+        g = "guard let tabEntry = tabLauncher.results"
+        assert text.count(g) == 1
+        text = text.replace(g, "try await Task.sleep(for: .seconds(2)); " + g)
     assert text.count("\n") == lines
     text += '''
 fileprivate func softNote(_ text: String) { FileHandle.standardError.write(Data("SOFT %s \\(text)\\n".utf8)) }

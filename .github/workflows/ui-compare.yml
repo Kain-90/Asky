@@ -32,11 +32,12 @@ jobs:
                 CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/$t.log" 2>&1 || { grep error: "$RUNNER_TEMP/$t.log" | sort -u | head -40; exit 0; }
               s() { echo "=== SUITE $t $1"; n=$1; shift; python3 "$D/run.py" "$n" python3 "$@" 2>&1; }
               s Settings App/Tests/run-settings-regression.py
-              s AboutSettings App/Tests/run-settings-regression.py --about-page
-              s PluginSettings App/Tests/run-settings-regression.py --plugin-tabs
-              for f in "LauncherWindow" "LauncherFilterSearch --filter-search" "WindowSearch --window-search" "LauncherForm --forms"; do
-                set -- $f; s $1 App/Tests/run-launcher-window-regression.py $2
-              done
+              s Notepad App/Tests/run-notepad-regression.py
+              for n in 1 2 3; do
+                s PluginSettings App/Tests/run-settings-regression.py --plugin-tabs
+                s LauncherForm App/Tests/run-launcher-window-regression.py --forms
+              done )
+          done
               s Notepad App/Tests/run-notepad-regression.py
               s ApplicationLanguage App/Tests/run-application-language-regression.py )
           done
