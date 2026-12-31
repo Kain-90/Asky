@@ -1,0 +1,40 @@
+# Throwaway branch: installs the packaged DMG on older macOS versions and shows what opens.
+name: Try DMG
+on:
+  push:
+    branches: [diag/ui-compare]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  try:
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-14, macos-15, macos-26] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: |
+          set -uo pipefail
+          sw_vers; uname -m
+          gh run download 52865256764 -R "$GITHUB_REPOSITORY" -n asky-dmg -D dl
+          shasum -a 256 dl/*.dmg; cat dl/checksum.txt
+          defaults write -g AppleLanguages -array zh-Hans; defaults write -g AppleLocale zh_CN
+          # Same steps as a person: a downloaded, quarantined image, dragged to Applications.
+          xattr -w com.apple.quarantine "0081;00000000;Safari;" dl/*.dmg
+          M=$(hdiutil attach -nobrowse dl/*.dmg | grep -o '/Volumes/.*'); cp -R "$M/Asky.app" /Applications/; hdiutil detach "$M"
+          A=/Applications/Asky.app
+          xattr -p com.apple.quarantine "$A" || echo "no quarantine flag"
+          spctl --assess --type execute -vv "$A"
+          xattr -dr com.apple.quarantine "$A"; echo "cleared: $?"
+          codesign --verify --deep --strict "$A" && echo signature-ok
+          shot() { screencapture -x "$1.png" && sips -s format jpeg -s formatOptions 45 -Z 1300 "$1.png" --out "$1.jpg" >/dev/null && { echo "SHOT-BEGIN ${{ matrix.os }}-$1"; base64 -b 200 -i "$1.jpg" 2>/dev/null || base64 -i "$1.jpg"; echo "SHOT-END"; }; }
+          open "$A"; sleep 12; pgrep -fl MacOS/Asky || echo NOT-RUNNING
+          shot 1-launch
+          open "asky://settings/general"; sleep 6; shot 2-settings
+          open "asky://settings/mcp"; sleep 5; shot 3-mcp
+          open "asky://search?q=chat"; sleep 5; shot 4-search
+          sleep 10; pgrep -fl MacOS/Asky && echo STILL-RUNNING || echo EXITED
+          ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i asky || echo no-crash-reports
