@@ -2,7 +2,7 @@
 
 - **Hotspot ID**: `H5-glass-morphing-compat`
 - **Historical Fix Commits**: `1922a561`, `648651ef`, `321c10d9`, `c7684fe3`, `d16245b4`, `dc772741`, `871c107b`
-- **Affected Paths**: `App/Sources/SurfaceWindow.swift`, `App/Sources/NativeGlassBackground.swift`, `App/Sources/Settings/Components/SettingsChoiceMenu.swift`, `App/Sources/Settings/Components/SettingsMoreMenu.swift`, `App/Sources/Settings/Components/SettingsMenuOverlayCore.swift`, `App/Sources/LauncherActions.swift`, `App/Sources/Screenshot/*.swift`, `App/Sources/SystemActions/SystemActionsMenuBarPanel.swift`, `App/Sources/ReminderBanner.swift`, `App/Sources/ProactiveReminders.swift`
+- **Affected Paths**: `App/Sources/SurfaceWindow.swift`, `App/Sources/NativeGlassBackground.swift`, `App/Sources/Settings/Components/SettingsChoiceMenu.swift`, `App/Sources/Settings/Components/SettingsMoreMenu.swift`, `App/Sources/Settings/Components/SettingsMenuOverlayCore.swift`, `App/Sources/LauncherActions.swift`, `App/Sources/Screenshot/*.swift`, `App/Sources/ReminderBanner.swift`, `App/Sources/ProactiveReminders.swift`
 
 ## 故障现象（Symptoms）
 1. 关闭「液态玻璃」开关后，菜单栏浮层或玻璃弹窗背景完全透明，文字直接漂浮在桌面上。

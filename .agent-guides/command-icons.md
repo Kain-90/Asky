@@ -1,8 +1,8 @@
 ---
-description: Use when adding or changing launcher, system or plugin command icons, including window scenes and settings rows.
+description: Use when adding or changing launcher or plugin command icons, including settings rows.
 ---
 
-Use `LauncherFunctionIcon` for the 20×20 pt base tile in its 24×24 pt slot. Launcher result rows scale command tiles to 21×21 pt while keeping the slot fixed. Render approved command artwork in original color. Preserve custom window room symbols. For commands without artwork, use the bundled 16×16 pt MingCute glyph on the 5 pt radius tile. Never use `Image(systemName:)` for these commands.
+Use `LauncherFunctionIcon` for the 20×20 pt base tile in its 24×24 pt slot. Launcher result rows scale command tiles to 21×21 pt while keeping the slot fixed. Render approved command artwork in original color. For commands without artwork, use the bundled 16×16 pt MingCute glyph on the 5 pt radius tile. Never use `Image(systemName:)` for these commands.
 
 Reserve the colored Script Commands artwork for the settings module and the search, creation and history commands. For individual items in Settings, Launcher results and split lists, use the monochrome MingCute glyphs `brackets-angle` for scripts and `news` for snippets.
 

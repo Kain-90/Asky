@@ -2,7 +2,7 @@
 description: Use when changing Script Commands, their launcher links, or process execution.
 ---
 
-Never expose script tools to external MCP clients. Require a fresh confirmation for every `scripts_create`, `scripts_update` and `scripts_run`. Show the title, effective interpreter, working directory, source and any run argument before confirmation. Check the approved snapshot again before execution. Saving never runs code.
+Require a fresh confirmation for every `scripts_create`, `scripts_update` and `scripts_run`. Show the title, effective interpreter, working directory, source and any run argument before confirmation. Check the approved snapshot again before execution. Saving never runs code.
 
 Use the cached login-shell PATH and the shared process runner with timeout and tree cleanup. Pass a private script file and a separate argument. Never interpolate input into shell source.
 

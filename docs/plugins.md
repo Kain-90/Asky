@@ -34,13 +34,11 @@ Asky 的官方功能随应用提供。需要其他启动器命令或界面时，
 
 ## 2. 内置功能与插件
 
-文本片段、窗口管理、系统动作、屏幕取色和浏览器搜索均可在各自的设置页启用。全新安装默认开启这五项功能。从插件版升级时保留原来的开关、别名、快捷键和数据，未安装或已卸载的功能保持关闭。片段模板和快捷键见[文本片段指南](snippets.md)。
+文本片段、屏幕取色和浏览器搜索均可在各自的设置页启用。全新安装默认开启这三项功能。从插件版升级时保留原来的开关、别名、快捷键和数据，未安装或已卸载的功能保持关闭。片段模板和快捷键见[文本片段指南](snippets.md)。
 
 ### 快捷键冲突
 
-为分屏指令、多窗口场景或文本片段录制全局快捷键时，Asky 会提示占用组合键的操作，并保留原绑定。只有使用场景互不重叠的应用内操作可以共用快捷键。
-
-套用窗口管理预设时，Asky 会跳过冲突项并显示数量。例如，Spectacle 的「居中」和默认的「复制文件路径」都使用 `⌥⌘C`。保留默认设置时，套用预设会跳过「居中」。如果想用这个组合键居中窗口，可以先在「设置 › 快捷键」修改「复制文件路径」，再套用预设。
+为插件指令或文本片段录制全局快捷键时，Asky 会提示占用组合键的操作，并保留原绑定。只有使用场景互不重叠的应用内操作可以共用快捷键。
 
 ### 屏幕取色
 
@@ -64,7 +62,7 @@ Asky 的官方功能随应用提供。需要其他启动器命令或界面时，
 
 Chrome、Dia 和 ego(lite) 可复用已授权的文件夹，或单独选择浏览器目录或个人资料文件夹。Safari 读取 `~/Library/Safari/History.db`，若系统拒绝访问，可授权 Safari 文件夹，仍受限时再检查「完全磁盘访问」。其他浏览器不要求完全磁盘访问。
 
-Asky 仅在本机以只读方式查询最近 90 天的 HTTP 和 HTTPS 网页，按网址保留最近一次访问，最多匹配 8,000 条，显示前 200 条。浏览记录只在内存中临时缓存，停用或退出时清除，不写入 Asky 的数据库或日志，不参与主搜索、链接补全，也不向 MCP 或插件提供。
+Asky 仅在本机以只读方式查询最近 90 天的 HTTP 和 HTTPS 网页，按网址保留最近一次访问，最多匹配 8,000 条，显示前 200 条。浏览记录只在内存中临时缓存，停用或退出时清除，不写入 Asky 的数据库或日志，不参与主搜索、链接补全，也不向插件提供。
 
 | 浏览器 | 书签目录 | 标签页 |
 | --- | --- | --- |
@@ -73,11 +71,11 @@ Asky 仅在本机以只读方式查询最近 90 天的 HTTP 和 HTTPS 网页，�
 | Dia | `~/Library/Application Support/Dia/User Data` | 打开 Dia，开启「标签页搜索」，确认无痕浏览提示并允许 macOS 自动化 |
 | ego(lite) | `~/Library/Application Support/Citro Labs/ego lite` | 打开 ego(lite)，开启「标签页搜索」并允许 macOS 自动化 |
 
-Safari 和 Dia 的标签页搜索需要分别确认。两者的自动化接口可能返回无痕窗口中的网页。Asky 仅在本机搜索时临时使用这些标签的标题和网址，不用于链接补全，不写入历史记录，也不提供给 MCP。若之前拒绝了自动化权限，再次打开「标签页搜索」开关，在系统设置中允许 Asky 控制对应浏览器，然后回到 Asky。
+Safari 和 Dia 的标签页搜索需要分别确认。两者的自动化接口可能返回无痕窗口中的网页。Asky 仅在本机搜索时临时使用这些标签的标题和网址，不用于链接补全，不写入历史记录。若之前拒绝了自动化权限，再次打开「标签页搜索」开关，在系统设置中允许 Asky 控制对应浏览器，然后回到 Asky。
 
-Chrome 和 ego(lite) 只搜索普通窗口。四款浏览器均无需安装扩展。MCP 的浏览器工具仍限 Chrome。
+Chrome 和 ego(lite) 只搜索普通窗口。四款浏览器均无需安装扩展。
 
-停用浏览器搜索或关闭数据来源后，Asky 停止浏览器搜索与链接补全，并停止向 MCP 提供 Chrome 工具。直接输入网址、`link` 和 Quicklinks 仍可使用。
+停用浏览器搜索或关闭数据来源后，Asky 停止浏览器搜索与链接补全。直接输入网址、`link` 和 Quicklinks 仍可使用。
 
 ## 3. 快速开始（API v2 原生插件）
 
@@ -207,7 +205,7 @@ API v2 与 API v1 共用同一套清单结构。完整示例：
 
 ## 5. 启动器命令扩展（`commands`）
 
-每个启动器命令都要绑定一个 `tools` 中的工具，沿用该工具的权限与确认策略。外部 MCP 无法直接调用插件工具。
+每个启动器命令都要绑定一个 `tools` 中的工具，沿用该工具的权限与确认策略。
 
 旧版 v1/v2 插件声明的 `agentVisible` 和 `instructions` 不再生效。含启动器命令的插件保留原有命令。仅提供 AI 工具的插件无法安装，已有记录和文件保留在本机，不再列出或检查更新。
 
@@ -374,12 +372,11 @@ python3 App/Tests/run-settings-regression.py --plugin-tabs --offscreen --search-
 
 Asky 宿主负责录制、保存和注册快捷键。新增插件快捷键时，遵守以下规则。
 
-- 在 `ShortcutBindingID` 标识绑定，并接入 `ShortcutCoordinator.conflictingTitle`。录制、恢复默认和批量应用都要按键码与修饰键检查全局入口、应用菜单搜索、分屏、场景、快速操作、文本片段和应用内操作。排除正在编辑的绑定，应用内操作按 `LocalShortcutAction.overlaps` 判断作用域。
+- 在 `ShortcutBindingID` 标识绑定，并接入 `ShortcutCoordinator.conflictingTitle`。录制和恢复默认都要按键码与修饰键检查全局入口、应用菜单搜索、启动器指令、插件指令、文本片段和应用内操作。排除正在编辑的绑定，应用内操作按 `LocalShortcutAction.overlaps` 判断作用域。
 - 事件处理和校验共用等效组合键规则。例如，预览放大、缩小和重置使用默认键时还接受带 Shift 的组合。改绑后释放对应组合，恢复默认时同时检查两种按法。
-- 分屏预设使用 `ShortcutCoordinator.windowPresetPlan` 生成变更清单，先排除冲突，再计算需要确认的替换项。保留跳过项的原绑定，确认后重新校验。只有预设内部的换键和经确认的替换可以移走已有分屏绑定。
 - 启动、导入配置或重新启用插件时，在注册全局快捷键前检查应用内占用。冲突时保留配置，跳过注册，在对应设置项显示原因。系统注册失败也要反馈给用户。
 
-完成 Debug 构建后，运行以下离屏回归，覆盖手动录入、预览缩放和批量预设。
+完成 Debug 构建后，运行以下离屏回归，覆盖手动录入和预览缩放。
 
 ```sh
 python3 App/Tests/run-settings-regression.py --local-shortcuts --shortcut-conflicts
@@ -392,8 +389,8 @@ python3 App/Tests/run-settings-regression.py --local-shortcuts --shortcut-confli
 设置页和启动器共用 `LauncherFunctionIcon`。内置命令根据命令 ID 选择图标，避免名称翻译、快捷词或多个命令共用同一个符号时发生错配。
 
 - 从 Figma 的 Asky 命令图标板的 48×48 主组件导出透明 PNG，分别为 20×20 和 40×40 像素。通过插件 API 导出时，用 `exportAsync` 指定 `contentsOnly: true`，分别检查两档图片的四角是否透明，避免把画板背景一起导出。放入 `App/Assets.xcassets/LauncherCommands/Launcher-<命令 ID>.imageset` 对应的 Mac 1x、2x 槽位。组件名中 ID 的点号在资源名里写成短横线。
-- 图标已包含圆角、底色和阴影，在 24×24 pt 的容器中按原色居中显示。启动器结果行显示为 21×21 pt，搜索栏保留 20×20 pt，设置列表通过 `.settingsListIcon()` 将图标和占位一同缩至 20×20 pt，与设置左侧边栏导航图标一致。避免叠加底板、裁切或着色。窗口分区与系统动作直接使用各自的 `id.rawValue`。
-- 自选窗口场景符号及缺少专属资源的命令沿用 5 pt 圆角底板与 16 pt MingCute 图形。新增回退符号需登记在 `scripts/mingcute-icons.json` 并通过 `scripts/import-mingcute-icons.py` 导入。规则 E5 检查回退符号和圆角，禁止直接使用 `Image(systemName:)`。
+- 图标已包含圆角、底色和阴影，在 24×24 pt 的容器中按原色居中显示。启动器结果行显示为 21×21 pt，搜索栏保留 20×20 pt，设置列表通过 `.settingsListIcon()` 将图标和占位一同缩至 20×20 pt，与设置左侧边栏导航图标一致。避免叠加底板、裁切或着色。
+- 缺少专属资源的命令沿用 5 pt 圆角底板与 16 pt MingCute 图形。新增回退符号需登记在 `scripts/mingcute-icons.json` 并通过 `scripts/import-mingcute-icons.py` 导入。规则 E5 检查回退符号和圆角，禁止直接使用 `Image(systemName:)`。
 - 构建 Debug 后运行 `python3 App/Tests/run-launcher-window-regression.py --command-artwork`，离屏检查命令映射、资源加载、图标边距和深浅色渲染。
 
 ---
