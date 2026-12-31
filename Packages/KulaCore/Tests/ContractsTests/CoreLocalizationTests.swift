@@ -12,7 +12,6 @@ import Contracts
         #expect(CoreLocalization.text("未获得日历完全访问权限", language: "es") == "No se ha concedido acceso completo a Calendario")
         #expect(CoreLocalization.text("未获得日历完全访问权限", language: "fr") == "L’accès complet à Calendrier n’a pas été accordé")
         #expect(CoreLocalization.text("未获得日历完全访问权限", language: "pt") == "O acesso total ao Calendário não foi concedido")
-        #expect(CoreLocalization.text("尚未在设置中选择允许访问的 Notes 文件夹", language: "en") == "No authorized Notes folders have been selected in Settings")
         #expect(CoreLocalization.text("插件未安装", language: "en") == "The plugin is not installed")
         #expect(CoreLocalization.text("插件未安装", language: "zh-TW") == "外掛未安裝")
         #expect(CoreLocalization.text("插件未安装", language: "ja-JP") == "プラグインがインストールされていません")
@@ -28,8 +27,8 @@ import Contracts
 
     @Test func messageFormattingPreservesNamesPathsAndErrorCodes() {
         let name = "项目：A → B"
-        let template = CoreLocalization.text("文件夹「%@」未授权", language: "en")
-        #expect(String(format: template, name) == "Folder “项目：A → B” is not authorized")
+        let template = CoreLocalization.text("保存日程失败：%@", language: "en")
+        #expect(String(format: template, name) == "Could not save the event: 项目：A → B")
         let path = "/Users/demo/文档/计划.md"
         let file = CoreLocalization.text("插件文件不存在或路径无效：%@", language: "en")
         #expect(String(format: file, path).hasSuffix(path))

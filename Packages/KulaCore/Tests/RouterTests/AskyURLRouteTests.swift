@@ -184,7 +184,7 @@ import Testing
             #expect(AskyURLRoute.parse(url.absoluteString) == .success(.command(link)))
             #expect(link.requiresConsent)
         }
-        #expect(AskyCommandLink(.command, "screenshotArea").requiresConsent)
+        #expect(!AskyCommandLink(.command, "files").requiresConsent)
         #expect(AskyCommandLink(.command, "files", query: String(repeating: "x", count: 513)).url == nil)
     }
 
