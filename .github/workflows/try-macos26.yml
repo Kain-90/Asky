@@ -6,6 +6,7 @@ on:
     branches: [diag/ui-compare]
 permissions:
   contents: read
+  actions: read
 env:
   OLD: e31f9a753c687b8c43a05e0badff1ea836a6687e
   NEW: slim-app
@@ -29,44 +30,22 @@ jobs:
           rc=0; ASKY_SKIP_STRESS_BUILD=1 swift test --no-parallel > "$RUNNER_TEMP/core.log" 2>&1 || rc=$?
           grep -E 'error:|recorded an issue|failed after|Fatal error|Test run with|Executed' "$RUNNER_TEMP/core.log" | sort -u | head -200
           exit $rc
-  app:
+  shipped:
+    # The app that the packaging run already built from the code before the slimming.
     runs-on: macos-26
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix: { which: [old, new] }
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-        with: { ref: "${{ matrix.which == 'old' && env.OLD || env.NEW }}" }
-      - uses: actions/checkout@v4
-        with: { path: .tool }
-      - run: python3 .tool/.github/diag/sdk26.py && rm -rf .tool
-      - name: Prepare
-        run: |
-          git rev-parse HEAD
-          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip
-          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"; "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
-      - name: Release build
-        run: |
-          xcodebuild -project Asky.xcodeproj -scheme Asky -configuration Release -derivedDataPath "$RUNNER_TEMP/dd" \
-            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO -IDEBuildingContinueBuildingAfterErrors=YES build > "$RUNNER_TEMP/build.log" 2>&1 \
-            || { grep -E 'error:' "$RUNNER_TEMP/build.log" | sort -u | head -300; tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
-          grep -E 'warning: ' "$RUNNER_TEMP/build.log" | grep -v 'SourcePackages' | sort -u | head -60 || true
       - name: Size and idle memory
-        env: { V: "${{ matrix.which }}" }
+        env: { V: old, GH_TOKEN: "${{ github.token }}" }
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP"; mkdir $V; A=$V/Asky.app; ditto dd/Build/Products/Release/Asky.app $A
-          plutil -replace KHSourceRoot -string "" $A/Contents/Info.plist
-          sign() { codesign --force --sign - --timestamp=none --options runtime "$@"; }
-          for x in asky-mcp asky-ocr; do if [ -e $A/Contents/MacOS/$x ]; then sign $A/Contents/MacOS/$x; fi; done
-          sign --entitlements "$GITHUB_WORKSPACE/PluginService/Runtime.entitlements" $A/Contents/XPCServices/AskyPluginRuntime.xpc
-          sign --entitlements "$GITHUB_WORKSPACE/App/Asky.entitlements" $A
-          codesign --verify --deep --strict $A
-          hdiutil create -quiet -srcfolder $V -fs HFS+ -format UDZO $V.dmg
-          echo "SIZE $V app_kb=$(du -sk $A | cut -f1) main=$(stat -f %z $A/Contents/MacOS/Asky) dmg=$(stat -f %z $V.dmg)"
-          (cd $A/Contents; ls MacOS; ls Resources/SwiftMath_SwiftMath.bundle/Contents/Resources/mathFonts.bundle; size -m MacOS/Asky | head -12
-           find . -type f -exec stat -f '%z %N' {} + | sort -rn | head -20 | sed "s/^/FILE $V /") || true
+          cd "$RUNNER_TEMP"; mkdir old z; A=old/Asky.app
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/52893458465/artifacts" --jq '.artifacts[]|select(.name=="asky-app").id')
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > z/a.zip
+          (cd z && unzip -q a.zip && shasum -a 256 -c Asky.zip.sha256); ditto -x -k z/Asky.zip old
+          hdiutil create -quiet -srcfolder old -fs HFS+ -format UDZO old.dmg
+          echo "SIZE old app_kb=$(du -sk $A | cut -f1) main=$(stat -f %z $A/Contents/MacOS/Asky) dmg=$(stat -f %z old.dmg)"
+          (cd $A/Contents; size -m MacOS/Asky | head -12; find . -type f -exec stat -f '%z %N' {} + | sort -rn | head -20 | sed "s/^/FILE old /") || true
           defaults write -g AppleLanguages -array zh-Hans
           pid() { pgrep -f 'Asky.app/Contents/MacOS/Asky$' | head -1; }
           probe() {
