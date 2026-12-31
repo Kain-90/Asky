@@ -37,6 +37,17 @@ private enum LauncherFolderRegression {
         if !value { throw NSError(domain: "FolderRegression", code: 1, userInfo: [NSLocalizedDescriptionKey: message]) }
     }
 
+    /// Folder rows are cleared first and listed again in the background, so wait for the row itself.
+    private static func selectIcons(in model: LauncherModel) async throws {
+        for _ in 0..<60 where !model.results.contains(where: { $0.title == "Icons" }) {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        guard let index = model.results.firstIndex(where: { $0.title == "Icons" }) else {
+            throw NSError(domain: "FolderRegression", code: 5, userInfo: [NSLocalizedDescriptionKey: "Missing Icons row: \(model.results.map(\.title))"])
+        }
+        model.selection = index
+    }
+
     private static func check(_ appearance: NSAppearance.Name) async throws {
         let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appending(path: "Asky-folder-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }
@@ -131,8 +142,7 @@ private enum LauncherFolderRegression {
                     "command-like text must stay a literal filename search")
         try require(!model.enterSelectedFolder(), "ordinary file Tab must fall through")
         model.inputText = ""
-        try await Task.sleep(for: .milliseconds(150))
-        model.selection = model.results.firstIndex { $0.title == "Icons" }!
+        try await selectIcons(in: model)
         panel.sendEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
             windowNumber: panel.windowNumber, context: nil, characters: "\t", charactersIgnoringModifiers: "\t", isARepeat: false, keyCode: 48)!)
         try await Task.sleep(for: .milliseconds(250))
@@ -183,8 +193,7 @@ private enum LauncherFolderRegression {
             }
             model.selection = model.results.firstIndex { $0.target.identifier == folder.path }!
             try require(model.enterSelectedFolder(), "enter root folder for Backspace behavior")
-            try await Task.sleep(for: .milliseconds(250))
-            model.selection = model.results.firstIndex { $0.title == "Icons" }!
+            try await selectIcons(in: model)
             try require(model.enterSelectedFolder(), "enter nested folder for Backspace behavior")
             model.inputText = "Logo"
             try require(!model.backspaceOnEmptyInput() && model.folderScope?.path == nested.path,
