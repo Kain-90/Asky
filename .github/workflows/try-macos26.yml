@@ -16,12 +16,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { ref: "${{ env.NEW }}" }
+      - uses: actions/checkout@v4
+        with: { path: .tool }
+      - run: python3 .tool/.github/diag/sdk26.py && rm -rf .tool
       - run: |
           git rev-parse HEAD; ls -d /Applications/Xcode*; xcodebuild -version; swift --version
           defaults write -g AppleLanguages -array zh-Hans; defaults write -g AppleLocale zh_CN
       - name: KulaCore tests
         run: |
           cd Packages/KulaCore
+          swift build --build-tests 2>&1 | grep -E 'error:' | sort -u | head -200 || true
           rc=0; ASKY_SKIP_STRESS_BUILD=1 swift test --no-parallel > "$RUNNER_TEMP/core.log" 2>&1 || rc=$?
           grep -E 'error:|recorded an issue|failed after|Fatal error|Test run with|Executed' "$RUNNER_TEMP/core.log" | sort -u | head -200
           exit $rc
@@ -34,10 +38,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { ref: "${{ matrix.which == 'old' && env.OLD || env.NEW }}" }
+      - uses: actions/checkout@v4
+        with: { path: .tool }
+      - run: python3 .tool/.github/diag/sdk26.py && rm -rf .tool
       - name: Prepare
         run: |
           git rev-parse HEAD
-          sed -i '' '/#available(macOS 27.0/d' App/Sources/AskyApp.swift
           curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip
           unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"; "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
       - name: Release build
