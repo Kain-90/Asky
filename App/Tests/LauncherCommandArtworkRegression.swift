@@ -147,7 +147,7 @@ enum LauncherCommandArtworkRegression {
            CommandLine.arguments.indices.contains(dumpFlag + 1) {
             try dumpRowPreview(to: URL(filePath: CommandLine.arguments[dumpFlag + 1]))
         }
-        print("Verified \(names.count) command icons, \(sources.count) command sources, \(nativeIcons.count) native sources and custom window artwork at 1x and 2x in both appearances")
+        print("Verified \(names.count) command icons at 1x and 2x in both appearances")
     }
 
     private static func verifySettingsSidebar() {

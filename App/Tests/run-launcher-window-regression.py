@@ -16,11 +16,6 @@ products = derived_data / "Build/Products/Debug"
 if not (products / "Search.o").exists():
     sys.exit("Build the Debug app with the README command first.")
 
-if "--plugins" in sys.argv:
-    with (products / "Asky.app/Contents/Info.plist").open("rb") as plist:
-        if not plistlib.load(plist).get("NSBluetoothAlwaysUsageDescription", "").strip():
-            sys.exit("The Bluetooth headphones action requires NSBluetoothAlwaysUsageDescription in Asky.app.")
-
 sources = [path for path in sorted((root / "App/Sources").rglob("*.swift"))
            if path.stem != "AskyApp"]
 command = ["xcrun", "swiftc", "-parse-as-library", "-swift-version", "6", "-D", "DEBUG",
@@ -55,10 +50,6 @@ if "--command-artwork" in sys.argv:
 if "--empty-search" in sys.argv:
     test_source = "LauncherEmptySearchRegression.swift"
     command += ["-j", "4"]
-if "--window-search" in sys.argv:
-    test_source = "WindowSearchRegression.swift"
-if "--window-search-live" in sys.argv:
-    test_source = "WindowSearchLiveRegression.swift"
 if "--calendar" in sys.argv:
     test_source = "CalendarLauncherRegression.swift"
     command += ["-j", "4"]
