@@ -492,9 +492,6 @@ public actor ToolService {
 
     private func record(_ request: ActionRequest, _ result: ExecutionResult) -> ExecutionResult {
         persist(request, status: result.status, result: result)
-        if result.status == .completed {
-            ChatLinkService.shared.seed(fromTool: request.tool, output: result.output)
-        }
         return result
     }
 

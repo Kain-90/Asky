@@ -336,7 +336,7 @@ public actor ChatLinkService {
         }
     }
 
-    /// Seed known metadata (e.g. from web_search or web_read_page) without overwriting richer HTML values.
+    /// Seed known metadata without overwriting richer HTML values.
     public nonisolated func seed(url: URL, title: String?, siteName: String? = nil, publishedAt: String? = nil,
                                  description: String? = nil, image: URL? = nil, markCompleted: Bool = false,
                                  post: PostPreview? = nil) {
