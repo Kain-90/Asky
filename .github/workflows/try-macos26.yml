@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      matrix: { os: [xcode-27] }
+      matrix: { os: [xcode-27, macos-26] }
     steps:
       - uses: actions/checkout@v4
         with: { ref: "${{ env.NEW }}" }
@@ -33,7 +33,7 @@ jobs:
         run: |
           # The compiler in one Xcode 26 release crashes on this code, so try a few.
           list="$(xcode-select -p | sed 's#/Contents/Developer##')"
-          if [ "${{ matrix.os }}" = macos-26 ]; then list="/Applications/Xcode_26.6.app /Applications/Xcode_26.4.1.app /Applications/Xcode_26.2.app"; fi
+          if [ "${{ matrix.os }}" = macos-26 ]; then list="/Applications/Xcode_26.6.app"; fi
           for x in $list; do
             export DEVELOPER_DIR="$x/Contents/Developer"; xcodebuild -version | head -1; rm -rf "$RUNNER_TEMP/dd"
             if xcodebuild -project Asky.xcodeproj -scheme Asky -configuration Release -derivedDataPath "$RUNNER_TEMP/dd" \
