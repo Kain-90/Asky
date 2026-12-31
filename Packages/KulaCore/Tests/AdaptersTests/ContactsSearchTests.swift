@@ -18,7 +18,7 @@ import Foundation
             }
         }
         #expect(try read(start).records.count == 1)
-        #expect(try read(start + .seconds(59)).names["alex@example.com"] == "Alex")
+        #expect(try read(start + .seconds(59)).records.map(\.person.name) == ["Alex"])
         #expect(loads == 1)
         _ = try read(start + .seconds(60))
         #expect(loads == 2)
@@ -30,10 +30,8 @@ import Foundation
             return index
         }
         #expect(scanned.records.first?.person.name == "Sam")
-        #expect(scanned.names["sam@example.com"] == "Sam")
         let rebuilt = try read(start + .seconds(62))
-        #expect(rebuilt.names["alex@example.com"] == "Alex")
-        #expect(rebuilt.names["sam@example.com"] == nil)
+        #expect(rebuilt.records.map(\.person.name) == ["Alex"])
         _ = try read(start + .seconds(63))
         #expect(loads == 3)
     }
