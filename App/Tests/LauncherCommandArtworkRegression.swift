@@ -60,6 +60,10 @@ enum LauncherCommandArtworkRegression {
         for panel in PanelCommand.calculations + PanelCommand.calendarCommands {
             precondition(Kind.searchCommand(panel.id).assetName == "Launcher-\(panel.id)")
         }
+        // Application icons load in the background. Load them first so every comparison draws the same icon.
+        for bundleID in SearchBrowser.allCases.map(\.bundleID) + ["com.apple.shortcuts", "com.apple.Terminal", "com.apple.AddressBook", "com.apple.iCal"] {
+            _ = await ToolService.loadLauncherPresentation(for: .application(bundleID: bundleID))
+        }
         try verifyPluginIcons()
         verifyPrivateTabSiteIcons()
 
