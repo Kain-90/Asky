@@ -188,6 +188,7 @@ struct ResultRow: View {
     let keyword: String?
     var commandTag: String? = nil
     var pluginIcon: LauncherFunctionIcon.Kind? = nil
+    var shortcutBadge: String? = nil
     var terminalApplication = LauncherTerminalApplication.system
     var quicklink: Quicklink? = nil
     enum Category { case standard, browser, command }
@@ -309,6 +310,10 @@ struct ResultRow: View {
                 .layoutPriority(1)
                 Spacer(minLength: 12)
                 HStack(spacing: 8) {
+                    if let shortcutBadge, !shortcutBadge.isEmpty {
+                        LauncherActionKeyCap(value: shortcutBadge, size: .compact)
+                            .fixedSize()
+                    }
                     if category == .command {
                         if let trailingTag = resolvedTrailingAliasTag, !trailingTag.isEmpty {
                             LauncherCommandTag(text: trailingTag, emphasized: selected)

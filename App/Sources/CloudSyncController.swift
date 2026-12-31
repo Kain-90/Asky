@@ -198,6 +198,27 @@ final class CloudSyncController {
             setEnabled: { [weak self] enabled in
                 self?.setEnabledFromSettings(enabled)
             },
+            setSyncSnippets: { [weak self] enabled in
+                self?.updatePreferences(\.syncSnippets, enabled)
+            },
+            setSyncSettings: { [weak self] enabled in
+                self?.updatePreferences(\.syncSettings, enabled)
+            },
+            syncNow: { [weak self] in
+                self?.syncNow()
+            },
+            openSystemPermissionSettings: { [weak self] in
+                self?.openSystemPermissionSettings()
+            },
+            openSystemICloudSettings: { [weak self] in
+                self?.openSystemICloudSettings()
+            },
+            recheckAvailability: { [weak self] in
+                self?.recheckAvailabilityAndSync()
+            },
+            revealSyncFolderInFinder: { [weak self] in
+                self?.revealSyncFolderInFinder()
+            }
         )
     }
 
