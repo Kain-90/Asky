@@ -8,7 +8,6 @@ extension ShortcutBindingID {
     var diagnosticName: String {
         switch self {
         case .global(let slot): slot.rawValue
-        case .panel(.notepad): "notepad"
         case .panel(.command(let id, _)) where ScreenshotCommand(rawValue: id) != nil: "screenshot"
         case .panel: "panel"
         case .settingsPage: "settings"
@@ -104,28 +103,16 @@ final class HotKeyManager {
         }
         result[.menuSearch] = active.menuSearchHotKey
         for panel in PanelCommand.bindings(in: active) {
-            if !active.notepadEnabled, NotepadCommand(rawValue: panel.id) != nil { continue }
             if ScreenshotCommand(rawValue: panel.id) != nil,
                (!active.screenshotEnabled || active.disabledSearchCommands.contains(panel.id)) {
                 continue
             }
             result[.panel(panel)] = panel.hotKey(in: active)
         }
-        if active.windowManagementEnabled {
-            for command in WindowTilingCommandID.allCases { result[.windowCommand(command)] = active.windowHotKey(for: command) }
-            for room in active.windowRooms {
-                if let key = room.hotKey {
-                    result[.windowRoom(room.id)] = .init(code: key.code, modifiers: key.modifiers, label: key.label)
-                }
-            }
-        }
         for (id, key) in active.pluginHotKeys { result[.pluginCommand(id)] = key }
         for (id, key) in active.snippetHotKeys { result[.snippet(id)] = key }
         for (path, key) in active.applicationHotKeys { result[.applicationHotKey(path)] = key }
         for (id, key) in active.settingsPageHotKeys { result[.settingsPage(id)] = key }
-        for (id, key) in active.systemSettingHotKeys {
-            if let pane = SystemSettingID(rawValue: id) { result[.systemSetting(pane)] = key }
-        }
         return result
     }
 
@@ -134,28 +121,21 @@ final class HotKeyManager {
             errors[id] ?? (registered[id] == nil ? "" : L10n.text("已注册"))
         }
         app.hotKeyStatus = status(.global(.launcher))
-        app.windowSearchHotKeyStatus = status(.global(.windowSearch))
         app.clipboardHotKeyStatus = status(.global(.clipboard))
         app.menuSearchHotKeyStatus = status(.menuSearch)
         var panels: [PanelCommand: String] = [:]
         for case .panel(let panel) in registered.keys { panels[panel] = L10n.text("已注册") }
-        app.windowCommandHotKeyErrors = [:]
-        app.windowRoomHotKeyErrors = [:]
         app.pluginHotKeyErrors = [:]
         app.snippetHotKeyErrors = [:]
         app.applicationHotKeyErrors = [:]
         app.settingsPageHotKeyErrors = [:]
-        app.systemSettingHotKeyErrors = [:]
         for (id, error) in errors {
             switch id {
             case .panel(let panel): panels[panel] = error
-            case .windowCommand(let command): app.windowCommandHotKeyErrors[command] = error
-            case .windowRoom(let room): app.windowRoomHotKeyErrors[room] = error
             case .pluginCommand(let command): app.pluginHotKeyErrors[command] = error
             case .snippet(let snippet): app.snippetHotKeyErrors[snippet] = error
             case .applicationHotKey(let path): app.applicationHotKeyErrors[path] = error
             case .settingsPage(let page): app.settingsPageHotKeyErrors[page] = error
-            case .systemSetting(let pane): app.systemSettingHotKeyErrors[pane] = error
             case .global, .menuSearch, .local: break
             }
         }

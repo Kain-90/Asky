@@ -3,13 +3,11 @@ import Foundation
 
 /// Data domains supported by iCloud sync.
 public enum CloudSyncDomain: String, CaseIterable, Codable, Hashable, Sendable {
-    case notepad
     case snippets
     case settings
 
     public var recordType: String {
         switch self {
-        case .notepad: return "AskyNotepadNote"
         case .snippets: return "AskySnippet"
         case .settings: return "AskyGeneralSettings"
         }
@@ -17,7 +15,6 @@ public enum CloudSyncDomain: String, CaseIterable, Codable, Hashable, Sendable {
 
     public init?(recordType: String) {
         switch recordType {
-        case "AskyNotepadNote": self = .notepad
         case "AskySnippet": self = .snippets
         case "AskyGeneralSettings": self = .settings
         default: return nil
@@ -30,18 +27,15 @@ public struct CloudSyncPreferences: Codable, Equatable, Hashable, Sendable {
     public static let storageKey = "icloud.sync.preferences.v1"
 
     public var isEnabled: Bool
-    public var syncNotepad: Bool
     public var syncSnippets: Bool
     public var syncSettings: Bool
 
     public init(
         isEnabled: Bool = false,
-        syncNotepad: Bool = true,
         syncSnippets: Bool = true,
         syncSettings: Bool = true
     ) {
         self.isEnabled = isEnabled
-        self.syncNotepad = syncNotepad
         self.syncSnippets = syncSnippets
         self.syncSettings = syncSettings
     }
@@ -49,7 +43,6 @@ public struct CloudSyncPreferences: Codable, Equatable, Hashable, Sendable {
     public func isDomainEnabled(_ domain: CloudSyncDomain) -> Bool {
         guard isEnabled else { return false }
         switch domain {
-        case .notepad: return syncNotepad
         case .snippets: return syncSnippets
         case .settings: return syncSettings
         }

@@ -1,73 +1,10 @@
-import Contracts
 import Foundation
-import LocalStore
 import Testing
-import ToolService
 @testable import Adapters
 
 @Suite("AlmaAdaptersEnhancements")
 struct AlmaAdaptersEnhancementTests {
-    private func makeStore() throws -> (LocalStore, URL) {
-        let root = FileManager.default.temporaryDirectory.appending(path: "alma-adapters-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        return (try LocalStore(inMemoryWithRoot: root), root)
-    }
 
-    // MARK: - 1. Background Application Menu Tools & Forbidden Target Guard
-
-    @Test func nativeToolsRegistersBackgroundMenuToolsWithExpectedPolicies() {
-        let native = NativeTools(notesFolders: { [] })
-        let defs = Dictionary(uniqueKeysWithValues: native.adapters().map { ($0.definition.name, $0.definition) })
-
-        let search = defs["app_menu_search"]
-        #expect(search?.effect == .read)
-        #expect(search?.confirmation == .never)
-
-        let click = defs["app_menu_click"]
-        #expect(click?.effect == .write)
-        #expect(click?.confirmation == .always)
-    }
-
-    @Test func appMenuToolsBlockForbiddenTargetsBeforeAccessibility() async {
-        let searchTool = ApplicationMenuSearchTool()
-        let clickTool = ApplicationMenuClickTool()
-
-        for bundle in ["com.apple.systempreferences", "com.apple.Passwords", "com.1password.1password", "com.apple.tccd"] {
-            do {
-                _ = try await searchTool.execute(["bundleID": .string(bundle)])
-                Issue.record("Expected forbidden target error for \(bundle)")
-            } catch let error as ToolError {
-                #expect(error.code == .permissionDenied)
-            } catch {
-                Issue.record("Unexpected error: \(error)")
-            }
-
-            do {
-                _ = try await clickTool.preview(["bundleID": .string(bundle), "menuPath": "File › Quit"])
-                Issue.record("Expected forbidden target error for click preview on \(bundle)")
-            } catch let error as ToolError {
-                #expect(error.code == .permissionDenied)
-            } catch {
-                Issue.record("Unexpected error: \(error)")
-            }
-        }
-    }
-
-    @Test func applicationMenuPathMatcherHandlesFullPathAndDetectsAmbiguity() throws {
-        let entries = [
-            ApplicationMenuSnapshot.Entry(id: "1", title: "New Tab", path: ["File"], applicationName: "Safari"),
-            ApplicationMenuSnapshot.Entry(id: "2", title: "Copy", path: ["Edit"], applicationName: "Safari"),
-            ApplicationMenuSnapshot.Entry(id: "3", title: "Copy", path: ["Format"], applicationName: "Safari"),
-        ]
-        #expect(try ApplicationMenuPathMatcher.match("File › New Tab", in: entries).id == "1")
-        #expect(try ApplicationMenuPathMatcher.match("File -> New Tab", in: entries).id == "1")
-        #expect(try ApplicationMenuPathMatcher.match("Format › Copy", in: entries).id == "3")
-        #expect(throws: ToolError.self) {
-            _ = try ApplicationMenuPathMatcher.match("Copy", in: entries)
-        }
-    }
-
-    // MARK: - 3. Calendar Midnight Boundary Overlap & Inclusive Local Day Span
 
     @Test func calendarOverlapAndLocalDaySpanHandleMidnightBoundariesAccurately() throws {
         let shanghai = try #require(TimeZone(identifier: "Asia/Shanghai"))
@@ -104,72 +41,4 @@ struct AlmaAdaptersEnhancementTests {
         #expect(instant.endDay == "2026-05-10")
     }
 
-    // MARK: - 4. Pre-Edit Snapshots in readback["before"] / readback["after"]
-
-    @Test func updateAdaptersPopulateBeforeAndAfterInReadback() async throws {
-        let (store, root) = try makeStore()
-        defer { try? FileManager.default.removeItem(at: root) }
-
-        let config = AskyBuiltinToolsConfig(store: store)
-        let service = ToolService(
-            store: store,
-            policy: { PolicySnapshot(enabledSources: [.notepad, .snippets]) },
-            presenter: { _ in .approved }
-        )
-        await service.register(NotepadCreateTool(config))
-        await service.register(NotepadUpdateTool(config))
-        await service.register(NotepadAppendTool(config))
-        await service.register(SnippetsCreateTool(config))
-        await service.register(SnippetsUpdateTool(config))
-
-        let origin = CallerOrigin.agent(sessionID: "diff-session")
-
-        // 1) notepad_update + notepad_append
-        let createdNote = await service.submit(ActionRequest(
-            tool: "notepad_create",
-            arguments: ["content": "Old note body"],
-            origin: origin,
-            intent: .explicitRequest
-        ))
-        let noteID = try #require(createdNote.output?["id"]?.stringValue)
-
-        let updatedNote = await service.submit(ActionRequest(
-            tool: "notepad_update",
-            arguments: ["id": .string(noteID), "content": "New note body"],
-            origin: origin,
-            intent: .explicitRequest
-        ))
-        #expect(updatedNote.status == .completed)
-        #expect(updatedNote.readback?["before"]?.stringValue == "Old note body")
-        #expect(updatedNote.readback?["after"]?.stringValue == "New note body")
-
-        let appendedNote = await service.submit(ActionRequest(
-            tool: "notepad_append",
-            arguments: ["id": .string(noteID), "content": "Appended line"],
-            origin: origin,
-            intent: .explicitRequest
-        ))
-        #expect(appendedNote.status == .completed)
-        #expect(appendedNote.readback?["before"]?.stringValue == "New note body")
-        #expect(appendedNote.readback?["after"]?.stringValue == "New note body\n\nAppended line")
-
-        // 2) snippets_update
-        let createdSnippet = await service.submit(ActionRequest(
-            tool: "snippets_create",
-            arguments: ["name": "Greeting", "content": "Hello old"],
-            origin: origin,
-            intent: .explicitRequest
-        ))
-        let snippetID = try #require(createdSnippet.output?["id"]?.stringValue)
-
-        let updatedSnippet = await service.submit(ActionRequest(
-            tool: "snippets_update",
-            arguments: ["id": .string(snippetID), "content": "Hello new"],
-            origin: origin,
-            intent: .explicitRequest
-        ))
-        #expect(updatedSnippet.status == .completed)
-        #expect(updatedSnippet.readback?["before"]?.stringValue == "Hello old")
-        #expect(updatedSnippet.readback?["after"]?.stringValue == "Hello new")
-    }
 }

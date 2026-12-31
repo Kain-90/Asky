@@ -5,8 +5,6 @@ import Observation
 import ToolService
 
 extension Notification.Name {
-    static let askyScriptsDidChangeFromTool = Notification.Name("asky.scriptsDidChangeFromTool")
-    static let askySnippetsDidChangeFromTool = Notification.Name("asky.snippetsDidChangeFromTool")
 }
 
 enum ScriptPresentation: Equatable {

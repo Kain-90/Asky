@@ -10,16 +10,6 @@ import Testing
 
     // MARK: - Valid routes
 
-    @Test func noteLinksAcceptOnlyLocalIdentifiers() throws {
-        let id = UUID().uuidString
-        let url = try #require(AskyURLRoute.noteURL(id: id))
-        #expect(AskyURLRoute.parse(url) == .success(.note(id: id)))
-        #expect(AskyURLRoute.noteURL(id: "not-a-note") == nil)
-        for invalid in ["note/", "note/bad", "note/\(id)/other", "note/\(id)?delete=1", "note/\(id)#fragment"] {
-            #expect(try parse("asky://" + invalid) == .failure(.malformedURL))
-        }
-    }
-
     @Test func validSearchRoutes() throws {
         #expect(try parse("asky://search") == .success(.search(query: nil)))
         #expect(try parse("asky://search/") == .success(.search(query: nil)))
@@ -28,21 +18,18 @@ import Testing
         #expect(try parse("asky://search?q=") == .success(.search(query: nil)))
     }
 
-    @Test func validClipboardAndWindowsRoutes() throws {
+    @Test func validClipboardRoutes() throws {
         #expect(try parse("asky://clipboard") == .success(.clipboard(query: nil)))
         #expect(try parse("asky://clipboard?q=invoice") == .success(.clipboard(query: "invoice")))
-        #expect(try parse("asky://windows") == .success(.windows(query: nil)))
-        #expect(try parse("asky://windows?q=Xcode") == .success(.windows(query: "Xcode")))
     }
 
     @Test(arguments: [
         ("general", AskyURLSettingsTab.general),
         ("usage", .usage),
-        ("apps", .apps), ("builtIn", .builtIn), ("systemActions", .systemActions),
-        ("systemSettings", .systemSettings), ("system-settings", .systemSettings),
+        ("apps", .apps), ("builtIn", .builtIn),
         ("quicklinks", .quicklinks), ("scriptCommands", .scriptCommands), ("shortcutAliases", .shortcutAliases),
-        ("snippets", .snippets), ("calendar", .calendar), ("windows", .windows), ("calculator", .calculator),
-        ("sources", .mcp), ("mcp", .mcp), ("backup", .backup),
+        ("snippets", .snippets), ("calendar", .calendar), ("calculator", .calculator),
+        ("backup", .backup),
         ("extensions", .extensions),
         ("plugins", .extensions),
         ("search", .search),
@@ -50,9 +37,6 @@ import Testing
         ("clipboard", .clipboard),
         ("terminal", .terminal),
         ("shortcuts", .shortcuts),
-        ("dataAndMCP", .mcp),
-        ("dataandmcp", .mcp),
-        ("data-and-mcp", .mcp),
         ("permissions", .permissions),
         ("about", .about),
     ])
@@ -82,7 +66,7 @@ import Testing
 
     @Test func normalizesCaseAcrossSchemeRouteTabAndQueryKeys() throws {
         #expect(try parse("ASKY://SEARCH?Q=Swift") == .success(.search(query: "Swift")))
-        #expect(try parse("AsKy://Settings/DATAANDMCP") == .success(.settings(tab: .mcp)))
+        #expect(try parse("AsKy://Settings/BACKUP") == .success(.settings(tab: .backup)))
         #expect(try parse("ASKY://COLOR-PICKER") == .success(.colorPicker))
     }
 
@@ -94,7 +78,6 @@ import Testing
         let overSearch = String(repeating: "a", count: AskyURLRoute.maxSearchQueryLength + 1)
         #expect(try parse("asky://search?q=\(overSearch)") == .failure(.queryTooLong(name: "q", limit: AskyURLRoute.maxSearchQueryLength)))
         #expect(try parse("asky://clipboard?q=\(overSearch)") == .failure(.queryTooLong(name: "q", limit: AskyURLRoute.maxSearchQueryLength)))
-        #expect(try parse("asky://windows?q=\(overSearch)") == .failure(.queryTooLong(name: "q", limit: AskyURLRoute.maxSearchQueryLength)))
 
         let hugeURL = "asky://search?q=" + String(repeating: "x", count: AskyURLRoute.maxURLLength)
         #expect(try parse(hugeURL) == .failure(.malformedURL))
@@ -121,15 +104,16 @@ import Testing
     }
 
     @Test func rejectsUnknownRoutesExtraPathsAndUnknownSettingsTabs() throws {
-        for forbiddenRoute in ["terminal", "exec", "run", "shell", "plugins", "delete", "quit", "unknown", "chat", "quick-action", "ai-extension"] {
+        for forbiddenRoute in ["terminal", "exec", "run", "shell", "plugins", "delete", "quit", "unknown", "chat", "quick-action", "ai-extension",
+                               "note", "windows", "window-command", "window-room", "system-action", "system-setting"] {
             #expect(try parse("asky://\(forbiddenRoute)") == .failure(.unknownRoute(forbiddenRoute)))
         }
         #expect(try parse("asky://search/extra") == .failure(.unexpectedPath("/extra")))
         #expect(try parse("asky://clipboard/clear") == .failure(.unexpectedPath("/clear")))
-        #expect(try parse("asky://windows/tile") == .failure(.unexpectedPath("/tile")))
         #expect(try parse("asky://color-picker/copy") == .failure(.unexpectedPath("/copy")))
-        #expect(try parse("asky://settings/mcp/api-key") == .failure(.unexpectedPath("/mcp/api-key")))
-        for removed in ["model", "agent", "quickActions", "voiceInput", "aiCapabilities"] {
+        #expect(try parse("asky://settings/backup/api-key") == .failure(.unexpectedPath("/backup/api-key")))
+        for removed in ["model", "agent", "quickActions", "voiceInput", "aiCapabilities",
+                        "mcp", "sources", "notepad", "windows", "systemActions", "systemSettings"] {
             #expect(try parse("asky://settings/\(removed)") == .failure(.unknownSettingsTab(removed)))
         }
         #expect(try parse("asky://settings/nonexistent") == .failure(.unknownSettingsTab("nonexistent")))
@@ -154,8 +138,8 @@ import Testing
         var buffer = AskyPendingURLBuffer(capacity: 2)
         let u1 = try #require(URL(string: "asky://search?q=first"))
         let u2 = try #require(URL(string: "asky://clipboard?q=second"))
-        let u3 = try #require(URL(string: "asky://windows?q=third"))
-        let u4 = try #require(URL(string: "asky://settings/mcp"))
+        let u3 = try #require(URL(string: "asky://search?q=third"))
+        let u4 = try #require(URL(string: "asky://settings/backup"))
 
         #expect(!buffer.isReady)
         #expect(buffer.receive([u1]).isEmpty)
@@ -176,10 +160,9 @@ import Testing
     func roundTrip(kind: AskyCommandLink.Kind) throws {
         let id: String = switch kind {
         case .plugin: "test_plugin/search"
-        case .windowRoom, .quicklink, .quicklinkSelection, .script: UUID().uuidString
+        case .quicklink, .quicklinkSelection, .script: UUID().uuidString
         case .shortcut: "早安 & Coffee #1?"
-        case .command, .snippet, .contact, .application, .shortcutID, .fileSearch,
-             .windowCommand, .systemAction, .systemSetting: "example-id"
+        case .command, .snippet, .contact, .application, .shortcutID, .fileSearch: "example-id"
         }
         let link = AskyCommandLink(kind, id)
         let url = try #require(link.url)
@@ -192,18 +175,6 @@ import Testing
         #expect(AskyURLRoute.parse("asky://settings/\(tab.rawValue)") == .success(.settings(tab: tab)))
     }
 
-    @Test func volume() {
-        for volume in 0...100 {
-            let link = AskyCommandLink(.systemAction, "set-volume", query: String(volume))
-            #expect(link.url.flatMap { try? AskyURLRoute.parse($0).get() } == .command(link))
-        }
-        for raw in ["-1", "101", "", "1.5", "abc", "1&q=2"] {
-            if case .success = AskyURLRoute.parse("asky://system-action/set-volume?q=" + raw) {
-                Issue.record("Invalid volume accepted")
-            }
-        }
-    }
-
     @Test func parametersAndConsent() throws {
         for kind in [AskyCommandLink.Kind.command, .quicklink, .script, .plugin] {
             let id = kind == .plugin ? "my_plugin/search" : [.quicklink, .script].contains(kind) ? UUID().uuidString : "files"
@@ -213,7 +184,7 @@ import Testing
             #expect(AskyURLRoute.parse(url.absoluteString) == .success(.command(link)))
             #expect(link.requiresConsent)
         }
-        #expect(AskyCommandLink(.command, "windowNextDisplay").requiresConsent)
+        #expect(AskyCommandLink(.command, "screenshotArea").requiresConsent)
         #expect(AskyCommandLink(.command, "files", query: String(repeating: "x", count: 513)).url == nil)
     }
 
@@ -221,8 +192,7 @@ import Testing
         "contact/id?q=delete", "contact/id/delete", "contact/%00", "command/terminal", "command/quit", "command/exec", "command/files?send=true",
         "command/files?q=a&Q=b", "command/files?q=a%0Ab", "command/files#x",
         "command/files/extra", "plugin/a", "plugin/a/b/c", "plugin/a%2Fb", "plugin/../b",
-        "window-room/missing", "quicklink/123", "script/foo", "script/123?q=hello", "window-command/left-half?q=1",
-        "system-action/lock-screen?q=x", "snippet/%00", "shortcut/--help"
+        "quicklink/123", "script/foo", "script/123?q=hello", "snippet/%00", "shortcut/--help"
     ])
     func rejectsInvalidCommandLinks(_ path: String) {
         guard case .failure = AskyURLRoute.parse("asky://" + path) else {

@@ -19,12 +19,9 @@ private final class NativeApprovalProbe: ToolAdapter, Sendable {
 }
 
 @Suite(.serialized) struct NativeApprovalAuditTests {
-    private static let definitions = NativeTools(notesFolders: { [] }).adapters().map(\.definition)
-    private static let routineWrites = [
-        "notes_create", "notes_append", "calendar_create_event", "calendar_update_event",
-        "reminders_create", "messages_prepare_draft", "chrome_activate_tab"
-    ]
-    private static let confirmedWrites = ["calendar_delete_event", "shortcuts_run"]
+    private static let definitions = NativeTools().adapters().map(\.definition)
+    private static let routineWrites = ["calendar_create_event", "calendar_update_event"]
+    private static let confirmedWrites = ["calendar_delete_event"]
 
     private func definition(_ name: String) throws -> ToolDefinition {
         try #require(Self.definitions.first { $0.name == name })
@@ -36,11 +33,9 @@ private final class NativeApprovalProbe: ToolAdapter, Sendable {
                         enabled: Bool = true) async throws -> (ExecutionResult, Int, Int) {
         let calls = OSAllocatedUnfairLock(initialState: 0)
         let store = try LocalStore(inMemoryWithRoot: FileManager.default.temporaryDirectory)
-        let instance = MCPInstance(id: "audit", name: "Audit", enabled: true, readOnly: false,
-                                   sources: [definition.source])
         let service = ToolService(store: store, policy: {
             PolicySnapshot(enabledSources: enabled ? [definition.source] : [],
-                           mcpInstances: [instance.id: instance], approvalMode: mode)
+                           approvalMode: mode)
         }, presenter: { _ in calls.withLock { $0 += 1 }; return .rejected })
         let probe = NativeApprovalProbe(definition)
         await service.register(probe)
@@ -58,7 +53,7 @@ private final class NativeApprovalProbe: ToolAdapter, Sendable {
     }
 
     @Test(arguments: confirmedWrites)
-    func autoReviewStillConfirmsDeletionAndShortcuts(name: String) async throws {
+    func autoReviewStillConfirmsDeletion(name: String) async throws {
         let (result, confirmations, executions) = try await submit(definition(name))
         #expect(result.error?.code == .userRejected)
         #expect(confirmations == 1)
@@ -73,16 +68,7 @@ private final class NativeApprovalProbe: ToolAdapter, Sendable {
         #expect(executions == 1)
     }
 
-    @Test(arguments: routineWrites + ["calendar_delete_event"])
-    func externalWritesStillConfirmInFullAccess(name: String) async throws {
-        let (result, confirmations, executions) = try await submit(
-            definition(name), mode: .fullAccess, origin: .mcp(instanceID: "audit"))
-        #expect(result.error?.code == .userRejected)
-        #expect(confirmations == 1)
-        #expect(executions == 0)
-    }
-
-    @Test(arguments: ["notes_append", "calendar_update_event"])
+    @Test(arguments: ["calendar_update_event"])
     func suggestedChangesRemainSuggestions(name: String) async throws {
         let (result, confirmations, executions) = try await submit(definition(name), intent: .aiSuggested)
         #expect(result.status == .suggestion)
@@ -90,7 +76,7 @@ private final class NativeApprovalProbe: ToolAdapter, Sendable {
         #expect(executions == 0)
     }
 
-    @Test(arguments: ["notes_append", "calendar_update_event"])
+    @Test(arguments: ["calendar_update_event"])
     func disabledSourceStillBlocksExplicitChanges(name: String) async throws {
         let (result, confirmations, executions) = try await submit(definition(name), enabled: false)
         #expect(result.error?.code == .sourceDisabled)

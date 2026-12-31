@@ -167,7 +167,7 @@ enum WindowSurface {
     }
 
     /// Wraps `content` in a high-frost, high-contrast translucent workspace container
-    /// (AI chat and Notepad) backed by an active `.hudWindow` behind-window blur and
+    /// backed by an active `.hudWindow` behind-window blur and
     /// a dense neutral wash, without ever swapping to clear Liquid Glass.
     static func frostedContentView(
         _ content: NSView,
@@ -353,7 +353,7 @@ final class SolidSurfaceContainerView: NSView {
     }
 }
 
-/// Container for Raycast-style high-frost translucent workspaces (AI chat and Notepad).
+/// Container for Raycast-style high-frost translucent workspaces.
 /// Layers an active behind-window `.hudWindow` blur underneath a high-opacity neutral
 /// wash so underlying desktop content melts into a soft frosted glow while preserving
 /// high text contrast. Falls back to an opaque solid backing when Reduce Transparency
@@ -755,7 +755,7 @@ enum SolidWindowPalette {
     }
 
     /// Shared AppKit behind-window blur material for all frosted translucent surfaces
-    /// (AI chat, Notepad, Settings sidebar, and every floating window when Liquid Glass is off).
+    /// (Settings sidebar, and every floating window when Liquid Glass is off).
     static let frostedBackdropMaterial: NSVisualEffectView.Material = .hudWindow
 
     /// Balanced neutral wash layered over `frostedBackdropMaterial` behind-window blur:

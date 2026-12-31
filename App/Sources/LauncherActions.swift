@@ -145,14 +145,12 @@ struct LauncherAction: Identifiable {
 
     enum Kind: Hashable {
         case copyCommandLink(URL)
-        case tileWindow(WindowTilingCommandID), moveWindowDisplay(Int), minimizeWindow, hideWindowApplication, quitWindowApplication, closeWindow
         case continueCalculation, deleteCalculation, deleteColor
         case editCommand(String), disableCommand(String)
         case createContact, openAddressBook, editContact(String), deleteContact(String)
         case snippet(SnippetOperation)
         case script(ScriptOperation)
         case scriptRun(ScriptRunOperation)
-        case notepad(NotepadSearchOperation)
         case calendar(CalendarOperation)
         case pluginUI(UUID, Int)
         case createQuicklink, pluginItem(String, create: Bool)
@@ -168,13 +166,10 @@ struct LauncherAction: Identifiable {
     static func isNegativeKind(_ kind: Kind) -> Bool {
         if case .calendar(.delete) = kind { return true }
         if case .snippet(.delete) = kind { return true }
-        if case .notepad(.delete) = kind { return true }
         if case .disableCommand = kind { return true }
         if case .deleteContact = kind { return true }
         if case .deleteColor = kind { return true }
         if case .deleteCalculation = kind { return true }
-        if case .closeWindow = kind { return true }
-        if case .quitWindowApplication = kind { return true }
         if case .hideApplicationFromSearch = kind { return true }
         return false
     }

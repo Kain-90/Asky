@@ -526,7 +526,7 @@ public final class SpotlightProvider: SearchProvider {
         cacheDirectory: URL? = nil,
         localIndex: LocalFileIndex? = nil,
         usageStore: LauncherUsageStore? = nil,
-        hasFullDiskAccess: @escaping @Sendable () -> Bool = { MessagesHistoryReader().isReadable },
+        hasFullDiskAccess: @escaping @Sendable () -> Bool = { FullDiskAccess.isGranted },
         respectGitignore: @escaping @Sendable () -> Bool = { true },
         settings: @escaping @Sendable () -> (scopes: [URL], excluded: [String]) = {
             ([FileManager.default.homeDirectoryForCurrentUser], [])

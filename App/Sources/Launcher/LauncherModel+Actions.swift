@@ -23,7 +23,6 @@ enum LauncherQuickPreview {
 extension LauncherModel {
     static let fillAnswerShortcut = LauncherActionShortcut(code: 36, modifiers: 256, label: "⌘ ↵")
     static let copyCalculationShortcut = LauncherActionShortcut(code: 36, modifiers: 768, label: "⇧⌘ ↵")
-    static let minimizeWindowShortcut = LauncherActionShortcut(code: 46, modifiers: 4608, label: "⌃⇧ M")
     static let hideWindowAppShortcut = LauncherActionShortcut(code: 4, modifiers: 4608, label: "⌃⇧ H")
     static let quitWindowAppShortcut = LauncherActionShortcut(code: 12, modifiers: 4608, label: "⌃⇧ Q")
 
@@ -121,40 +120,6 @@ extension LauncherModel {
             if !event.isARepeat { performSnippetOperation(operation) }
             return true
         }
-        if filter == .notepadSearch,
-           let operation = NotepadSearchOperation.allCases.first(where: { $0.shortcut.matches(event) }),
-           operation == .create || selectedNotepadNote != nil {
-            if !event.isARepeat { performNotepadSearchOperation(operation) }
-            return true
-        }
-        if let result = selectedActionResult, result.target.kind == "application-window" {
-            if ToolService.launcherHasMultipleDisplays,
-               matches(.windowPreviousDisplay) || matches(.windowNextDisplay) {
-                if !event.isARepeat {
-                    performLauncherAction(LauncherAction(title: "", icon: "", shortcut: nil,
-                        kind: .moveWindowDisplay(matches(.windowPreviousDisplay) ? -1 : 1)))
-                }
-                return true
-            }
-            if Self.minimizeWindowShortcut.matches(event) {
-                if !event.isARepeat {
-                    performLauncherAction(LauncherAction(title: "", icon: "", shortcut: nil, kind: .minimizeWindow))
-                }
-                return true
-            }
-            if Self.hideWindowAppShortcut.matches(event) {
-                if !event.isARepeat {
-                    performLauncherAction(LauncherAction(title: "", icon: "", shortcut: nil, kind: .hideWindowApplication))
-                }
-                return true
-            }
-            if Self.quitWindowAppShortcut.matches(event) {
-                if !event.isARepeat {
-                    performLauncherAction(LauncherAction(title: "", icon: "", shortcut: nil, kind: .quitWindowApplication))
-                }
-                return true
-            }
-        }
         if handleApplicationActionShortcut(event) { return true }
         if matches(.copyFile),
            ((NSApp.keyWindow?.firstResponder as? NSTextView)?.selectedRange().length ?? 0) == 0 {
@@ -248,13 +213,6 @@ extension LauncherModel {
             return ScriptOperation.create.action
         }
         if filter == .snippets && results.isEmpty { return SnippetOperation.create.action }
-        if filter == .notepadSearch && results.isEmpty {
-            return NotepadSearchOperation.create.action(
-                pinned: false,
-                primary: true,
-                executeShortcut: actionPreferences.shortcut(.execute).label
-            )
-        }
         guard let result = selectedActionResult, let action = result.primaryAction else { return nil }
         if QuitAskyCommand.isResult(result) {
             return LauncherAction(title: "退出 Asky", icon: "power", actionIcon: .command(.quit),
@@ -329,10 +287,6 @@ extension LauncherModel {
             return .plugin(page: page, item: item)
         }
         guard !hasStaleResults else { return nil }
-        if let note = selectedNotepadNote {
-            return .markdown(text: note.content, directory: app.store.root,
-                             title: NotepadMarkdown.title(of: note), copyText: note.content)
-        }
         guard let result = selectedActionResult else { return nil }
         if let file = selectedPreviewFile { return .file(file, label: file.url?.lastPathComponent ?? result.title) }
         if let link = quicklink(for: result) {
@@ -390,19 +344,13 @@ extension LauncherModel {
         let kind = result.target.kind
         if ApplicationsLauncherDomain.isApplicationResult(result) || result.contact != nil ||
             Self.isQuicklinkKind(kind) || kind == "calculator-history" || kind == "snippet" ||
-            kind == NotepadLauncherDomain.targetKind || builtInCommandIDs[result.id] != nil ||
+            builtInCommandIDs[result.id] != nil ||
             selectedCalculationAnswer != nil || kind == "color-history" ||
             (result.source == .file && result.actions.contains(.revealInFinder)) {
             return .menu
         }
         if result.source == .browserHistory && kind != Self.browserHistorySearchKind {
             return historyCopyAction(for: result).map(SecondaryActionPresentation.direct) ?? .none
-        }
-        if kind == "application-window" {
-            if app.preferences.windowManagementEnabled || windowActionCanMoveDisplay ||
-                windowSnapshot?.isOwnWindow(result.target.identifier) != true { return .menu }
-            if windowSnapshot?.isMinimized(result.target.identifier) != true && windowActionFullScreen != true { return .menu }
-            return .direct(LauncherAction(title: "关闭窗口", icon: "xmark", shortcut: nil, kind: .closeWindow, group: .process))
         }
         if result.actions.count > 2 || selectedCommandLinkURL != nil { return .menu }
         let actions = additionalActions(for: result, startingWith: standardResultActions(for: result))
@@ -565,13 +513,6 @@ extension LauncherModel {
         closeAppMenu()
         calendarBrowser?.filter.close()
         applicationStateRevision &+= 1
-        windowActionCanMoveDisplay = ToolService.launcherHasMultipleDisplays
-        if let result = selectedActionResult,
-           result.target.kind == "application-window", let snapshot = windowSnapshot {
-            windowActionFullScreen = try? ToolService.launcherWindowFullScreenState(result.target.identifier, in: snapshot)
-        } else {
-            windowActionFullScreen = nil
-        }
         guard case .menu = secondaryActionPresentation else { return false }
         actionSearchQuery = ""
         actionSelection = 0
@@ -689,8 +630,7 @@ extension LauncherModel {
             performResetRanking(kind: kind, targetID: targetID)
         case .result(let value):
             if let result { execute(result, action: value) }
-        case .tileWindow, .moveWindowDisplay, .minimizeWindow, .hideWindowApplication, .quitWindowApplication, .closeWindow,
-             .snippet, .notepad, .openQuicklink, .copyQuicklinkTarget, .revealQuicklinkInFinder, .editQuicklink,
+        case .snippet, .openQuicklink, .copyQuicklinkTarget, .revealQuicklinkInFinder, .editQuicklink,
              .showPackageContents, .copyBundleID, .configureAppAlias, .configureAppHotKey,
              .hideApplication, .quitApplication, .forceQuitApplication, .restartApplication, .hideApplicationFromSearch:
             break

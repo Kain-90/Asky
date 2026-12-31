@@ -21,17 +21,13 @@ extension AskyURLSettingsTab {
         case .commands: .commands
         case .apps: .apps
         case .builtIn: .builtIn
-        case .systemActions: .systemActions
-        case .systemSettings: .systemSettings
         case .scriptCommands: .scriptCommands
         case .quicklinks: .quicklinks
         case .shortcutAliases: .shortcutAliases
         case .contacts: .contacts
         case .snippets: .snippets
         case .calendar: .calendar
-        case .windows: .windows
         case .calculator: .calculator
-        case .mcp: .mcp
         case .usage: .usage
         case .backup: .backup
         case .clipboard: .clipboard
@@ -40,7 +36,6 @@ extension AskyURLSettingsTab {
         case .shortcuts: .shortcuts
         case .permissions: .permissions
         case .screenshot: .screenshot
-        case .notepad: .notepad
         case .colorPicker: .colorPicker
         case .chrome: .chrome
         case .settingsPages: .settingsPages
@@ -55,19 +50,12 @@ private enum LauncherLinkTarget: String {
     case url, terminal, calc, unit, tz, fx
     case alias = "launcher-alias"
     case settings = "settings-page"
-    case note = "notepad-note"
     case search = "search-command"
     case quit = "asky-command"
     case terminalEntry = "terminal-command"
     case keyword = "keyword-match"
     case quicklinkKeyword = "quicklink-keyword-match"
     case quicklinkExpanded = "quicklink-expanded"
-    case capture = "window-room-capture"
-    case windowCommand = "window-command"
-    case windowRoom = "window-room"
-    case window = "application-window"
-    case systemAction = "system-action"
-    case systemSetting = "system-setting"
     case tabSearch = "tab-search"
     case fileSearch = "file-search"
     case bookmarkSearch = "bookmark-search"
@@ -108,9 +96,6 @@ extension LauncherModel {
             guard let tab = AskyURLSettingsTab.allCases.first(where: { $0.settingsTab.rawValue == result.target.identifier })
             else { return nil }
             return URL(string: "asky://settings/\(tab.rawValue)")
-        }
-        if result.target.kind == NotepadLauncherDomain.targetKind {
-            return AskyURLRoute.noteURL(id: result.target.identifier)
         }
         return commandLink(for: result)?.url
     }
@@ -156,25 +141,17 @@ extension LauncherModel {
         case .contact:
             guard result.contact != nil, canAccessContacts else { return nil }
             return .init(.contact, id)
-        case .capture: return .init(.command, "window-room-capture")
         case .tabSearch: return .init(.command, "tabs", query: id)
         case .fileSearch: return .init(.command, "files", query: id)
         case .historySearch: return .init(.command, "browserHistory", query: id)
         case .bookmarkSearch: return .init(.command, "bookmark", query: id)
         case .plugin: return .init(.plugin, id)
         case .pluginPage, .pluginRun, .pluginResult: return pluginScopeLink
-        case .windowCommand: return .init(.windowCommand, id)
-        case .windowRoom: return .init(.windowRoom, id)
-        case .systemAction:
-            let volume = SystemActionCatalog.action(rawValue: id)?.acceptsVolumeArgument == true
-                ? SystemActionMatcher.splitTrailingVolumeArgument(inputText)?.volume : nil
-            return .init(.systemAction, id, query: volume.map(String.init))
-        case .systemSetting: return .init(.systemSetting, id)
         case .snippet: return .init(.snippet, id)
         case .quit: return .init(.command, "quit-asky")
         case .terminalEntry: return .init(.command, "terminal-entry")
-        case .settings, .note: return nil // dedicated routes in commandLinkURL
-        case .terminal, .clipboard, .window, .chromeTab, .menuItem, .menuPermission, .contactPermission,
+        case .settings: return nil // dedicated route in commandLinkURL
+        case .terminal, .clipboard, .chromeTab, .menuItem, .menuPermission, .contactPermission,
              .calc, .unit, .tz, .fx, .calculatorHistory, .colorHistory:
             // Never serialize shell input, private content, live process handles or transient answers.
             return nil

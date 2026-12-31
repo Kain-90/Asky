@@ -8,11 +8,7 @@ enum AppStringsTable: String, CaseIterable, Sendable {
     case launcher = "Launcher"
     case clipboard = "Clipboard"
     case plugins = "Plugins"
-    case systemActions = "SystemActions"
-    case systemSettings = "SystemSettings"
-    case windowManagement = "WindowManagement"
     case snippets = "Snippets"
-    case notepad = "Notepad"
     case commands = "Commands"
     case onboarding = "Onboarding"
 

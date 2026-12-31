@@ -10,7 +10,7 @@ struct LauncherSystemPerformanceTests {
         /usr/bin/yes stderr | /usr/bin/head -n 30000 >&2
         exit 7
         """
-        let output = try await SystemActionCommandRunner.execute(
+        let output = try await SystemCommandRunner.execute(
             .init(executablePath: "/bin/sh", arguments: ["-c", command], timeout: 10)
         )
         #expect(output.exitCode == 7)
@@ -20,7 +20,7 @@ struct LauncherSystemPerformanceTests {
 
     @Test func commandCancellationStopsRunningChild() async throws {
         let task = Task {
-            try await SystemActionCommandRunner.execute(.init(executablePath: "/bin/sleep", arguments: ["20"]))
+            try await SystemCommandRunner.execute(.init(executablePath: "/bin/sleep", arguments: ["20"]))
         }
         try await Task.sleep(for: .milliseconds(150))
         let start = ContinuousClock.now
@@ -31,24 +31,10 @@ struct LauncherSystemPerformanceTests {
 
     @Test func commandTimeoutIsDistinctFromCancellation() async throws {
         do {
-            _ = try await SystemActionCommandRunner.run(.init(executablePath: "/bin/sleep", arguments: ["20"], timeout: 0.1))
+            _ = try await SystemCommandRunner.run(.init(executablePath: "/bin/sleep", arguments: ["20"], timeout: 0.1))
             Issue.record("Expected a timeout")
-        } catch let error as SystemActionError {
+        } catch let error as SystemCommandError {
             #expect(error.code == .timedOut)
         }
-    }
-
-    @MainActor @Test func cleaningDeinitRemovesRunLoopSourceAndTimerWithoutTappingInput() throws {
-        var context = CFRunLoopSourceContext()
-        context.perform = { _ in }
-        let source = try #require(CFRunLoopSourceCreate(nil, 0, &context))
-        var controller: SystemCleaningController? = SystemCleaningController()
-        controller?.installKeyboardSource(source)
-        let timer = try #require(controller?.startEscapeTimer())
-        #expect(timer.isValid)
-        #expect(CFRunLoopContainsSource(CFRunLoopGetMain(), source, .commonModes))
-        controller = nil
-        #expect(!timer.isValid)
-        #expect(!CFRunLoopContainsSource(CFRunLoopGetMain(), source, .commonModes))
     }
 }

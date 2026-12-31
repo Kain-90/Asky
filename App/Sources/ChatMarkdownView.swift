@@ -53,7 +53,7 @@ struct ChatMarkdownFenceTracker {
     }
 }
 
-/// The file preview and the editable Notepad use the same typography at their own reading sizes.
+/// Typography for rendered Markdown at the file preview's reading size.
 struct MarkdownTextStyle {
     static let preview = MarkdownTextStyle(fontSize: 14)
     let fontSize: CGFloat

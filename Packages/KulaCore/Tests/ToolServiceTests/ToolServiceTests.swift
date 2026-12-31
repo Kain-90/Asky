@@ -12,10 +12,10 @@ final class FakeAdapter: ToolAdapter, @unchecked Sendable {
     let verify: Bool
     init(_ name: String, effect: ToolEffect = .write, kind: WriteKind? = .create,
          rule: ConfirmationRule = .createDirectOtherwiseConfirm, source: DataSourceID = .calendar,
-         external: Bool = true, agent: Bool = true, delay: Duration = .zero, verify: Bool = true) {
+         agent: Bool = true, delay: Duration = .zero, verify: Bool = true) {
         definition = ToolDefinition(name: name, summary: name, source: source, effect: effect,
                                     writeKind: effect == .write ? kind : nil, confirmation: effect == .read ? .never : rule,
-                                    externallyExposable: external, agentExposable: agent)
+                                    agentExposable: agent)
         self.delay = delay
         self.verify = verify
     }
@@ -72,7 +72,7 @@ func req(_ tool: String, _ args: JSONValue = ["title": "x"], origin: CallerOrigi
     func subagentNeverPromptsOrExecutesWrites(mode: ApprovalMode) async throws {
         struct GatedRead: ToolAdapter {
             let definition = ToolDefinition(name: "gated", summary: "", source: .calendar,
-                effect: .read, confirmation: .always, externallyExposable: false)
+                effect: .read, confirmation: .always)
             func preview(_ arguments: JSONValue) async throws -> ConfirmationPreview {
                 Issue.record("Preview should be unreachable")
                 return ConfirmationPreview(target: "", changes: [])
@@ -105,16 +105,6 @@ func req(_ tool: String, _ args: JSONValue = ["title": "x"], origin: CallerOrigi
         #expect(await service.submit(req("read", origin: origin, id: "p:2")).status == .completed)
         #expect(authorizations.withLock { $0 } == [false, true])
         #expect(presenter.count == 0)
-    }
-
-    @Test func displayClientConsumesRetainedNewResult() {
-        weak var weakClient: NSObject?
-        autoreleasepool {
-            let client = DisplayFeatureBridge.makeClient(NSObject.self)
-            weakClient = client
-            #expect(weakClient != nil)
-        }
-        #expect(weakClient == nil)
     }
 
     @Test func explicitCreateRunsWithoutConfirmation() async throws {
@@ -151,14 +141,12 @@ func req(_ tool: String, _ args: JSONValue = ["title": "x"], origin: CallerOrigi
 
     @Test func fullAccessDoesNotApplyOutsideAgent() async throws {
         let pres = Presenter(.rejected)
-        let inst = MCPInstance(id: "i", name: "c", enabled: true, readOnly: false, sources: [.calendar])
-        let svc = try makeService(pres, policy: PolicyBox(PolicySnapshot(enabledSources: [.calendar], mcpInstances: ["i": inst],
+        let svc = try makeService(pres, policy: PolicyBox(PolicySnapshot(enabledSources: [.calendar],
                                                                          approvalMode: .fullAccess)))
         let a = FakeAdapter("delete", kind: .delete, rule: .always)
         await svc.register(a)
         #expect(await svc.submit(req("delete", origin: .launcher)).status == .rejected)
-        #expect(await svc.submit(req("delete", ["title": "y"], origin: .mcp(instanceID: "i"))).status == .rejected)
-        #expect(pres.count == 2 && a.count == 0)
+        #expect(pres.count == 1 && a.count == 0)
     }
 
     @Test func autoReviewStillConfirmsAgentDeletes() async throws {
@@ -168,33 +156,6 @@ func req(_ tool: String, _ args: JSONValue = ["title": "x"], origin: CallerOrigi
         await svc.register(a)
         #expect(await svc.submit(req("delete", origin: .agent(sessionID: "s"))).status == .rejected)
         #expect(pres.count == 1 && a.count == 0)
-    }
-
-    @Test func forgedConfirmationIsIgnoredForMCP() async throws {
-        let pres = Presenter(.rejected)
-        let inst = MCPInstance(id: "i", name: "c", enabled: true, readOnly: false, sources: [.calendar])
-        let svc = try makeService(pres, policy: PolicyBox(PolicySnapshot(enabledSources: [.calendar], mcpInstances: ["i": inst])))
-        let a = FakeAdapter("create")
-        await svc.register(a)
-        let r = await svc.submit(req("create", ["title": "x", "confirmed": true], origin: .mcp(instanceID: "i")))
-        #expect(pres.count == 1)          // MCP creates always confirm
-        #expect(r.status == .rejected && a.count == 0)
-    }
-
-    @Test func mcpPolicyChecks() async throws {
-        let ro = MCPInstance(id: "ro", name: "r", enabled: true, readOnly: true, sources: [.calendar])
-        let off = MCPInstance(id: "off", name: "o", enabled: false, readOnly: false, sources: [.calendar])
-        let svc = try makeService(Presenter(.approved),
-                                  policy: PolicyBox(PolicySnapshot(enabledSources: [.calendar, .memory], mcpInstances: ["ro": ro, "off": off])))
-        await svc.register(FakeAdapter("w"))
-        await svc.register(FakeAdapter("r", effect: .read))
-        await svc.register(FakeAdapter("mem", effect: .read, source: .memory, external: false))
-        #expect(await svc.submit(req("w", origin: .mcp(instanceID: "ro"))).error?.code == .permissionDenied)
-        #expect(await svc.submit(req("r", origin: .mcp(instanceID: "ro"))).status == .completed)
-        #expect(await svc.submit(req("r", origin: .mcp(instanceID: "off"))).error?.code == .permissionDenied)
-        #expect(await svc.submit(req("r", origin: .mcp(instanceID: "ghost"))).error?.code == .permissionDenied)
-        #expect(await svc.submit(req("mem", origin: .mcp(instanceID: "ro"))).error?.code == .notExposed)
-        #expect(await svc.definitions(for: .mcp(instanceID: "ro")).map(\.name) == ["r"])
     }
 
     @Test func cancellingChromeLeavesOtherSourcesRunning() async throws {
@@ -261,19 +222,18 @@ func req(_ tool: String, _ args: JSONValue = ["title": "x"], origin: CallerOrigi
         #expect(toggle.count == 2)
     }
 
-    @Test func cachedCreatesRequireConfirmationAndAreScopedToTheCaller() async throws {
+    @Test func cachedCreatesAreScopedToTheCaller() async throws {
         let presenter = Presenter(.approved)
-        let instance = MCPInstance(id: "i", name: "c", enabled: true, readOnly: false, sources: [.calendar])
-        let svc = try makeService(presenter, policy: PolicyBox(.init(enabledSources: [.calendar], mcpInstances: ["i": instance])))
+        let svc = try makeService(presenter, policy: PolicyBox(.init(enabledSources: [.calendar])))
         let create = FakeAdapter("create")
         await svc.register(IdempotentCreate(base: create))
-        let external = CallerOrigin.mcp(instanceID: "i")
+        let external = CallerOrigin.agent(sessionID: "s")
         #expect(await svc.submit(req("create", id: "local")).status == .completed)
         #expect(await svc.submit(req("create", origin: external, id: "local")).status == .rejected)
         for _ in 0..<2 {
             #expect(await svc.submit(req("create", origin: external)).status == .completed)
         }
-        #expect(presenter.count == 2)
+        #expect(presenter.count == 0)
         #expect(create.count == 2)
     }
 
@@ -344,8 +304,7 @@ final class ChannelProbe: ToolAdapter, @unchecked Sendable {
     init(name: String, source: DataSourceID, hold: Duration,
          sharedCounter: OSAllocatedUnfairLock<(cur: Int, peak: Int)> = .init(initialState: (0, 0))) {
         definition = ToolDefinition(name: name, summary: name, source: source, effect: .write,
-                                    writeKind: .create, confirmation: .createDirectOtherwiseConfirm,
-                                    externallyExposable: false)
+                                    writeKind: .create, confirmation: .createDirectOtherwiseConfirm)
         self.hold = hold
         self.channelState = sharedCounter
     }
@@ -364,7 +323,7 @@ final class ChannelProbe: ToolAdapter, @unchecked Sendable {
 
 final class ConcurrencyProbe: ToolAdapter, @unchecked Sendable {
     let definition = ToolDefinition(name: "probe", summary: "p", source: .calendar, effect: .write, writeKind: .create,
-                                     confirmation: .createDirectOtherwiseConfirm, externallyExposable: false)
+                                     confirmation: .createDirectOtherwiseConfirm)
     let state = OSAllocatedUnfairLock(initialState: (cur: 0, peak: 0))
     var peak: Int { state.withLock { $0.peak } }
     func execute(_ a: JSONValue) async throws -> AdapterOutput {

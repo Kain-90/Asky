@@ -5,9 +5,7 @@ extension AskyURLRoute {
     public var commandLink: AskyCommandLink? {
         switch self {
         case .command(let link): link
-        case .note: .init(.command, "notepad")
         case .colorPicker: .init(.command, "colorPicker")
-        case .windows: .init(.command, "windows")
         case .clipboard: .init(.command, "clipboard")
         case .search, .settings: nil
         }
@@ -18,11 +16,7 @@ extension AskyURLRoute {
         switch link.kind {
         case .command:
             return switch link.id {
-            case "notepad", "notepad-create", "notepad-search": .notepad
             case "snippets", "snippet-create", "snippet-manage": .snippets
-            case "windowManagement", "window-room-capture", "windowPreviousDisplay", "windowNextDisplay": .windowManagement
-            case "systemActions": .systemActions
-            case "systemSettings": .systemSettings
             case "tabs", "bookmark", "browserHistory": .browserSearch
             case "colorPicker", "colorHistory": .colorPicker
             case "contacts", "contacts-create", "contacts-manage": .contacts
@@ -30,9 +24,6 @@ extension AskyURLRoute {
             case let id where id.hasPrefix("screenshot"): .screenshot
             default: nil
             }
-        case .windowCommand, .windowRoom: return .windowManagement
-        case .systemAction: return .systemActions
-        case .systemSetting: return .systemSettings
         case .snippet: return .snippets
         case .contact: return .contacts
         case .plugin: return .plugins

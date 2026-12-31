@@ -57,19 +57,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var model: AppModel!
     private var launcher: LauncherController!
     private var launcherModel: LauncherModel!
-    private var notepadWindow: NotepadWindowController!
     private var screenshotCoordinator: ScreenshotCoordinator!
-    private var systemActionsMenuBar: SystemActionsMenuBarController!
     private var clipboard: ClipboardMonitor!
     private var lastActivationRefresh: ContinuousClock.Instant?
     private let pluginBackground = PluginBackground()
     private var snippetExpander: SnippetExpansionService?
-    private var activeWindowRoomRestoreTask: Task<OpenRouteOutcome, Never>?
     private var statusItem: NSStatusItem?
-    private lazy var notepadMenu = makeNotepadStatusMenu(model: model)
-    private lazy var systemActionsMenu = makeSystemActionsStatusMenu()
-    private var notepadStatusItem: NSStatusItem?
-    private var systemActionsStatusItem: NSStatusItem?
     private var onboardingWindow: OnboardingWindowController?
     private var settingsWindow: SettingsWindowController!
     private var pressure: MemoryPressureMonitor?
@@ -109,20 +102,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 _ = await AppDialog.present(reference, for: previewWindow)
                 let previews: [(String, CallerOrigin)] = [
                     ("skill_run", .agent(sessionID: "preview")),
-                    ("calendar_update_event", .agent(sessionID: "preview")),
-                    ("messages_prepare_draft", .agent(sessionID: "preview")),
-                    ("notes_append", .mcp(instanceID: "preview"))
+                    ("calendar_update_event", .agent(sessionID: "preview"))
                 ]
                 for (tool, origin) in previews {
                     let decision = await confirmations.present(ConfirmationRequest(
                         requestID: UUID().uuidString, tool: tool,
                         target: tool == "skill_run" ? #"lark-cli wiki spaces node-create --data '{"title":"示例"}'"#
-                            : tool == "calendar_update_event" ? "日程「产品评审」"
-                            : tool == "messages_prepare_draft" ? "小李" : "备忘录「项目想法」",
+                            : "日程「产品评审」",
                         changes: tool == "skill_run" ? ["工作目录：~"]
-                            : tool == "calendar_update_event" ? ["地点：3 号会议室 → 5 号会议室"]
-                            : tool == "messages_prepare_draft" ? ["草稿：我周末来看你。"]
-                            : ["追加：下周先完成登录页面。"],
+                            : ["地点：3 号会议室 → 5 号会议室"],
                         note: "这是预览，点击确认不会执行真实操作",
                         argumentsDigest: "preview", origin: origin,
                         title: tool == "skill_run" ? "运行 lark-cli" : nil))
@@ -187,9 +175,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         EditMenu.install()
         launcherModel = LauncherModel(app: model)
-        notepadWindow = NotepadWindowController(app: model)
-        launcherModel.onOpenNotepad = { [weak self] command in self?.openNotepad(command) }
-        launcherModel.onOpenNotepadNote = { [weak self] id in self?.notepadWindow.showNote(id: id) }
         launcher = LauncherController(model: launcherModel)
         launcher.onOpenSettings = { [weak self] in self?.openSettings() }
         clipboard = ClipboardMonitor(app: model)
@@ -200,43 +185,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         launcherModel.onExecuteScreenshot = { [weak self] command, afterHiding in
             self?.screenshotCoordinator.execute(command, afterHidingLauncher: afterHiding)
         }
-        launcherModel.ownSearchWindows = { [weak self] in
-            guard let self else { return [] }
-            return [self.settingsWindow.window].compactMap { window in
-                guard let window else { return nil }
-                return LauncherWindowSnapshot.OwnWindow(
-                    window, application: "Asky",
-                    title: window.title.isEmpty ? L10n.text("Asky 设置") : window.title
-                ) { [presentation = self.windowPresentation] target in
-                    presentation.show(target, level: target.level)
-                }
-            }
-        }
         model.hotKeyManager = HotKeyManager(app: model) { [weak self] in self?.performHotKey($0) }
         model.hotKeyManager?.syncAll()
         model.onChromeConfigurationChange = { [weak self] in
             guard let self else { return }
             launcherModel.chromeConfigurationChanged()
         }
-        model.onRestoreWindowRoom = { [weak self] room in
-            self?.restoreWindowRoom(room)
-        }
         model.onHotKeyRecordingChange = { [weak self] recording in
             self?.model.hotKeyManager?.setPaused(recording)
             self?.snippetExpander?.setPaused(recording)
         }
         installStatusItem()
-        installNotepadStatusItem()
-        installSystemActionsStatusItem()
         model.onMenuBarIconVisibilityChange = { [weak self] visible in
             self?.statusItem?.isVisible = visible
-        }
-        model.onNotepadMenuBarIconVisibilityChange = { [weak self] visible in
-            self?.notepadStatusItem?.isVisible = visible
-        }
-        model.onSystemActionsMenuBarIconVisibilityChange = { [weak self] visible in
-            self?.systemActionsStatusItem?.isVisible = visible
-            if !visible { self?.systemActionsMenuBar?.hide() }
         }
         clipboard.start()
         syncPluginBackground()
@@ -244,28 +205,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self else { return }
             launcherModel.rebuildProviders()
             syncPluginBackground()
-            if !model.preferences.windowManagementEnabled {
-                activeWindowRoomRestoreTask?.cancel()
-                activeWindowRoomRestoreTask = nil
-            }
             if !model.preferences.contactsEnabled, case .contact = launcherModel.activeForm { launcherModel.closeForm() }
             if !model.preferences.snippetsEnabled, launcherModel.snippetForm != nil { launcherModel.snippetForm = nil }
-            if !model.preferences.notepadEnabled { notepadWindow.hide(force: true) }
             if !model.preferences.screenshotEnabled { screenshotCoordinator.dismissTransientUI() }
-            if !model.preferences.systemActionsEnabled {
-                systemActionsMenuBar?.hide()
-                launcherModel.systemActionProbeTask?.cancel()
-                launcherModel.nowPlayingTransportTask?.cancel()
-                launcherModel.nowPlayingProbeTask?.cancel()
-                launcherModel.nowPlayingSnapshot = nil
-                launcherModel.systemActionStates = [:]
-            }
             if (launcherModel.filter == .colorHistory && !model.preferences.colorPickerEnabled)
                 || (launcherModel.filter == .contacts && !model.preferences.contactsEnabled)
                 || (launcherModel.filter == .snippets && !model.preferences.snippetsEnabled)
-                || (launcherModel.filter == .notepadSearch && !model.preferences.notepadEnabled)
-                || (launcherModel.filter == .windowManagement && !model.preferences.windowManagementEnabled)
-                || (launcherModel.filter == .systemActions && !model.preferences.systemActionsEnabled)
                 || (launcherModel.filter == .plugins && !model.preferences.pluginsEnabled) {
                 launcherModel.setFilter(.all, query: "")
             } else if launcher.isVisible, launcherModel.pluginUI == nil {
@@ -300,14 +245,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.launcherModel.activeForm = form
             self.launcher.showCommand()
         }
-        model.onSystemSettingsEnabledChange = { [weak self] in
-            guard let self else { return }
-            if self.launcherModel.filter == .systemSettings && !self.model.preferences.systemSettingsEnabled {
-                self.launcherModel.setFilter(.all, query: "")
-            } else if self.launcher.isVisible {
-                self.launcherModel.update()
-            }
-        }
         model.onLauncherVisibilityChange = { [weak self] in
             guard let self else { return }
             self.launcherModel.apps.setHiddenPaths(self.model.preferences.hiddenApplicationPaths)
@@ -315,38 +252,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if self.launcher.isVisible { self.launcherModel.update() }
         }
         model.onSnippetsConfigChange = { [weak self] in self?.syncSnippetExpander() }
-        model.onOpenRouteFromTool = { [weak self] rawURL in
-            guard let self, case .success(let route) = AskyURLRoute.parse(
-                rawURL, terminalKeyword: self.model.settings.terminalCommandKeyword
-            ) else { return .notFound }
-            return await self.performExternalURLRoute(route)
-        }
-        model.onSearchAppsFromTool = { [weak self] query, limit in
-            guard let self else { return [] }
-            let results = await self.launcherModel.apps.search(query, limit: limit)
-            return results.map { item in
-                [
-                    "kind": "app",
-                    "id": .string(item.target.identifier),
-                    "title": .string(item.title),
-                    "subtitle": .string(item.subtitle),
-                ]
-            }
-        }
-        NotificationCenter.default.addObserver(forName: .askyScriptsDidChangeFromTool, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.model.reloadScriptCommands()
-                if self?.launcher.isVisible == true { self?.launcherModel.update() }
-            }
-        }
-        NotificationCenter.default.addObserver(forName: .askySnippetsDidChangeFromTool, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.model.notifySnippetsChangedFromTool()
-                if self?.launcher.isVisible == true {
-                    self?.launcherModel.update()
-                }
-            }
-        }
         syncSnippetExpander()
         model.onSettingsChange = { [weak self] in
             if let files = self?.launcherModel.files {
@@ -367,8 +272,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         model.onConfigurationImported = { [weak self] in self?.resyncAfterConfigurationImport() }
-        model.updater.isQuiet = { [weak self] in self?.isQuietForUpdate ?? false }
-        ToolService.removeStaleAppUpdates()
         pressure = MemoryPressureMonitor { [weak self] critical in
             Task { @MainActor in self?.handleMemoryPressure(critical: critical) }
         }
@@ -424,7 +327,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func handleMemoryPressure(critical: Bool) {
         launcher?.hide()
-        notepadWindow?.releaseIfHidden()
         ClipboardAccess.purgeAllCaches()
         ToolService.purgeIconCaches()
         ChatMathRenderer.purgeCache()
@@ -439,7 +341,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     #if DEBUG
-    /// Isolated renderer cold start: no live providers, permissions, or updater startup.
+    /// Isolated renderer cold start: no live providers or permissions.
     private func runLauncherPresentationDiagnostic() {
         let args = CommandLine.arguments
         guard let index = args.firstIndex(of: "--diagnostic-root"), args.indices.contains(index + 1),
@@ -479,17 +381,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
     #endif
-
-    /// Silent relaunch only when nothing is open, running or waiting for the user.
-    private var isQuietForUpdate: Bool {
-        if onboardingWindow?.isOpen == true { return false }
-        return !launcher.isVisible
-            && settingsWindow?.isVisible != true
-            && model.confirmations.queue.isEmpty
-            && !ContentPreviewWindow.shared.isVisible && !ContentPreviewWindow.quick.isVisible
-            && PermissionAuthorizationWindow.shared.window?.isVisible != true
-            && !model.terminal.isRunning && !model.isMCPBusy
-    }
 
     func application(_ application: NSApplication, open urls: [URL]) {
         let readyURLs = pendingExternalURLs.receive(urls)
@@ -551,13 +442,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             clipboard?.stop()
             model.hotKeyManager?.unregisterAll()
             model.hotKeyManager = nil
-            activeWindowRoomRestoreTask?.cancel()
-            activeWindowRoomRestoreTask = nil
             pressure = nil // MemoryPressureMonitor cancels the dispatch source in deinit.
             snippetExpander?.stop()
-            notepadWindow?.hide(force: true)
             screenshotCoordinator?.dismissTransientUI()
-            model.notepadModel.flushPendingSave(wait: true)
             launcher?.hide()
             model.confirmations.rejectAll()
         }) {
@@ -580,19 +467,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .global(.launcher):
             if onboardingWindow?.handleLauncherHotKey() == true { return }
             launcher.toggle()
-        case .global(.windowSearch): launcher.toggleWindowSearch()
         case .global(.clipboard): launcher.toggleClipboard()
         case .menuSearch: openMenuSearch()
         case .panel(let panel): openPanel(panel)
-        case .windowCommand(let command): handleWindowCommandHotKey(command)
-        case .windowRoom(let room): handleWindowRoomHotKey(room)
-        case .systemSetting(let pane):
-            guard launcherModel.activeForm == nil, model.preferences.systemSettingsEnabled,
-                  model.preferences.isSystemSettingEnabled(pane) else { return }
-            if launcher.isVisible { launcher.hide() }
-            if !ToolService.openSystemSetting(pane) {
-                WindowRoomHUD.shared.show(L10n.text("无法打开此系统设置项", table: .systemSettings), kind: .error)
-            }
         case .settingsPage(let raw):
             guard launcherModel.activeForm == nil, let tab = SettingsTab(rawValue: raw),
                   model.preferences.isSettingsPageCommandVisible(tab) else { return }
@@ -682,14 +559,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard panel.isAvailable(in: model), launcherModel.activeForm == nil else { return }
         guard !launcherModel.isConfirmingPluginCommand else { return }
         switch panel {
-        case .command, .systemAction:
-            if case .command(let id, _) = panel, id == NotepadCommand.search.rawValue {
-                launcher.toggleLauncherFilter(.notepadSearch)
-                return
-            }
-            let kind: AskyCommandLink.Kind = if case .systemAction = panel { .systemAction } else { .command }
+        case .command:
             Task { @MainActor in
-                let command = await commandDispatcher.resolve(AskyCommandLink(kind, panel.id))
+                let command = await commandDispatcher.resolve(AskyCommandLink(.command, panel.id))
                 guard launcherModel.activeForm == nil, !launcherModel.isConfirmingPluginCommand,
                       panel.isAvailable(in: model) else { return }
                 await command?.run()
@@ -716,111 +588,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             launcher.showCommand(query: "")
         case .snippetManage:
             launcherModel.manageSnippets()
-        case .notepad:
-            notepadWindow.toggle()
         default:
             launcher.toggleLauncherFilter(panel.filter)
         }
-    }
-
-    private func openNotepad(_ command: NotepadCommand) {
-        guard model.preferences.notepadEnabled else { return }
-        switch command {
-        case .open: notepadWindow.show()
-        case .create: notepadWindow.showNewNote()
-        case .search: launcher.showLauncherFilter(.notepadSearch)
-        }
-    }
-
-    // MARK: Window Management HotKeys
-
-    private func handleWindowCommandHotKey(_ command: WindowTilingCommandID) {
-        guard model.preferences.windowManagementEnabled else { return }
-        if launcher.isVisible, launcherModel.tileSelectedSearchWindow(command) { return }
-        Task { _ = await performWindowCommand(command) }
-    }
-
-    private func performWindowCommand(_ command: WindowTilingCommandID) async -> OpenRouteOutcome {
-        guard model.preferences.windowManagementEnabled else { return .featureDisabled(.windowManagement) }
-        let options = model.preferences.windowTilingOptions
-        do {
-            if launcher.isVisible, launcherModel.filter == .windows, let result = launcherModel.selectedActionResult,
-               result.target.kind == "application-window", let snapshot = launcherModel.windowSnapshot {
-                try await ToolService.applyWindowTilingCommand(command, options: options,
-                    forWindowID: result.target.identifier, in: snapshot)
-                launcher.hide()
-            } else if launcher.isVisible {
-                let target = launcherModel.behindLauncherTarget
-                launcher.hide()
-                try await Task.sleep(for: .milliseconds(50))
-                guard model.preferences.windowManagementEnabled else { return .featureDisabled(.windowManagement) }
-                if let block = ToolAccess.denial(for: .windowManagement) { return block }
-                try await ToolService.applyWindowTilingCommand(command, options: options,
-                    ownWindow: target.ownWindow, externalPID: target.externalPID)
-            } else {
-                try await ToolService.applyWindowTilingCommandToFrontmost(command, options: options)
-            }
-            return .completed
-        } catch WindowSearchError.accessibility {
-            await presentWindowAccessibilityAlertIfNeeded()
-            return .permissionDenied("accessibility")
-        } catch is CancellationError {
-            return .cancelled
-        } catch {
-            return .failed(error.localizedDescription)
-        }
-    }
-
-    // MARK: Window Room HotKeys & Restoration
-
-    private func handleWindowRoomHotKey(_ roomID: UUID) {
-        guard model.preferences.windowManagementEnabled,
-              let room = model.preferences.windowRoom(id: roomID) else { return }
-        restoreWindowRoom(room)
-    }
-
-    @discardableResult
-    private func restoreWindowRoom(_ room: WindowRoom) -> Task<OpenRouteOutcome, Never>? {
-        guard model.preferences.windowManagementEnabled else { return nil }
-        let options = model.preferences.windowTilingOptions
-        if launcher.isVisible {
-            launcher.hide()
-        }
-        activeWindowRoomRestoreTask?.cancel()
-        activeWindowRoomRestoreTask = Task { @MainActor [weak self] in
-            guard let self else { return .cancelled }
-            try? await Task.sleep(for: .milliseconds(50))
-            guard !Task.isCancelled else { return .cancelled }
-            do {
-                guard self.model.preferences.windowManagementEnabled else { return .featureDisabled(.windowManagement) }
-                if let block = ToolAccess.denial(for: .windowManagement) { return block }
-                let report = try await ToolService.restoreWindowRoom(room, options: options)
-                guard !Task.isCancelled else { return .cancelled }
-                let message = WindowRoomHUD.summaryMessage(for: report)
-                WindowRoomHUD.shared.show(
-                    message,
-                    kind: report.hasWarnings ? .warning : .success,
-                    duration: WindowRoomHUD.summaryDuration
-                )
-                return report.hasWarnings ? .failed(message) : .completed
-            } catch WindowSearchError.accessibility {
-                await self.presentWindowAccessibilityAlertIfNeeded()
-                return .permissionDenied("accessibility")
-            } catch is CancellationError {
-                return .cancelled
-            } catch {
-                WindowRoomHUD.shared.show(
-                    String(format: NSLocalizedString("无法恢复场景「%@」", comment: ""), room.name),
-                    kind: .error
-                )
-                return .failed(error.localizedDescription)
-            }
-        }
-        return activeWindowRoomRestoreTask
-    }
-
-    private func presentWindowAccessibilityAlertIfNeeded() async {
-        await AccessibilityAlertPresenter.present(for: model)
     }
 
     // MARK: Menu bar
@@ -843,60 +613,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem = item
     }
 
-    private func installNotepadStatusItem() {
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        let icon = NSImage(named: "NotepadStatusIcon")
-        icon?.size = NSSize(width: 18, height: 18)
-        icon?.isTemplate = true
-        let label = L10n.text("记事本")
-        icon?.accessibilityDescription = label
-        item.button?.image = icon
-        item.button?.toolTip = label
-        item.button?.setAccessibilityLabel(label)
-        item.button?.target = self
-        item.button?.action = #selector(handleNotepadStatusItemClick(_:))
-        item.button?.sendAction(on: Self.statusPressEvents)
-        _ = notepadMenu.size
-        item.isVisible = model.isNotepadMenuBarIconVisible
-        notepadStatusItem = item
-    }
-
-    private func installSystemActionsStatusItem() {
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        let icon = NSImage(named: "SystemActionsStatusIcon")
-        icon?.size = NSSize(width: 18, height: 18)
-        icon?.isTemplate = true
-        let label = L10n.text("系统动作")
-        icon?.accessibilityDescription = label
-        item.button?.image = icon
-        item.button?.toolTip = label
-        item.button?.setAccessibilityLabel(label)
-        item.button?.target = self
-        item.button?.action = #selector(handleSystemActionsStatusItemClick(_:))
-        item.button?.sendAction(on: Self.statusPressEvents)
-        _ = systemActionsMenu.size
-        item.isVisible = model.isSystemActionsMenuBarIconVisible
-        systemActionsStatusItem = item
-        systemActionsMenuBar = SystemActionsMenuBarController(
-            app: model,
-            statusItemProvider: { [weak self] in self?.systemActionsStatusItem },
-            onOpenLauncherSystemActions: { [weak self] in
-                guard let self, self.model.preferences.systemActionsEnabled else { return }
-                self.launcher.showLauncherFilter(.systemActions)
-            }
-        )
-    }
-
-    @objc private func handleSystemActionsStatusItemClick(_ sender: NSStatusBarButton) {
-        guard model.preferences.systemActionsEnabled else { return }
-        if Self.opensStatusMenu(NSApp.currentEvent) {
-            systemActionsMenuBar.hide()
-            presentStatusMenu(systemActionsMenu, for: systemActionsStatusItem, from: sender)
-            return
-        }
-        systemActionsMenuBar.toggle()
-    }
-
     static func opensStatusMenu(_ event: NSEvent?) -> Bool {
         guard let event else { return false }
         return event.type == .rightMouseDown || event.modifierFlags.contains(.control)
@@ -909,83 +625,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.menu = nil
     }
 
-    func makeSystemActionsStatusMenu() -> NSMenu {
-        let menu = NSMenu()
-        menu.delegate = self
-        add(menu, "打开开关面板", #selector(openSystemActionsPanelFromStatusBar), table: .systemActions)
-        add(menu, "在启动器中搜索系统动作", #selector(openSystemActionsSearchFromStatusBar), table: .systemActions)
-        menu.addItem(.separator())
-        add(menu, "自定义开关项…", #selector(openSystemActionsSettingsFromStatusBar), table: .systemActions)
-        add(menu, "隐藏菜单栏图标", #selector(hideSystemActionsStatusItem), table: .systemActions)
-        return menu
-    }
-
-    @objc private func openSystemActionsPanelFromStatusBar() {
-        systemActionsMenuBar.show()
-    }
-
-    @objc private func openSystemActionsSearchFromStatusBar() {
-        guard model.preferences.systemActionsEnabled else { return }
-        launcher.showLauncherFilter(.systemActions)
-    }
-
-    @objc private func openSystemActionsSettingsFromStatusBar() {
-        model.openSettings(.extensionModule(.systemActions, highlightID: "system-actions-menubar-items"))
-    }
-
-    @objc private func hideSystemActionsStatusItem() {
-        model.preferences.showSystemActionsMenuBarIcon = false
-    }
-
-    @objc private func handleNotepadStatusItemClick(_ sender: NSStatusBarButton) {
-        guard model.preferences.notepadEnabled else { return }
-        if Self.opensStatusMenu(NSApp.currentEvent) {
-            presentStatusMenu(notepadMenu, for: notepadStatusItem, from: sender)
-            return
-        }
-        notepadWindow.toggle()
-    }
-
-    func makeNotepadStatusMenu(model: AppModel) -> StatusMenu {
-        let menu = StatusMenu()
-        menu.delegate = self
-        menu.bind(add(menu, "打开记事本", #selector(openNotepadFromStatusBar)), shortcut: { model.preferences.notepadHotKey })
-        add(menu, "新建笔记", #selector(createNoteFromStatusBar))
-        add(menu, "搜索笔记", #selector(searchNotesFromStatusBar))
-        menu.addItem(.separator())
-        add(menu, "设置…", #selector(openNotepadSettingsFromStatusBar))
-        add(menu, "隐藏菜单栏图标", #selector(hideNotepadStatusItem), table: .notepad)
-        menu.refresh()
-        return menu
-    }
-
-    @objc private func openNotepadFromStatusBar() {
-        notepadWindow.show()
-    }
-
-    @objc private func createNoteFromStatusBar() {
-        notepadWindow.showNewNote()
-    }
-
-    @objc private func searchNotesFromStatusBar() {
-        openNotepad(.search)
-    }
-
-    @objc private func openNotepadSettingsFromStatusBar() {
-        model.openSettings(.extensionModule(.notepad))
-    }
-
-    @objc private func hideNotepadStatusItem() {
-        model.preferences.showNotepadMenuBarIcon = false
-    }
-
     func menuDidClose(_ menu: NSMenu) {
-        if menu === notepadStatusItem?.menu {
-            notepadStatusItem?.menu = nil
-        }
-        if menu === systemActionsStatusItem?.menu {
-            systemActionsStatusItem?.menu = nil
-        }
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -996,7 +636,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let menu = StatusMenu()
         menu.delegate = self
         menu.bind(add(menu, "打开启动器", #selector(openLauncher)), shortcut: { model.preferences.launcherHotKey })
-        menu.bind(add(menu, "搜索窗口", #selector(openWindowSearch)), shortcut: { model.preferences.windowSearchHotKey })
         menu.bind(add(menu, "剪贴板历史", #selector(openClipboard)), shortcut: { model.preferences.clipboardHotKey })
         menu.addItem(.separator())
         menu.bind(add(menu, "记录剪贴板历史", #selector(toggleClipboardRecording)), checked: { model.settings.clipboardEnabled })
@@ -1078,7 +717,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         #endif
         launcher.showSearch()
     }
-    @objc private func openWindowSearch() { launcher.showWindowSearch() }
     @objc private func openMenuSearch() { launcher.toggleMenuSearch() }
     @objc private func openClipboard() { launcher.showClipboard() }
     @objc private func openSettings() {
@@ -1117,18 +755,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private var commandDispatcher: CommandLinkDispatcher {
         CommandLinkDispatcher(app: model, model: launcherModel, launcher: launcher,
-                              openNotepad: { [notepadWindow] command in
-                                  await notepadWindow?.openFromRoute(create: command == .create) ?? .notFound
-                              },
                               runScreenshot: { [screenshotCoordinator] command in
                                   await screenshotCoordinator?.executeFromRoute(command) ?? .notFound
                               },
-                              settingsVisible: { [weak self] in self?.settingsWindow.isVisible == true },
-                              restoreRoom: { [weak self] room in
-                                  guard let task = self?.restoreWindowRoom(room) else { return .cancelled }
-                                  return await task.value
-                              },
-                              performWindowCommand: performWindowCommand)
+                              settingsVisible: { [weak self] in self?.settingsWindow.isVisible == true })
     }
 
     private func performExternalURLRoute(_ route: AskyURLRoute) async -> OpenRouteOutcome {
@@ -1141,8 +771,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return .busy
         }
         switch route {
-        case .note(let id):
-            return await notepadWindow.openFromRoute(id: id)
         case .command(let link):
             return await commandDispatcher.open(link)
         case .search(let query):
@@ -1151,11 +779,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .clipboard(let query):
             launcher.showClipboard(query: query)
             return commandDispatcher.shown(launcher.isVisible && launcher.isClipboardActive)
-        case .windows(let query):
-            if let block = await commandDispatcher.permissionDenial(.init(.command, "windows")) { return block }
-            if let block = commandDispatcher.denial(route) { return block }
-            launcher.showWindowSearch(query: query)
-            return commandDispatcher.shown(launcher.isVisible && launcherModel.isWindowSearch)
         case .settings(let tab):
             launcher.hide()
             if let tab { model.openSettings(.tab(tab.settingsTab)) }

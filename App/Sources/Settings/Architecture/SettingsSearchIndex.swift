@@ -214,18 +214,6 @@ enum SettingsSearchIndex {
             let tab: SettingsTab
             let destination: SettingsDestination
             switch panel {
-            case .notepad:
-                tab = .notepad
-                destination = .extensionModule(.notepad, highlightID: panel.highlightID)
-            case .windowManagement:
-                tab = .windows
-                destination = .extensionModule(.windows, highlightID: panel.highlightID)
-            case .systemActions:
-                tab = .systemActions
-                destination = .extensionModule(.systemActions, highlightID: panel.highlightID)
-            case .systemSettings:
-                tab = .systemSettings
-                destination = .extensionModule(.systemSettings, highlightID: panel.highlightID)
             case .plugins:
                 tab = .extensions
                 destination = .extensionModule(.plugins, highlightID: panel.highlightID)
@@ -233,14 +221,13 @@ enum SettingsSearchIndex {
                 tab = .calculator
                 destination = .tab(tab, highlightID: panel.highlightID)
             }
-            let group: SettingsSidebarGroup = tab == .systemSettings || tab == .systemActions
-                ? .launcher : (tab == .extensions ? .system : .features)
+            let group: SettingsSidebarGroup = tab == .extensions ? .system : .features
             items.append(SettingsSearchItem(
                 id: panel.highlightID,
                 title: panel.localizedTitle,
                 breadcrumb: "\(group.title) › \(tab.title)",
                 iconAsset: tab.iconAsset,
-                keywords: [panel.hotKey(in: app.preferences)?.label ?? "", panel == .notepad ? "notepad" : panel.filter.title, tab.title, "快捷键", "hotkey", "shortcut"].filter { !$0.isEmpty },
+                keywords: [panel.hotKey(in: app.preferences)?.label ?? "", panel.filter.title, tab.title, "快捷键", "hotkey", "shortcut"].filter { !$0.isEmpty },
                 destination: destination
             ))
         }
@@ -263,27 +250,6 @@ enum SettingsSearchIndex {
             destination: .tab(.settingsPages)
         ))
 
-        // MARK: MCP
-        items += [
-            SettingsSearchItem(
-                id: "asky-mcp",
-                title: loc("Asky MCP"),
-                breadcrumb: SettingsSidebarGroup.system.title,
-                iconAsset: SettingsTab.mcp.iconAsset,
-                keywords: ["MCP", "实例", "本地连接", "连接应用", "Claude", "Cursor", "Codex", "bridge",
-                           "日历", "提醒事项", "备忘录", "通讯录", "Chrome", "联网搜索", "短信", "iMessage"],
-                destination: .mcp()
-            ),
-            SettingsSearchItem(
-                id: "mcp-notes-folders",
-                title: loc("授权的备忘录文件夹"),
-                breadcrumb: SettingsTab.mcp.title,
-                iconAsset: SettingsTab.mcp.iconAsset,
-                keywords: ["备忘录", "notes", "folder"],
-                destination: .mcp(route: .notesFolders)
-            ),
-        ]
-
         // MARK: Permissions
         items.append(SettingsSearchItem(
             id: "permissions-root",
@@ -298,12 +264,12 @@ enum SettingsSearchIndex {
         let aboutCrumb = SettingsTab.about.title
         items += [
             SettingsSearchItem(
-                id: "about-updates",
-                title: loc("软件更新"),
+                id: "about-version",
+                title: L10n.text("版本", table: .launcher),
                 breadcrumb: aboutCrumb,
                 iconAsset: SettingsTab.about.iconAsset,
-                keywords: ["版本", "自动更新", "检查更新", "开源", "GitHub", "update", "version"],
-                destination: .tab(.about, highlightID: "about-updates")
+                keywords: ["版本", "开源", "GitHub", "version"],
+                destination: .tab(.about, highlightID: "about-version")
             ),
             SettingsSearchItem(
                 id: "about-author",

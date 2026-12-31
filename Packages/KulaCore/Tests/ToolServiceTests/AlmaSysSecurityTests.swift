@@ -17,7 +17,6 @@ private final class BlockingWriteAdapter: ToolAdapter, @unchecked Sendable {
             effect: .write,
             writeKind: writeKind,
             confirmation: rule,
-            externallyExposable: true,
             agentExposable: true
         )
     }

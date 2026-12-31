@@ -31,11 +31,8 @@ struct CommandLinkDispatcher {
     let launcher: LauncherController
     var contactLookup: (@Sendable (String) throws -> SearchResult?)?
     var shortcutNames: @Sendable () async -> [String] = { await ToolService.listLauncherShortcuts() }
-    var openNotepad: ((NotepadCommand) async -> OpenRouteOutcome)?
     var runScreenshot: ((ScreenshotCommand) async -> OpenRouteOutcome)?
     var settingsVisible: () -> Bool = { false }
-    var restoreRoom: ((WindowRoom) async -> OpenRouteOutcome)?
-    let performWindowCommand: (WindowTilingCommandID) async -> OpenRouteOutcome
 
     /// Resolve a second time after the dialog. Changing a target while it is open
     /// must never apply consent to its replacement.
@@ -105,7 +102,7 @@ struct CommandLinkDispatcher {
 
     static func requiresConsent(_ link: AskyCommandLink) -> Bool {
         link.requiresConsent || (link.kind == .command && (
-            link.id == "colorPicker" || link.id == "notepad-create" || ScreenshotCommand(rawValue: link.id) != nil
+            link.id == "colorPicker" || ScreenshotCommand(rawValue: link.id) != nil
         ))
     }
 
@@ -172,58 +169,6 @@ struct CommandLinkDispatcher {
                 model.selection = 0
                 model.publish()
                 return shown(launcher.isVisible && model.filter == .files)
-            }
-        case .windowCommand:
-            guard app.preferences.windowManagementEnabled, let item = WindowTilingCatalog.command(rawValue: id),
-                  preferences.isWindowCommandVisibleInLauncher(item.id) else { return nil }
-            return Command(L10n.text(item.titleKey, table: .windowManagement)) {
-                await performWindowCommand(item.id)
-            }
-        case .windowRoom:
-            guard app.preferences.windowManagementEnabled, let uuid = UUID(uuidString: id),
-                  let room = preferences.windowRoom(id: uuid) else { return nil }
-            return Command(room.name, revision: room) {
-                if let restoreRoom { return await restoreRoom(room) }
-                model.executeWindowRoom(row(link.kind.rawValue, id, room.name))
-                return .pending
-            }
-        case .systemAction:
-            guard app.preferences.systemActionsEnabled, let item = SystemActionCatalog.action(rawValue: id),
-                  preferences.isSystemActionEnabled(item.id) else { return nil }
-            let title = L10n.text(item.titleKey, table: .systemActions)
-            return Command(title) {
-                if item.acceptsVolumeArgument {
-                    var queryVol: Int?
-                    if let rawQuery = link.query?.trimmingCharacters(in: .whitespacesAndNewlines), !rawQuery.isEmpty {
-                        let cleaned = rawQuery.hasSuffix("%") ? String(rawQuery.dropLast()) : rawQuery
-                        if let parsed = Int(cleaned), (0...100).contains(parsed) {
-                            queryVol = parsed
-                        }
-                    }
-                    if let queryVol {
-                        if !launcher.isVisible {
-                            model.recordBehindLauncherTarget(ownWindow: nil, externalPID: ToolService.frontmostExternalApplicationPID())
-                        }
-                        return await model.performSystemAction(
-                            row(link.kind.rawValue, id, title),
-                            fromLink: !launcher.isVisible,
-                            explicitVolume: queryVol
-                        )
-                    }
-                    launcher.showCommand(query: title + " ")
-                    return shown(launcher.isVisible)
-                }
-                if !launcher.isVisible {
-                    model.recordBehindLauncherTarget(ownWindow: nil, externalPID: ToolService.frontmostExternalApplicationPID())
-                }
-                return await model.performSystemAction(row(link.kind.rawValue, id, title), fromLink: !launcher.isVisible)
-            }
-        case .systemSetting:
-            guard preferences.systemSettingsEnabled, let item = SystemSettingCatalog.pane(rawValue: id),
-                  preferences.isSystemSettingEnabled(item.id) else { return nil }
-            let title = L10n.text(item.titleKey, table: .systemSettings)
-            return Command(title) {
-                return shown(model.executeSystemSetting(row(link.kind.rawValue, id, title), fromLink: !launcher.isVisible))
             }
         case .contact:
             guard model.canAccessContacts, text.isEmpty else { return nil }
@@ -378,22 +323,6 @@ struct CommandLinkDispatcher {
                 model.manageSnippets()
                 return shown(settingsVisible())
             }
-        case "notepad", "notepad-create":
-            guard let notepadCommand = NotepadCommand(rawValue: id),
-                  app.isSearchCommandEnabled(id), text.isEmpty else { return nil }
-            return Command(L10n.text(notepadCommand.entry.1)) {
-                model.onHide()
-                if let openNotepad { return await openNotepad(notepadCommand) }
-                model.onOpenNotepad?(notepadCommand)
-                return .pending
-            }
-        case "window-room-capture":
-            guard app.preferences.windowManagementEnabled, text.isEmpty else { return nil }
-            return Command(L10n.text("捕获当前窗口为场景")) {
-                launcher.showCommand(query: "")
-                model.activeForm = .capture(WindowRoomCaptureForm(app: model.app, direct: false))
-                return shown(launcher.isVisible && model.activeForm != nil)
-            }
         default: break
         }
         if let entry = AppModel.searchCommands.first(where: { $0.0 == id }) {
@@ -424,11 +353,7 @@ struct CommandLinkDispatcher {
             }
             if let filter = LauncherFilter(commandID: id) {
                 return Command(title) {
-                    if filter == .windows {
-                        launcher.showWindowSearch(query: text)
-                    } else {
-                        launcher.showLauncherFilter(filter, query: text)
-                    }
+                    launcher.showLauncherFilter(filter, query: text)
                     return shown(launcher.isVisible && model.filter == filter)
                 }
             }
@@ -440,17 +365,11 @@ struct CommandLinkDispatcher {
                     return .pending
                 }
             }
-            if ["colorPicker", "windowPreviousDisplay", "windowNextDisplay"].contains(id) {
+            if id == "colorPicker" {
                 guard text.isEmpty else { return nil }
                 return Command(title) {
-                    if !launcher.isVisible {
-                        model.recordBehindLauncherTarget(ownWindow: nil, externalPID: ToolService.frontmostExternalApplicationPID())
-                    }
-                    if id == "colorPicker" {
-                        model.onHide()
-                        return await model.sampleColor(afterHiding: true)
-                    }
-                    return await performWindowCommand(id == "windowPreviousDisplay" ? .previousDisplay : .nextDisplay)
+                    model.onHide()
+                    return await model.sampleColor(afterHiding: true)
                 }
             }
             guard id == "link" else { return nil }

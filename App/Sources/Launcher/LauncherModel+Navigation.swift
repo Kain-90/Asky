@@ -134,8 +134,6 @@ extension LauncherModel {
         folderStack = []
         folderText = ""
         lastSearchedFolder = nil
-        if isWindowSearch && value != .windows { stopObservingWindowTerminations() }
-        windowSnapshot = nil
         if value != .menuItems {
             cancelMenuSearchTask()
             menuSnapshot = nil
@@ -149,7 +147,6 @@ extension LauncherModel {
             scriptHistoryRows = []
         }
         if value != .snippets { snippetRows = [] }
-        if value != .notepadSearch { notepadSearchRows = [] }
         if value != filter { selectedTags.removeAll() }
         filter = value
         filterText = text
@@ -161,11 +158,9 @@ extension LauncherModel {
     }
 
     func enterLauncherFilter(_ category: LauncherFilter, directly: Bool = false, query: String = "") {
-        let ownWindow = behindLauncherOwnWindow
         let externalPID = behindLauncherExternalPID
         let pasteTarget = snippetPasteTarget
         reset(preservingPresentation: true)
-        behindLauncherOwnWindow = ownWindow
         behindLauncherExternalPID = externalPID
         snippetPasteTarget = pasteTarget
         setFilter(category, query: query)
@@ -209,7 +204,7 @@ extension LauncherModel {
     private var clearsQueryOnEscape: Bool {
         if !hasScope || isTabScope || isBookmarkScope || isBrowserHistoryScope { return true }
         guard filter != .all, scriptScope == nil, folderScope == nil else { return false }
-        return filter == .scriptHistory || isDirectFilterSession || isWindowSearch
+        return filter == .scriptHistory || isDirectFilterSession
     }
 
     func handleEscape() {
@@ -395,8 +390,7 @@ extension LauncherModel {
         case "script": trigger = app.preferences.scriptAlias(for: id)
         case "search-command": trigger = app.commandKeyword(id)
         case "plugin-command": trigger = pluginCommands.first { $0.id == id }?.command.keyword
-        case SystemSettingsLauncherDomain.resultKind: trigger = app.preferences.systemSettingAliases[id]
-        case "system-action", "window-command", "window-room", "quick-action": trigger = keyword(for: result)
+        case "quick-action": trigger = keyword(for: result)
         default: return false
         }
         return trigger?.caseInsensitiveCompare(query) == .orderedSame
@@ -423,19 +417,6 @@ extension LauncherModel {
         }
         if Self.isQuicklinkKind(result.target.kind) {
             return quicklink(for: result)?.normalizedKeyword
-        }
-        if result.target.kind == "window-room", let id = UUID(uuidString: result.target.identifier) {
-            return app.preferences.windowRoom(id: id)?.keyword
-        }
-        if result.target.kind == "window-command",
-           let command = WindowTilingCommandID(rawValue: result.target.identifier) {
-            let alias = app.preferences.windowCommandAlias(command)
-            return alias.isEmpty ? nil : alias
-        }
-        if result.target.kind == "system-action",
-           let actionID = SystemActionID(rawValue: result.target.identifier) {
-            let alias = app.preferences.systemActionAlias(actionID)
-            return alias.isEmpty ? nil : alias
         }
         if result.target.kind == "keyword-match" {
             return KeywordCommand.builtIn.first { $0.url(for: "")?.absoluteString == result.target.identifier }?.keyword
@@ -502,22 +483,6 @@ extension LauncherModel {
             let trigger = quicklink(for: result)?.normalizedKeyword ?? ""
             return trigger.isEmpty ? nil : trigger
         }
-        if kind == "window-room", let uuid = UUID(uuidString: id) {
-            let trigger = app.preferences.windowRoom(id: uuid)?.keyword ?? ""
-            return trigger.isEmpty ? nil : trigger
-        }
-        if kind == "window-command", let command = WindowTilingCommandID(rawValue: id) {
-            let alias = app.preferences.windowCommandAlias(command)
-            return alias.isEmpty ? nil : alias
-        }
-        if kind == "system-action", let actionID = SystemActionID(rawValue: id) {
-            let alias = app.preferences.systemActionAlias(actionID)
-            return alias.isEmpty ? nil : alias
-        }
-        if kind == SystemSettingsLauncherDomain.resultKind {
-            let alias = app.preferences.systemSettingAliases[id] ?? ""
-            return alias.isEmpty ? nil : alias
-        }
         if kind == SettingsPageCommands.resultKind {
             let alias = app.preferences.settingsPageAliases[id] ?? ""
             return alias.isEmpty ? nil : alias
@@ -546,7 +511,6 @@ extension LauncherModel {
     }
 
     func matchSearchCommands(for trimmed: String, pinyinQuery: [UInt8]?) -> [SearchResult] {
-        let windowMgmtInLauncher = app.preferences.windowManagementEnabled && app.preferences.windowManagementShowInLauncher
         var exactMatches: [SearchResult] = []
         var exactTitleMatches: [SearchResult] = []
         var nameMatches: [SearchResult] = []
@@ -554,21 +518,13 @@ extension LauncherModel {
         for command in Self.preparedSearchCommands where app.isSearchCommandEnabled(command.id) {
             let keyword = app.commandKeyword(command.id)
             let exact = !trimmed.isEmpty && keyword.caseInsensitiveCompare(trimmed) == .orderedSame
-            // Keep explicit display keywords usable when window management also lists display actions.
-            if windowMgmtInLauncher, !exact,
-               (command.id == "windowPreviousDisplay" && app.preferences.isWindowCommandVisibleInLauncher(.previousDisplay))
-                || (command.id == "windowNextDisplay" && app.preferences.isWindowCommandVisibleInLauncher(.nextDisplay)) {
-                continue
-            }
             let snippetCommand = SnippetCommand(rawValue: command.id)
-            let notepadCommand = NotepadCommand(rawValue: command.id)
             let calendarCommand = CalendarCommand(rawValue: command.id)
             let isCategory = command.id == AppModel.quicklinkCreate.0 || command.id == AppModel.scriptCreate.0
-                || calendarCommand != nil || snippetCommand != nil || notepadCommand != nil
+                || calendarCommand != nil || snippetCommand != nil
                 || ContactsCommand(rawValue: command.id) != nil || LauncherFilter(commandID: command.id) != nil
                 || ["clipboard", "bookmark", "browserHistory", "tabs", "link", "colorPicker",
-                    "screenshotArea", "screenshotFullScreen", "screenshotScroll", "screenshotOCR", "screenshotPin",
-                    "windowPreviousDisplay", "windowNextDisplay"].contains(command.id)
+                    "screenshotArea", "screenshotFullScreen", "screenshotScroll", "screenshotOCR", "screenshotPin"].contains(command.id)
             var exactTitle = false
             var categoryName = false
             if isCategory && !trimmed.isEmpty {
@@ -581,7 +537,6 @@ extension LauncherModel {
                     || command.localizedTitle.localizedStandardContains(trimmed)
                     || matcher.matchesKeywordPrefix(keyword)
                     || snippetCommand.map({ matcher.matches(in: $0.aliases) }) == true
-                    || notepadCommand.map({ matcher.matches(in: $0.aliases) }) == true
                     || calendarCommand.map({ matcher.matches(in: $0.aliases) }) == true
                     || matchesBuiltInCommandAlias(id: command.id, matcher: matcher) {
                     categoryName = true
@@ -644,14 +599,6 @@ extension LauncherModel {
             ["search script commands", "scripts", "搜索脚本"]
         case "shortcuts":
             ["shortcut", "shortcuts", "apple shortcuts", "search shortcuts"]
-        case "windows":
-            ["window", "windows", "search windows"]
-        case "windowManagement":
-            ["window", "windows", "window management", "window tiling", "window rooms", "rooms"]
-        case "systemActions":
-            ["system", "system action", "system actions"]
-        case "systemSettings":
-            ["system settings", "system preferences", "macos settings", "系统设置", "系统偏好设置"]
         case "plugins":
             ["plugin", "plugins", "search plugins"]
         case "calculator":
@@ -712,11 +659,6 @@ extension LauncherModel {
         recordSearchCommandUsage(commandID: r.target.identifier, title: r.title)
         guard AppModel.searchCommands.contains(where: { $0.0 == r.target.identifier }),
               app.isSearchCommandEnabled(r.target.identifier) else { return }
-        if let notepadCommand = NotepadCommand(rawValue: r.target.identifier), notepadCommand != .search {
-            onHide()
-            onOpenNotepad?(notepadCommand)
-            return
-        }
         if r.target.identifier == AppModel.scriptCreate.0 {
             performScriptOperation(.create)
             return
@@ -759,31 +701,6 @@ extension LauncherModel {
             onExecuteScreenshot?(screenshotCommand, true)
             return
         }
-        if r.target.identifier == "windowPreviousDisplay" || r.target.identifier == "windowNextDisplay" {
-            guard ToolService.launcherHasMultipleDisplays else {
-                status = L10n.text("当前仅有一块屏幕，无法切换")
-                return
-            }
-            let direction = r.target.identifier == "windowPreviousDisplay" ? -1 : 1
-            let ownWindow = behindLauncherOwnWindow
-            let externalPID = behindLauncherExternalPID
-            onHide()
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(50))
-                do {
-                    if let ownWindow, ownWindow.isVisible {
-                        try await ToolService.moveOwnWindowDisplay(direction, window: ownWindow)
-                    } else if let pid = externalPID ?? ToolService.frontmostExternalApplicationPID() {
-                        try await ToolService.moveApplicationWindowDisplay(direction, for: pid)
-                    }
-                } catch WindowSearchError.accessibility {
-                    await AccessibilityAlertPresenter.present(for: app)
-                } catch {
-                    // Ignore when no movable window is available behind the launcher.
-                }
-            }
-            return
-        }
         if let category = LauncherFilter(commandID: r.target.identifier) {
             setFilter(category, query: pendingCommandArgument)
             return
@@ -819,17 +736,11 @@ extension LauncherModel {
     }
 
     func defaultBuiltInSearchCommands() -> [SearchResult] {
-        let windowMgmtInLauncher = app.preferences.windowManagementEnabled && app.preferences.windowManagementShowInLauncher
         return AppModel.searchCommands.compactMap { command in
             guard app.isSearchCommandEnabled(command.0),
                   command.0 != "browserHistory" || canSearchBrowserHistory,
                   command.0 != "bookmark" || canSearchBookmarks,
                   command.0 != "tabs" || tabCoordinator != nil else { return nil }
-            if windowMgmtInLauncher,
-               (command.0 == "windowPreviousDisplay" && app.preferences.isWindowCommandVisibleInLauncher(.previousDisplay))
-                || (command.0 == "windowNextDisplay" && app.preferences.isWindowCommandVisibleInLauncher(.nextDisplay)) {
-                return nil
-            }
             return SearchResult(
                 source: .keyword,
                 target: TargetRef(kind: "search-command", identifier: command.0),

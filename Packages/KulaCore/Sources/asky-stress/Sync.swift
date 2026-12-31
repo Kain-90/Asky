@@ -38,24 +38,20 @@ extension StressRun {
             let coordinator = CloudSyncCoordinator(store: store, settingsBridge: bridge,
                 entitlementChecker: StubCloudSyncEntitlementChecker(isEntitled: true),
                 transport: await server.makeTransport(deviceID: store.root.lastPathComponent))
-            await coordinator.updatePreferences(.init(isEnabled: true, syncNotepad: true, syncSnippets: true,
-                                                      syncSettings: true))
+            await coordinator.updatePreferences(.init(isEnabled: true, syncSnippets: true, syncSettings: true))
             return coordinator
         }
         let push = await device(a, sa), pull = await device(b, sb)
-        let notes = NotepadStore(store: a), remote = NotepadStore(store: b)
+        let local = SnippetStore(a), remote = SnippetStore(b)
         let batch = full ? 64 : 16
         let probe = StressProbe(ping: false)
         var writes = [Double](), exports = [Double](), imports = [Double](), conflicts = [Double]()
         for i in 0..<(full ? 12 : 4) {
             let now = Date(timeIntervalSince1970: 1_700_000_000 + Double(i * 100))
             let start = Tick.now
-            let ids = try await background {
-                try (0..<batch).map { j in
-                    let key = "item-\(i)-\(j)"
-                    SnippetStore(a).upsert(Snippet(id: key, name: key, content: "body \(key)"))
-                    return try notes.createNote(content: "# \(key)\nfixture", now: now).id
-                }
+            let keys = (0..<batch).map { "item-\(i)-\($0)" }
+            try await background {
+                for key in keys { local.upsert(Snippet(id: key, name: key, content: "body \(key)")) }
             }
             let appearance = i.isMultiple(of: 2) ? "dark" : "light"
             try await sa.applyWhitelistedSettings(.init(appearance: appearance, updatedAt: now))
@@ -67,24 +63,20 @@ extension StressRun {
             await pull.syncNow()
             imports.append(elapsed(fetch))
             guard await sb.value?.appearance == appearance else { throw StressFailure("Settings mismatch") }
-            for (j, id) in ids.enumerated() {
-                let key = "item-\(i)-\(j)"
-                guard remote.note(id: id)?.content == "# \(key)\nfixture",
-                      SnippetStore(b).snippet(id: key)?.content == "body \(key)" else {
+            for key in keys {
+                guard remote.snippet(id: key)?.content == "body \(key)" else {
                     throw StressFailure("Incomplete sync for \(key)")
                 }
             }
             let conflict = Tick.now
             let older = "Offline Mac A \(i)", newer = "Offline Mac B \(i)"
-            _ = try notes.updateNote(id: ids[0], content: older, now: now.addingTimeInterval(10))
-            _ = try remote.updateNote(id: ids[0], content: newer, now: now.addingTimeInterval(20))
+            local.upsert(Snippet(id: keys[0], name: keys[0], content: older))
+            remote.upsert(Snippet(id: keys[0], name: keys[0], content: newer))
             await push.syncNow()
             await pull.syncNow()
             await push.syncNow()
             conflicts.append(elapsed(conflict))
-            guard notes.note(id: ids[0])?.content == newer, remote.note(id: ids[0])?.content == newer,
-                  let copy = remote.notes().first(where: { $0.content.contains(older) }),
-                  notes.note(id: copy.id)?.content == copy.content,
+            guard local.snippet(id: keys[0])?.content == newer, remote.snippet(id: keys[0])?.content == newer,
                   await push.currentStatus().lastErrorMessage == nil,
                   await pull.currentStatus().lastErrorMessage == nil else {
                 throw StressFailure("Conflict failed to converge")

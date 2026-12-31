@@ -6,9 +6,9 @@ public enum AskyURLSettingsTab: String, CaseIterable, Sendable, Equatable {
     case iCloudSync
     case extensions
     case search, commands, clipboard, terminal
-    case apps, builtIn, systemActions, systemSettings, quicklinks, scriptCommands, shortcutAliases, snippets, calendar, contacts, windows, calculator, mcp, backup, usage
+    case apps, builtIn, quicklinks, scriptCommands, shortcutAliases, snippets, calendar, contacts, calculator, backup, usage
     case shortcuts
-    case screenshot, notepad, colorPicker, chrome, settingsPages
+    case screenshot, colorPicker, chrome, settingsPages
     case permissions
     case about
 
@@ -26,17 +26,13 @@ public enum AskyURLSettingsTab: String, CaseIterable, Sendable, Equatable {
             self = .extensions
         case "apps": self = .apps
         case "builtin": self = .builtIn
-        case "systemactions": self = .systemActions
-        case "systemsettings", "system-settings": self = .systemSettings
         case "quicklinks": self = .quicklinks
         case "scriptcommands": self = .scriptCommands
         case "shortcutaliases": self = .shortcutAliases
         case "contacts": self = .contacts
         case "snippets": self = .snippets
         case "calendar": self = .calendar
-        case "windows": self = .windows
         case "calculator": self = .calculator
-        case "mcp", "sources", "dataandmcp", "data-and-mcp": self = .mcp
         case "usage": self = .usage
         case "backup": self = .backup
         case "shortcuts":
@@ -44,7 +40,6 @@ public enum AskyURLSettingsTab: String, CaseIterable, Sendable, Equatable {
         case "permissions":
             self = .permissions
         case "screenshot": self = .screenshot
-        case "notepad": self = .notepad
         case "colorpicker": self = .colorPicker
         case "chrome": self = .chrome
         case "settingspages": self = .settingsPages
@@ -77,16 +72,9 @@ public enum AskyURLRouteError: Error, Sendable, Equatable {
 public enum AskyURLRoute: Sendable, Equatable {
     case search(query: String?)
     case clipboard(query: String?)
-    case windows(query: String?)
     case settings(tab: AskyURLSettingsTab?)
     case colorPicker
     case command(AskyCommandLink)
-    case note(id: String)
-
-    public static func noteURL(id: String) -> URL? {
-        guard let uuid = UUID(uuidString: id) else { return nil }
-        return URL(string: "\(scheme)://note/\(uuid.uuidString)")
-    }
 
     public static let scheme = "asky"
     public static let maxURLLength = 8192
@@ -160,7 +148,7 @@ public enum AskyURLRoute: Sendable, Equatable {
                   }) else { return .failure(.malformedURL) }
             let id = pathSegments.joined(separator: "/")
             switch kind {
-            case .windowRoom, .quicklink, .quicklinkSelection, .script:
+            case .quicklink, .quicklinkSelection, .script:
                 guard UUID(uuidString: id) != nil else { return .failure(.malformedURL) }
             case .shortcut:
                 guard !id.hasPrefix("-") else { return .failure(.malformedURL) }
@@ -168,30 +156,18 @@ public enum AskyURLRoute: Sendable, Equatable {
                 guard !["terminal", "shell", "quit", "exec"].contains(id.lowercased()) else {
                     return .failure(.unknownRoute(host))
                 }
-            case .systemAction, .windowCommand, .systemSetting, .snippet, .contact,
-                 .plugin, .application, .fileSearch, .shortcutID: break
+            case .snippet, .contact, .plugin, .application, .fileSearch, .shortcutID: break
             }
             guard queryItems.isEmpty || (
-                ([.command, .quicklink, .quicklinkSelection, .script, .plugin, .fileSearch].contains(kind)
-                    || (kind == .systemAction && id == "set-volume"))
+                [.command, .quicklink, .quicklinkSelection, .script, .plugin, .fileSearch].contains(kind)
                     && queryItems.count == 1 && queryItems[0].name.lowercased() == "q"
             ) else { return .failure(.invalidParameter(name: "q")) }
-            return validateTextParameter(named: "q", in: queryItems, maxLength: maxSearchQueryLength).flatMap { query in
-                if kind == .systemAction, !queryItems.isEmpty {
-                    guard let query, let volume = Int(query), (0...100).contains(volume),
-                          String(volume) == query else { return .failure(.invalidParameter(name: "q")) }
-                }
-                return .success(.command(AskyCommandLink(kind, id, query: query)))
+            return validateTextParameter(named: "q", in: queryItems, maxLength: maxSearchQueryLength).map { query in
+                .command(AskyCommandLink(kind, id, query: query))
             }
         }
 
         switch host {
-        case "note":
-            guard components.fragment == nil, components.query == nil, pathSegments.count == 1,
-                  let uuid = UUID(uuidString: pathSegments[0]),
-                  components.percentEncodedPath == "/" + pathSegments[0] else { return .failure(.malformedURL) }
-            return .success(.note(id: uuid.uuidString))
-
         case "search":
             guard pathSegments.isEmpty else {
                 return .failure(.unexpectedPath(components.path))
@@ -223,21 +199,6 @@ public enum AskyURLRoute: Sendable, Equatable {
                 return .failure(error)
             case .success(let query):
                 return .success(.clipboard(query: query))
-            }
-
-        case "windows":
-            guard pathSegments.isEmpty else {
-                return .failure(.unexpectedPath(components.path))
-            }
-            switch validateTextParameter(
-                named: "q",
-                in: queryItems,
-                maxLength: Self.maxSearchQueryLength
-            ) {
-            case .failure(let error):
-                return .failure(error)
-            case .success(let query):
-                return .success(.windows(query: query))
             }
 
         case "settings":

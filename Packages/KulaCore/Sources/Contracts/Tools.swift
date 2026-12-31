@@ -1,6 +1,7 @@
 import Foundation
 import CryptoKit
 
+/// Raw values are saved in settings and backups. Keep retired sources so older data still decodes.
 public enum DataSourceID: String, Sendable, Codable, CaseIterable {
     case calendar, reminders, notes, contacts, chrome, shortcuts, messages, terminal, memory, clipboard, maps, plugins, web
     case snippets, quicklinks, windowManagement, systemActions, askySettings
@@ -16,7 +17,7 @@ public enum ToolEffect: String, Sendable, Codable {
 public enum ConfirmationRule: String, Sendable, Codable {
     /// Explicit user-requested creation may run directly; modifications / deletes / batch always confirm.
     case createDirectOtherwiseConfirm
-    /// Explicit user requests may execute without an extra prompt; external MCP still confirms.
+    /// Explicit user requests may execute without an extra prompt.
     case explicitDirectOtherwiseConfirm
     /// Always requires native confirmation.
     case always
@@ -28,34 +29,6 @@ public enum WriteKind: String, Sendable, Codable {
     case create, modify, delete, handoff
 }
 
-public struct MCPResourceDescriptor: Sendable, Hashable, Codable {
-    public var uri: String
-    public var name: String
-    public var description: String
-    public var mimeType: String
-    public var source: DataSourceID
-
-    public init(uri: String, name: String, description: String, mimeType: String = "application/json", source: DataSourceID) {
-        self.uri = uri
-        self.name = name
-        self.description = description
-        self.mimeType = mimeType
-        self.source = source
-    }
-}
-
-public struct MCPResourceContent: Sendable, Hashable, Codable {
-    public var uri: String
-    public var mimeType: String
-    public var text: String
-
-    public init(uri: String, mimeType: String = "application/json", text: String) {
-        self.uri = uri
-        self.mimeType = mimeType
-        self.text = text
-    }
-}
-
 public struct ToolDefinition: Sendable, Hashable, Codable {
     public var name: String
     public var summary: String
@@ -64,14 +37,12 @@ public struct ToolDefinition: Sendable, Hashable, Codable {
     public var effect: ToolEffect
     public var writeKind: WriteKind?
     public var confirmation: ConfirmationRule
-    /// Whether the tool may be offered to external MCP clients at all.
-    public var externallyExposable: Bool
     /// Whether the tool may be offered to the Agent runtime.
     public var agentExposable: Bool
 
     public init(name: String, summary: String, inputSchema: JSONValue = ["type": "object"],
                 source: DataSourceID, effect: ToolEffect, writeKind: WriteKind? = nil,
-                confirmation: ConfirmationRule, externallyExposable: Bool, agentExposable: Bool = true) {
+                confirmation: ConfirmationRule, agentExposable: Bool = true) {
         self.name = name
         self.summary = summary
         self.inputSchema = inputSchema
@@ -79,17 +50,14 @@ public struct ToolDefinition: Sendable, Hashable, Codable {
         self.effect = effect
         self.writeKind = writeKind
         self.confirmation = confirmation
-        self.externallyExposable = externallyExposable
         self.agentExposable = agentExposable
     }
 }
 
-/// Who is asking. Identity is established by the native side (process / XPC / instance credential),
-/// never by a client-declared name.
+/// Who is asking.
 public enum CallerOrigin: Sendable, Hashable, Codable {
     case launcher
     case agent(sessionID: String)
-    case mcp(instanceID: String)
 }
 
 public enum UserIntent: String, Sendable, Codable {

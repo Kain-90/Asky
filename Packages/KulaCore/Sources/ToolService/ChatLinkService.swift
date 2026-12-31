@@ -366,26 +366,6 @@ public actor ChatLinkService {
         }
     }
 
-    /// Extract and seed link previews from completed web_search / web_read_page tool outputs.
-    public nonisolated func seed(fromTool tool: String, output: JSONValue?) {
-        guard let output else { return }
-        switch tool {
-        case "web_search":
-            for row in output["results"]?.arrayValue ?? [] {
-                guard let rawURL = row["url"]?.stringValue, let url = URL(string: rawURL) else { continue }
-                seed(url: url,
-                     title: row["title"]?.stringValue,
-                     siteName: row["siteName"]?.stringValue,
-                     publishedAt: row["publishedAt"]?.stringValue)
-            }
-        case "web_read_page":
-            guard let rawURL = output["url"]?.stringValue, let url = URL(string: rawURL) else { return }
-            seed(url: url, title: output["title"]?.stringValue)
-        default:
-            break
-        }
-    }
-
     // MARK: - Async Preview & Prefetch
 
     public func preview(for url: URL, onUpdate: (@Sendable (Preview) -> Void)? = nil) async throws -> Preview {
@@ -1036,7 +1016,7 @@ public actor ChatLinkService {
     static func isGenericPlatformPlaceholderImage(_ imageURL: URL, for pageURL: URL?) -> Bool {
         let imgHost = imageURL.host?.lowercased() ?? ""
         let imgPath = imageURL.path.lowercased()
-        if let host = pageURL?.host?.lowercased(), WebLocalPageFetcher.isXiaohongshuHost(host) {
+        if let host = pageURL?.host?.lowercased(), isXiaohongshuHost(host) {
             if imgHost.contains("fe-static.xhscdn.com")
                 || imgHost.contains("picasso-static.xiaohongshu.com")
                 || imgPath.contains("xy_logo")
@@ -1319,7 +1299,7 @@ public actor ChatLinkService {
 
         // 3. Xiaohongshu notes: photo notes keep their OG cover image (prefersOverCoverImage = false),
         // while text-only or coverless notes upgrade to the miniature content card.
-        if let host = url.host?.lowercased(), WebLocalPageFetcher.isXiaohongshuHost(host) {
+        if let host = url.host?.lowercased(), isXiaohongshuHost(host) {
             let author = cleanedAuthorName(metas["author"] ?? metas["og:author"] ?? jsonLD.authorName)
             let avatar = jsonLD.authorAvatar.flatMap { resolveAvatarOrBadgeURL($0, base: url) }
             return PostPreview(
@@ -1396,6 +1376,67 @@ public actor ChatLinkService {
         }
     }
 
+    private static let trackerHostSuffixes = [
+        "scorecardresearch.com",
+        "doubleclick.net",
+        "google-analytics.com",
+        "googletagmanager.com",
+        "googlesyndication.com",
+        "adservice.google.com",
+        "quantserve.com",
+        "chartbeat.net",
+        "omtrdc.net"
+    ]
+
+    private static let noiseDirectorySegments = [
+        "/icons/", "/icon/", "/sprites/", "/sprite/", "/emoji/", "/emojis/",
+        "/badges/", "/avatars/", "/avatar/"
+    ]
+
+    private static let noiseTokenRegex = try! NSRegularExpression(
+        pattern: #"(?<![a-z0-9])(favicon|sprite|sprites|spacer|blank|transparent|1x1|pixel|spinner|loading|placeholder|qrcode|arrow|arrows|chevron|caret|rating|ratings|score-\d+|dianping-score|btn|ic|icon|icons|badge|badges)(?![a-z])"#,
+        options: .caseInsensitive
+    )
+
+    static func isLikelyTrackerOrNoise(_ url: URL) -> Bool {
+        let host = (url.host ?? "").lowercased()
+        if trackerHostSuffixes.contains(where: { host == $0 || host.hasSuffix("." + $0) }) {
+            return true
+        }
+        if host.hasPrefix("pixel.") || host.hasPrefix("beacon.") || host.hasPrefix("metrics.") {
+            return true
+        }
+        let path = url.path.lowercased()
+        if (host == "www.facebook.com" || host == "facebook.com") && path == "/tr" {
+            return true
+        }
+        if noiseDirectorySegments.contains(where: { path.contains($0) }) {
+            return true
+        }
+        let filename = url.deletingPathExtension().lastPathComponent
+        let filenameRange = NSRange(location: 0, length: (filename as NSString).length)
+        if noiseTokenRegex.firstMatch(in: filename, range: filenameRange) != nil {
+            return true
+        }
+        return false
+    }
+
+    static func isXiaohongshuHost(_ rawHost: String) -> Bool {
+        let host = rawHost.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        if host == "xiaohongshu.com" || host.hasSuffix(".xiaohongshu.com") {
+            return true
+        }
+        let labels = host.split(separator: ".").map(String.init)
+        guard labels.count >= 2,
+              labels[labels.count - 2] == "xhslink",
+              let tld = labels.last,
+              (2...10).contains(tld.count),
+              tld.unicodeScalars.allSatisfy({ ($0.value >= 97 && $0.value <= 122) }) else {
+            return false
+        }
+        return true
+    }
+
     /// Cover images stay on public http(s) and skip vector icons and tracking beacons.
     static func resolveCoverImage(_ raw: String, base: URL?) -> URL? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1403,7 +1444,7 @@ public actor ChatLinkService {
         guard let resolved = URL(string: trimmed, relativeTo: base)?.absoluteURL,
               ChatImageService.supports(resolved),
               !["svg", "ico"].contains(resolved.pathExtension.lowercased()),
-              !WebPageImageService.isLikelyTrackerOrNoise(resolved) else { return nil }
+              !isLikelyTrackerOrNoise(resolved) else { return nil }
         return resolved
     }
 
