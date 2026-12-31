@@ -772,26 +772,3 @@ public final class SpotlightProvider: SearchProvider {
     }
 }
 
-/// Clipboard history search; read-only, bounded.
-public struct ClipboardProvider: SearchProvider {
-    public let source = SearchSource.clipboard
-    let store: ClipboardStore
-    public init(store: ClipboardStore) { self.store = store }
-
-    public func search(_ query: String, limit: Int) async -> [SearchResult] {
-        guard limit > 0 else { return [] }
-        return ClipboardAccess.search(in: store, query: query, limit: limit).map { item in
-            let title: String
-            switch item.kind {
-            case .text: title = String((item.text ?? "").prefix(120)).replacingOccurrences(of: "\n", with: " ")
-            case .image: title = item.imageTitle
-            case .file: title = item.text ?? URL(fileURLWithPath: item.filePath ?? "").lastPathComponent
-            }
-            let label = CoreLocalization.text("剪贴板")
-            let subtitle = item.sourceApp.map { $0.isEmpty ? label : CoreLocalization.format("%@：%@", label, $0) } ?? label
-            return SearchResult(source: .clipboard, target: TargetRef(kind: "clipboard", identifier: item.id), title: title,
-                                subtitle: subtitle,
-                                actions: item.kind == .text ? (item.text.map { [.copy($0)] } ?? [.open]) : [.open], score: 0.35)
-        }
-    }
-}

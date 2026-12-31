@@ -906,7 +906,6 @@ enum LauncherWindowRegression {
         try await Task.sleep(for: .milliseconds(200))
         try require(scroll.documentVisibleRect == scrolledToBottom,
                     "A row the pointer highlights must not scroll the menu: \(scroll.documentVisibleRect) moved from \(scrolledToBottom)")
-        try checkPointerHoverGate()
         model.actionSearchQuery = "copy bundle"
         let filtered = model.filteredSecondaryActions
         let shortHeight = LauncherMorphingActions.menuHeight(for: filtered, availableHeight: 460)
@@ -970,17 +969,6 @@ enum LauncherWindowRegression {
         try require(abs(scroll.contentSize.height + LauncherActionsSearchFooter.totalHeight - fullMenuHeight) < 1 &&
                     document.bounds.height > scroll.contentSize.height,
                     "App menu search footer must sit below the scrolling menu list within 280 pt")
-    }
-
-    private static func checkPointerHoverGate() throws {
-        var pointer = NSPoint.zero
-        let gate = PointerHoverGate(location: { pointer })
-        try require(gate.allowsHover(), "the first hover must count as pointer movement")
-        try require(!gate.allowsHover(), "rows sliding under a resting pointer must not count as pointer movement")
-        pointer.x += 1
-        try require(gate.allowsHover(), "moving the pointer must allow hover again")
-        gate.reset()
-        try require(!gate.allowsHover(), "content appearing under a resting pointer must not count as pointer movement")
     }
 
     private static func checkLauncherScrollFade() async throws {

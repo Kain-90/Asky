@@ -576,38 +576,6 @@ struct ChatMarkdownView: View, Equatable {
         return out
     }
 
-    static func bareURLRawEnd(in chars: [Character], from start: Int) -> Int? {
-        let count = chars.count
-        guard start < count else { return nil }
-        let ch = chars[start]
-        if (ch == "h" || ch == "H"), hasBareHTTPURL(in: chars, at: start),
-           start == 0 || !isASCIIAlphanumeric(chars[start - 1]) {
-            var j = start
-            while j < count, isBareURLTokenChar(chars[j]) { j += 1 }
-            return j
-        }
-        if (ch == "w" || ch == "W"), hasPrefixCaseInsensitive("www.", in: chars, at: start),
-           start == 0 || isAllowedBeforeWWW(chars[start - 1]) {
-            var j = start
-            while j < count, isBareURLTokenChar(chars[j]) { j += 1 }
-            return j
-        }
-        return nil
-    }
-
-    static func isBareURLPrefixStart(in chars: [Character], at start: Int) -> Bool {
-        guard start < chars.count, chars.count - start <= 8 else { return false }
-        let tail = String(chars[start...]).lowercased()
-        guard !tail.isEmpty else { return false }
-        if start == 0 || !isASCIIAlphanumeric(chars[start - 1]) {
-            if "https://".hasPrefix(tail) || "http://".hasPrefix(tail) { return true }
-        }
-        if start == 0 || isAllowedBeforeWWW(chars[start - 1]) {
-            if "www.".hasPrefix(tail) { return true }
-        }
-        return false
-    }
-
     static func bareURLEnd(in chars: [Character], from start: Int) -> (end: Int, isWWW: Bool)? {
         let count = chars.count
         guard start < count else { return nil }

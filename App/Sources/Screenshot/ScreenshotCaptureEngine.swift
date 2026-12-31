@@ -511,29 +511,6 @@ enum ScreenshotCaptureEngine {
     static let narrowAccessoryShortEdgeLimit: CGFloat = 120
     static let primaryWindowAreaRatioThreshold: CGFloat = 4.0
 
-    private static func dominantScreenIndex(for frame: CGRect, in screenFrames: [CGRect]) -> Int? {
-        guard !screenFrames.isEmpty else { return nil }
-        var bestIndex: Int?
-        var bestArea: CGFloat = 0
-        for (idx, screenFrame) in screenFrames.enumerated() {
-            let inter = frame.intersection(screenFrame)
-            if !inter.isNull {
-                let area = inter.width * inter.height
-                if area > bestArea {
-                    bestArea = area
-                    bestIndex = idx
-                }
-            }
-        }
-        if let bestIndex { return bestIndex }
-        let center = CGPoint(x: frame.midX, y: frame.midY)
-        return screenFrames.indices.min { a, b in
-            let ca = CGPoint(x: screenFrames[a].midX, y: screenFrames[a].midY)
-            let cb = CGPoint(x: screenFrames[b].midX, y: screenFrames[b].midY)
-            return hypot(center.x - ca.x, center.y - ca.y) < hypot(center.x - cb.x, center.y - cb.y)
-        }
-    }
-
     // MARK: - Helpers
 
     @MainActor

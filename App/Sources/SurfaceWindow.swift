@@ -892,11 +892,6 @@ enum SolidWindowPalette {
         scheme == .dark ? gray(0x1C) : gray(0xFF)
     }
 
-    /// Luminous wash over the behind-window sidebar blur so light mode stays airy off-white instead of heavy gray.
-    static func sidebarFrostedWash(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? gray(0x1C).opacity(0.64) : Color.white.opacity(0.64)
-    }
-
     /// Keep the selection distinct yet gentle on the light frosted sidebar surface.
     static func sidebarSelected(_ scheme: ColorScheme) -> Color {
         scheme == .dark ? Color.white.opacity(0.11) : Color.black.opacity(0.06)

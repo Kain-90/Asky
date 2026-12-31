@@ -168,7 +168,7 @@ extension LauncherModel {
         #if DEBUG
         if let onCopyCommandLink { onCopyCommandLink(url); return }
         #endif
-        let copied = selectedActionResult?.contact != nil || url.host == "note"
+        let copied = selectedActionResult?.contact != nil
             ? transientCopier(url.absoluteString)
             : ToolService.copyPluginText(url.absoluteString)
         if copied { onHide() }
