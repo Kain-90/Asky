@@ -1,0 +1,99 @@
+# Throwaway branch: measures the size and idle memory of the merged main commit. Publishes nothing.
+name: Measure size
+on:
+  push:
+    branches: [diag/ui-compare]
+permissions:
+  contents: read
+env:
+  SHA: e31f9a753c687b8c43a05e0badff1ea836a6687e
+jobs:
+  measure:
+    runs-on: xcode-27
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: tool }
+      - uses: actions/checkout@v4
+        with: { ref: "${{ env.SHA }}", path: src }
+      - name: XcodeGen
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      - name: Release build as shipped
+        working-directory: src
+        run: |
+          xcodegen generate
+          xcodebuild -project Asky.xcodeproj -scheme Asky -configuration Release -derivedDataPath "$RUNNER_TEMP/dd" \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/build.log" 2>&1 \
+            || { grep -E 'error:' "$RUNNER_TEMP/build.log" | sort -u | head; tail -20 "$RUNNER_TEMP/build.log"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/A"; ditto "$RUNNER_TEMP/dd/Build/Products/Release/Asky.app" "$RUNNER_TEMP/A/Asky.app"
+          plutil -replace KHSourceRoot -string "" "$RUNNER_TEMP/A/Asky.app/Contents/Info.plist"
+      - name: Files in the bundle
+        run: |
+          cd "$RUNNER_TEMP/A/Asky.app/Contents"
+          find . -type f -exec stat -f '%z %N' {} + | sort -rn | sed 's/^/FILE /'
+          for f in MacOS/Asky MacOS/asky-mcp MacOS/asky-ocr; do echo "== $f"; size -m "$f"; done
+      - name: Code size by source file
+        run: nm -ap "$RUNNER_TEMP/A/Asky.app/Contents/MacOS/Asky" | python3 tool/.github/diag/bysource.py
+      - name: Asset catalog
+        run: |
+          xcrun assetutil --info "$RUNNER_TEMP/A/Asky.app/Contents/Resources/Assets.car" > "$RUNNER_TEMP/car.json"
+          python3 - "$RUNNER_TEMP/car.json" <<'P'
+          import json,sys,collections
+          c=collections.Counter()
+          for e in json.load(open(sys.argv[1])):
+              if 'SizeOnDisk' in e: c[e.get('Name') or e.get('AssetType')]+=e['SizeOnDisk']
+          print('CARTOTAL',sum(c.values()),len(c))
+          for n,s in c.most_common(80): print('CAR',s,n)
+          P
+      - name: Slimmed variants without code changes
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP"
+          sign() { codesign --force --sign - --timestamp=none --options runtime "$@"; }
+          finish() {
+            A="$1/Asky.app"
+            for x in asky-mcp asky-ocr; do sign "$A/Contents/MacOS/$x"; done
+            sign --entitlements src-Runtime.entitlements "$A/Contents/XPCServices/AskyPluginRuntime.xpc"
+            sign --entitlements src-Asky.entitlements "$A"
+            hdiutil create -quiet -srcfolder "$1" -fs HFS+ -format UDZO "$1.dmg"
+            hdiutil create -quiet -srcfolder "$1" -fs HFS+ -format ULMO "$1-lzma.dmg"
+            echo "VARIANT $1 app_kb=$(du -sk "$A" | cut -f1) main=$(stat -f %z "$A/Contents/MacOS/Asky") dmg=$(stat -f %z "$1.dmg") dmg_lzma=$(stat -f %z "$1-lzma.dmg")"
+          }
+          cp "$GITHUB_WORKSPACE/src/PluginService/Runtime.entitlements" src-Runtime.entitlements
+          cp "$GITHUB_WORKSPACE/src/App/Asky.entitlements" src-Asky.entitlements
+          mkdir B C; ditto A/Asky.app B/Asky.app
+          strip -rSTx B/Asky.app/Contents/MacOS/Asky B/Asky.app/Contents/MacOS/asky-mcp B/Asky.app/Contents/MacOS/asky-ocr B/Asky.app/Contents/XPCServices/AskyPluginRuntime.xpc/Contents/MacOS/AskyPluginRuntime
+          ditto B/Asky.app C/Asky.app
+          cd C/Asky.app/Contents/Resources/SwiftMath_SwiftMath.bundle/Contents/Resources/mathFonts.bundle
+          ls | grep -E '\.(otf|plist)$' | grep -v latinmodern | xargs rm; ls
+          cd "$RUNNER_TEMP"; finish A; finish B; finish C
+      - name: Idle memory and CPU
+        run: |
+          defaults write -g AppleLanguages -array zh-Hans
+          probe() {
+            PID=$(pgrep -f "Asky.app/Contents/MacOS/Asky$" | head -1); [ -n "$PID" ] || { echo "PROBE $1 NOT RUNNING"; return 0; }
+            echo "PROBE $1 rss_kb=$(ps -o rss= -p $PID) cputime=$(ps -o time= -p $PID)"
+            footprint $PID 2>/dev/null | sed -n '1,45p' || true
+          }
+          for v in A C; do
+            open "$RUNNER_TEMP/$v/Asky.app"; sleep 60; probe "$v-60s"
+            sleep 60; probe "$v-120s"; top -l 4 -s 5 -pid "$(pgrep -f 'Asky.app/Contents/MacOS/Asky$' | head -1)" -stats pid,cpu,mem,idlew,power,threads | tail -2
+            open "asky://settings/mcp"; sleep 10; probe "$v-settings"
+            open "asky://search?q=note"; sleep 10; probe "$v-search"
+            vmmap --summary "$(pgrep -f 'Asky.app/Contents/MacOS/Asky$' | head -1)" 2>/dev/null | tail -60 || true
+            pkill -f 'Asky.app/Contents/MacOS/Asky$' || true; sleep 5
+          done
+          ls -t ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i asky || echo "no crash reports"
+      - name: Build optimized for size
+        if: always()
+        working-directory: src
+        run: |
+          xcodebuild -project Asky.xcodeproj -scheme Asky -configuration Release -derivedDataPath "$RUNNER_TEMP/dd2" \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO SWIFT_OPTIMIZATION_LEVEL=-Osize build > "$RUNNER_TEMP/build2.log" 2>&1 \
+            || { grep -E 'error:' "$RUNNER_TEMP/build2.log" | sort -u | head; exit 1; }
+          F="$RUNNER_TEMP/dd2/Build/Products/Release/Asky.app/Contents/MacOS/Asky"
+          size -m "$F" | grep -E 'Segment|__text'; nm -ap "$F" | python3 "$GITHUB_WORKSPACE/tool/.github/diag/bysource.py" | head -1
+          strip -rSTx "$F"; echo "OSIZE stripped=$(stat -f %z "$F")"
