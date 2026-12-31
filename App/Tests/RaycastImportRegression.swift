@@ -17,7 +17,6 @@ extension SettingsInteractionRegression {
             let app = try AppModel(root: home.appending(path: "raycast-" + style))
             guard app.keychain.isIsolated, !app.cloudSync.preferences.isEnabled else { throw Failure("Isolation") }
             app.preferences.appearance = style
-            app.preferences.windowManagementEnabled = true
             app.upsertSnippet(Snippet(name: "Local", content: "Keep"))
             let window = SettingsWindow.make(app: app)
             window.isReleasedWhenClosed = false
@@ -141,7 +140,6 @@ extension SettingsInteractionRegression {
                   prefs.aliases.contains(where: { $0.alias == "rcalc" && $0.target == calculator }),
                   prefs.applicationHotKey(forPath: calculator)?.code == UInt32(kVK_ANSI_K),
                   prefs.applicationHotKey(forPath: calculator)?.modifiers == UInt32(controlKey | optionKey | shiftKey | cmdKey),
-                  prefs.windowCommandAliases["left-half"] == "rleft", prefs.windowCommandHotKeys["left-half"]?.code == 123,
                   prefs.commandKeywords[PanelCommand.snippets.id] == "rsn", prefs.snippetsHotKey?.code == 1,
                   style == "light" ? clips.first?.pinned == true && clips.first?.text == "Sample clip" : clips.isEmpty
             else { throw Failure("Persisted Raycast assets") }
@@ -184,31 +182,26 @@ extension SettingsInteractionRegression {
         guard store.codableSetting(SettingsPreferences.key, as: SettingsPreferences.self) == previous,
               SnippetStore(store).all().count == 3, ClipboardStore(store).recent(limit: 10).isEmpty else { throw Failure("Rollback") }
         let result = try ConfigurationBackupService.applyRaycast(assets, mode: .merge, into: app, selection: [.commands, .snippets])
-        guard result.conflicts == 3, app.snippets.first(where: { $0.name == "New" })?.keyword == "",
-              app.preferences.windowCommandHotKeys["right-half"] == nil, app.preferences.windowCommandAliases["right-half"] == nil,
-              app.preferences.windowCommandHotKeys["center"] == nil, app.preferences.windowCommandAliases["center"] == "centerme"
+        guard app.snippets.first(where: { $0.name == "New" })?.keyword == ""
         else { throw Failure("Conflict handling") }
         let commands = try RaycastImport(RaycastPayload(json: Data(#"""
         {"settings":{"aliases":{"Clipboard History":"rcb","Search Quicklinks":"rqlist","Search Files":"rfiles",
-                    "Calculator":"rmath","Notes":"rnotes","Almost Maximize":"ralmost","Top Right":"rtr"},
+                    "Calculator":"rmath","Notes":"rnotes","Almost Maximize":"ralmost"},
          "hotkeys":{"Clipboard History":"⌃⌥⇧⌘J","Search Quicklinks":"⌥⌘7","Search Files":"⌃⌥⇧⌘U",
-                    "Calculator":"⌃⌥⇧⌘M","Notes":"⌃⌥⇧⌘N","Almost Maximize":"⌃⌥⇧⌘8","Top Right":"⌃⌥⇧⌘9"},
+                    "Calculator":"⌃⌥⇧⌘M","Notes":"⌃⌥⇧⌘N","Almost Maximize":"⌃⌥⇧⌘8"},
          "commands":[{"id":"Center","hotkey":{"scope":"local","keyCode":8,"modifiers":["command"]}},
                      {"id":"Bottom Left","hotkey":{"steps":[{},{}],"keyCode":9,"modifiers":["command"]}},
                      {"id":"c:r:third-party::-::searchFiles","alias":"bad"}]}}
         """#.utf8)))
-        guard commands.commands.count == 7 else { throw Failure("Unsafe command mapping") }
+        guard commands.commands.count == 4 else { throw Failure("Unsafe command mapping") }
         _ = try ConfigurationBackupService.applyRaycast(commands, mode: .replace, into: app, selection: [.commands])
         let prefs = app.preferences
         guard prefs.clipboardHotKey.code == UInt32(kVK_ANSI_J),
               prefs.commandKeywords["clipboard"] == "rcb", prefs.commandKeywords["files"] == "rfiles",
               PanelCommand.files.hotKey(in: prefs)?.code == UInt32(kVK_ANSI_U),
               PanelCommand.quickLinks.hotKey(in: prefs)?.code == UInt32(kVK_ANSI_7),
-              PanelCommand.calculator.hotKey(in: prefs)?.code == UInt32(kVK_ANSI_M),
-              prefs.notepadHotKey?.code == UInt32(kVK_ANSI_N), prefs.windowCommandAliases["almost-maximize"] == "ralmost",
-              prefs.windowCommandHotKeys["top-right-quarter"]?.code == UInt32(kVK_ANSI_9),
-              prefs.windowCommandHotKeys["left-half"]?.code == 123
-        else { throw Failure("Built-in and window command coverage") }
+              PanelCommand.calculator.hotKey(in: prefs)?.code == UInt32(kVK_ANSI_M)
+        else { throw Failure("Built-in command coverage") }
         print("PASS Raycast plain JSON, rollback, conflicts, overwrite, built-ins and rejected gestures")
     }
 

@@ -445,7 +445,6 @@ extension LauncherModel {
         }
         switch result.source {
         case .app, .shortcut:
-            if kind == "application-window" { return nil }
             let alias = configuredAlias(for: result) ?? ""
             return alias.isEmpty ? nil : alias
         default:

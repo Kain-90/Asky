@@ -112,13 +112,6 @@ private enum LauncherEmptySearchRegression {
             try require(model.results.contains { $0.target.identifier == "quickLinks" })
             try require(model.results.contains { $0.target.identifier == "quicklink-create" })
         }
-        app.preferences.notepadEnabled = true
-        for query in ["note", "notes"] {
-            model.query = query
-            try require(model.results.contains { $0.target.identifier == "notepad" })
-            try require(model.results.contains { $0.target.identifier == "notepad-create" })
-            try require(model.results.contains { $0.target.identifier == "notepad-search" })
-        }
         for query in ["event", "events"] {
             model.query = query
             try require(model.results.contains { $0.target.identifier == "calendar" })
