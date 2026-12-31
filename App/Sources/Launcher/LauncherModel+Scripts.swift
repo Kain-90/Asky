@@ -4,9 +4,6 @@ import LocalStore
 import Observation
 import ToolService
 
-extension Notification.Name {
-}
-
 enum ScriptPresentation: Equatable {
     case preview(title: String, text: String)
     case toast(String, success: Bool)

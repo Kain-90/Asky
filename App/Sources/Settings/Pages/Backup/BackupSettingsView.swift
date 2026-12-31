@@ -602,7 +602,7 @@ private struct BackupTile: View {
 
     private var tint: Color {
         switch asset {
-                case "Settings-snippets": .brown
+        case "Settings-snippets": .brown
         case "Settings-terminal", "MingCute-lock": .gray
         case "Settings-plugins": ToolIconPalette.green
         case "Calculator": ToolIconPalette.orange
