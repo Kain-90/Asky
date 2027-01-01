@@ -257,10 +257,9 @@ final class WindowPresentation: NSObject {
     }
 
     /// A pin, HUD, menu host or Launcher can make AppKit report visible windows.
-    /// Only independent user windows participate, including the activating Notepad panel.
+    /// Only independent user windows participate, such as Settings and the screenshot editor.
     private static func isReopenWindow(_ window: NSWindow) -> Bool {
         guard window.parent == nil, !window.isSheet else { return false }
-        if window is NotepadPanel { return true }
         guard !(window is NSPanel) else { return false } // Includes transient quick previews.
         return window is SettingsEditingWindow // Settings and onboarding
             || window is ScreenshotEditorWindow

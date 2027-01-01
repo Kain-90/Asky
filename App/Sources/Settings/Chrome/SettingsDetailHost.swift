@@ -3,7 +3,7 @@ import Theme
 
 /// Only a hidden root may be partially built. Navigation always selects the full page.
 enum SettingsPreparation {
-    case firstRows, commands, complete, visible
+    case firstRows, complete, visible
 }
 
 extension EnvironmentValues {
@@ -17,42 +17,37 @@ struct SettingsView: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(SettingsSubpageChrome.self) private var chrome: SettingsSubpageChrome?
 
-    @State private var prepared: [SettingsTab: SettingsPreparation] = [:]
+    @State private var prepared: SettingsPreparation?
 
     var body: some View {
         let selected = app.settingsRouter.selectedTab
         ZStack {
-            if selected != .windows && selected != .permissions {
+            if selected != .permissions {
                 page(selected)
             }
-            // Mount each expensive root once during idle time. A direct jump never
+            // Mount the expensive root once during idle time. A direct jump never
             // waits for preparation. Release it on departure just like any other tab.
-            ForEach([SettingsTab.windows, .permissions], id: \.self) { tab in
-                if let stage = selected == tab ? .visible : prepared[tab] {
-                    page(tab)
-                        .environment(\.settingsPreparation, stage)
-                        .opacity(selected == tab ? 1 : 0)
-                        .allowsHitTesting(selected == tab)
-                        .accessibilityHidden(selected != tab)
-                        .disabled(selected != tab)
-                }
+            if let stage = selected == .permissions ? .visible : prepared {
+                page(.permissions)
+                    .environment(\.settingsPreparation, stage)
+                    .opacity(selected == .permissions ? 1 : 0)
+                    .allowsHitTesting(selected == .permissions)
+                    .accessibilityHidden(selected != .permissions)
+                    .disabled(selected != .permissions)
             }
         }
         .task(priority: .utility) {
             guard chrome != nil else { return }
-            // Separate the initial rows, native shortcut editors and lower controls
-            // across run-loop turns. Stop preparing a root as soon as it is selected.
-            for (tab, stages) in [(SettingsTab.windows, [SettingsPreparation.firstRows, .commands, .complete]),
-                                  (.permissions, [.firstRows, .complete])] {
-                for stage in stages {
-                    do { try await Task.sleep(for: .milliseconds(20)) } catch { return }
-                    guard app.settingsRouter.selectedTab != tab,
-                          stage == .firstRows || prepared[tab] != nil else { break }
-                    prepared[tab] = stage
-                }
+            // Separate the initial rows and lower controls across run-loop turns.
+            // Stop preparing the root as soon as it is selected.
+            for stage in [SettingsPreparation.firstRows, .complete] {
+                do { try await Task.sleep(for: .milliseconds(20)) } catch { return }
+                guard app.settingsRouter.selectedTab != .permissions,
+                      stage == .firstRows || prepared != nil else { return }
+                prepared = stage
             }
         }
-        .onChange(of: selected) { _, tab in prepared[tab] = nil }
+        .onChange(of: selected) { _, tab in if tab == .permissions { prepared = nil } }
     }
 
     private func page(_ tab: SettingsTab) -> some View {
@@ -61,13 +56,11 @@ struct SettingsView: View {
             case .general:
                 GeneralSettingsView(app: app)
             case .search, .calculator, .clipboard, .terminal, .extensions, .shortcuts,
-                 .windows, .snippets, .notepad, .calendar, .contacts, .chrome, .colorPicker, .screenshot, .systemActions, .systemSettings, .commands, .apps, .builtIn, .quicklinks, .scriptCommands, .shortcutAliases:
+                 .snippets, .calendar, .contacts, .chrome, .colorPicker, .screenshot, .commands, .apps, .builtIn, .quicklinks, .scriptCommands, .shortcutAliases:
                 SettingsFeatureStack(app: app, tab: tab)
                     .id(tab)
             case .settingsPages:
                 SettingsPageCommandsView(app: app)
-            case .mcp:
-                MCPSettingsView(app: app)
             case .usage:
                 UsageSettingsView(store: app.store)
             case .backup:

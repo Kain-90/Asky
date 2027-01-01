@@ -34,7 +34,6 @@ extension VisualToolsStress {
         defer { AppDialog.presenter = old }
         try await clipboard(app, dialogs)
         try await snippets(app, dialogs)
-        try await notes(app, dialogs)
     }
 
     private static func clipboard(_ app: AppModel, _ dialogs: Dialog) async throws {
@@ -219,69 +218,5 @@ extension VisualToolsStress {
             guard removed == confirm, app.snippets.contains(item) != confirm else { throw StressFailure("Delete snippet") }
         }
         log("snippet create/edit, token, duplicate, filter, cancel/delete")
-    }
-
-    private static func notes(_ app: AppModel, _ dialogs: Dialog) async throws {
-        let model = app.notepadModel
-        let window = panel(NotepadView(model: model, deleteNote: { _ in }))
-        defer { _ = teardown(window) }
-        try draw(window)
-        try await wait("note editor") { model.editor != nil }
-        guard let editor = model.editor else { throw StressFailure("Missing editor") }
-        var expected = [String: String]()
-        for i in 0..<12 {
-            try await click("notepad-new-note-button", in: window)
-            try await wait("new note") { editor.string.isEmpty }
-            let prefix = "visual-\(i)-"
-            editor.insertText(prefix, replacementRange: NSRange(location: 0, length: 0))
-            for _ in 0..<50 { editor.insertText("x", replacementRange: editor.selectedRange()) }
-            editor.flushPendingEdit()
-            guard let id = model.selectedNoteID else { throw StressFailure("Note creation") }
-            expected[id] = prefix + String(repeating: "x", count: 50)
-        }
-        let ids = expected.keys.sorted()
-        for i in 0..<60 {
-            let id = ids[i % ids.count]
-            model.selectNote(id: id)
-            try await wait("replace editor") {
-                window.contentView?.layoutSubtreeIfNeeded()
-                return editor.string == expected[id]
-            }
-            editor.insertText("z", replacementRange: NSRange(location: editor.string.utf16.count, length: 0))
-            expected[id]?.append("z")
-            if i.isMultiple(of: 10) {
-                try await click("notepad-note-list-button", in: window)
-                model.searchQuery = "visual-"
-                guard model.filteredNotes.count == ids.count else { throw StressFailure("Search during edit") }
-                model.closePicker()
-            }
-        }
-        try await Task.sleep(for: .milliseconds(1400))
-        model.flushPendingSave(wait: true)
-        let persisted = model.store.loadState().notes
-        guard persisted.count == expected.count, persisted.allSatisfy({ expected[$0.id] == $0.content }) else {
-            throw StressFailure("Cross-note save or lost edit")
-        }
-        // Force SQLite to abort deletion while the current draft is still dirty.
-        guard let current = model.selectedNoteID else { throw StressFailure("Lost current note") }
-        try app.store.db.run("CREATE TEMP TRIGGER reject_clear BEFORE DELETE ON notepad_notes BEGIN SELECT RAISE(ABORT, 'fixture'); END")
-        model.userDidEditText("dirty-on-failed-clear")
-        guard !model.clearAllNotes() else { throw StressFailure("False clear success") }
-        try app.store.db.run("DROP TRIGGER reject_clear")
-        model.flushPendingSave(wait: true)
-        guard model.store.note(id: current)?.content == "dirty-on-failed-clear" else { throw StressFailure("Draft discarded") }
-        app.preferences.notepadEnabled = true
-        let settings = panel(NotepadExtensionSettingsView(app: app), width: 900, height: 900)
-        defer { _ = teardown(settings) }
-        try draw(settings)
-        for confirm in [false, true] {
-            dialogs.confirm = confirm
-            let before = dialogs.count
-            try await click("notepad-clear-all-button", in: settings)
-            try await wait("clear notes") { dialogs.count > before && model.notes.isEmpty == confirm }
-        }
-        try await Task.sleep(for: .milliseconds(1200))
-        guard model.store.loadState().notes.isEmpty else { throw StressFailure("Resurrected notes") }
-        log("notepad 12 notes, 672 insertions, 60 switches, 6 searches, SQLite verified, cancel/clear verified")
     }
 }

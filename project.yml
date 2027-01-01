@@ -10,7 +10,14 @@ settings:
     SWIFT_VERSION: "6.0"
     MACOSX_DEPLOYMENT_TARGET: "14.0"
     DEAD_CODE_STRIPPING: YES
+  configs:
+    Release:
+      # A plain build keeps every symbol, more than half of the executable. The dSYM is written first.
+      DEPLOYMENT_POSTPROCESSING: YES
+      STRIP_INSTALLED_PRODUCT: YES
+      STRIP_STYLE: all
 packages:
+  # MarkdownUI parses with swift-cmark. Pinned here so its version never drifts.
   swift-cmark:
     url: https://github.com/swiftlang/swift-cmark
     exactVersion: 0.9.0
@@ -78,10 +85,8 @@ targets:
         NSAutoFillRequiresTextContentTypeForOneTimeCodeOnMac: true
         NSHumanReadableCopyright: ""
         NSCalendarsFullAccessUsageDescription: Asky 在你明确要求时读取或创建日历事件，并用于冲突检查
-        NSRemindersFullAccessUsageDescription: Asky 在你明确要求时读取或创建提醒事项
-        NSBluetoothAlwaysUsageDescription: Asky 使用蓝牙查看已配对耳机的连接状态，并在你操作时连接或断开耳机
         NSContactsUsageDescription: Asky 在本机搜索联系人，并在你发起的任务中确认联系人
-        NSAppleEventsUsageDescription: Asky 用于列出与切换浏览器标签、在授权的备忘录文件夹中搜索与追加内容
+        NSAppleEventsUsageDescription: Asky 用于列出与切换浏览器标签
         # Development diagnostics can locate source fixtures through this path.
         KHSourceRoot: $(ASKY_SOURCE_ROOT)
         CFBundleURLTypes:
@@ -138,55 +143,40 @@ targets:
             esac
           fi
     postBuildScripts:
-      - name: Remove obsolete browser components from incremental builds
+      - name: Remove obsolete components from incremental builds
         basedOnDependencyAnalysis: false
         script: |
           set -eu
           /bin/rm -rf "${TARGET_BUILD_DIR:?}/${PLUGINS_FOLDER_PATH:?}/BrowserSearchSafari.appex"
           /bin/rm -rf "${TARGET_BUILD_DIR:?}/${UNLOCALIZED_RESOURCES_FOLDER_PATH:?}/DiaExtension"
           /bin/rm -f "${TARGET_BUILD_DIR:?}/${EXECUTABLE_FOLDER_PATH:?}/asky-dia"
-      - name: Preserve legacy MCP command path
-        script: |
-          ln -sf asky-mcp "$TARGET_BUILD_DIR/$EXECUTABLE_FOLDER_PATH/kulahere-mcp"
+          /bin/rm -f "${TARGET_BUILD_DIR:?}/${EXECUTABLE_FOLDER_PATH:?}/asky-mcp"
+          /bin/rm -f "${TARGET_BUILD_DIR:?}/${EXECUTABLE_FOLDER_PATH:?}/kulahere-mcp"
+      - name: Remove unused math fonts
         basedOnDependencyAnalysis: false
+        # SwiftMath ships twelve fonts. Formulas only use its default, Latin Modern.
+        script: |
+          set -eu
+          bundle="${TARGET_BUILD_DIR:?}/${UNLOCALIZED_RESOURCES_FOLDER_PATH:?}/SwiftMath_SwiftMath.bundle"
+          fonts="$bundle/Contents/Resources/mathFonts.bundle"
+          [ -f "$fonts/latinmodern-math.otf" ] && [ -f "$fonts/latinmodern-math.plist" ] || {
+            echo "error: SwiftMath moved its default font; update this script." >&2; exit 1; }
+          /usr/bin/find "$fonts" -type f \( -name '*.otf' -o -name '*.plist' -o -name '*.py' \) \
+            ! -name 'latinmodern-math.*' ! -name Info.plist -delete
+          # The app signature covers this folder; a signature made before the removal would not match.
+          /bin/rm -rf "${bundle:?}/Contents/_CodeSignature"
     dependencies:
       - target: AskyPluginRuntime
         embed: true
       - package: MarkdownUI
-      - package: swift-cmark
-        products: [cmark-gfm, cmark-gfm-extensions]
       - package: SwiftMath
       - package: KulaCore
         products: [Contracts, Theme, Router, DirectActions, Resources, LocalStore, ToolService,
-                   Search, Adapters, MCPLink, MCPGateway, ScreenshotCore, CloudSync]
-      - target: asky-mcp
-        copy:
-          destination: executables
-        link: false
+                   Search, Adapters, ScreenshotCore, CloudSync]
       - target: asky-ocr
         copy:
           destination: executables
         link: false
-
-  asky-mcp:
-    type: tool
-    platform: macOS
-    sources:
-      - path: MCPBridge/Sources/asky-mcp
-    settings:
-      base:
-        PRODUCT_NAME: asky-mcp
-        ENABLE_HARDENED_RUNTIME: YES
-        CODE_SIGN_IDENTITY: "Developer ID Application: Niall Young (V8GVW783CK)"
-        DEVELOPMENT_TEAM: V8GVW783CK
-        CODE_SIGN_STYLE: Manual
-        SKIP_INSTALL: YES
-      configs:
-        Release:
-          OTHER_CODE_SIGN_FLAGS: "$(inherited) --timestamp"
-    dependencies:
-      - package: KulaCore
-        products: [MCPLink, Contracts]
 
   # Short-lived Vision OCR worker so recognition models never stay resident in Asky.
   asky-ocr:
@@ -214,7 +204,6 @@ schemes:
     build:
       targets:
         Asky: all
-        asky-mcp: all
         asky-ocr: all
     run:
       config: Debug

@@ -4,11 +4,6 @@ import LocalStore
 import Observation
 import ToolService
 
-extension Notification.Name {
-    static let askyScriptsDidChangeFromTool = Notification.Name("asky.scriptsDidChangeFromTool")
-    static let askySnippetsDidChangeFromTool = Notification.Name("asky.snippetsDidChangeFromTool")
-}
-
 enum ScriptPresentation: Equatable {
     case preview(title: String, text: String)
     case toast(String, success: Bool)

@@ -50,11 +50,6 @@ enum BrandColor: String, CaseIterable, Codable, Sendable {
         self == .yellow ? Color(.sRGB, red: 0.16, green: 0.12, blue: 0.02, opacity: 0.92) : .white
     }
 
-    /// A hint of the brand hue sits over the neutral user-message surface.
-    func userBubbleTint(for scheme: ColorScheme) -> Color {
-        color(for: scheme).opacity(scheme == .dark ? 0.16 : 0.08)
-    }
-
     /// Pastel variant for tag rings and pills: keeps the hue but lifts it toward white.
     func softened(for scheme: ColorScheme, amount: Double = 0.3) -> Color {
         let base = scheme == .dark ? hex.dark : hex.light

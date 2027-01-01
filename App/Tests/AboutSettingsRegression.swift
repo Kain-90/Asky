@@ -8,28 +8,17 @@ import ToolService
 enum AboutSettingsRegression {
     static func main() async throws {
         precondition(NSApplication.shared.setActivationPolicy(.prohibited))
-        precondition(Keychain().isIsolated && !AppUpdater.isSupported)
+        precondition(Keychain().isIsolated)
         NSApp.finishLaunching()
         AXUIElementSetAttributeValue(AXUIElementCreateApplication(getpid()), "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
         verifyAppearanceResolution()
         UserDefaults.standard.set(true, forKey: "about.starredRepository")
         let model = try AppModel(root: FileManager.default.temporaryDirectory.appending(path: "store"))
         precondition(model.keychain.isIsolated)
-        model.preferences.automaticUpdates = false
         let language = Bundle.main.preferredLocalizations[0]
         for scheme in [ColorScheme.light, .dark] {
             if language == "zh-Hans" { try verifyModuleIcons(scheme) }
             try await verify(model, language: language, scheme: scheme)
-        }
-        if language == "zh-Hans" {
-            let updater = AppUpdater()
-            let start = ContinuousClock.now
-            let demo = updater.previewDownload()
-            precondition(updater.status == .checking && updater.startCheck() == nil)
-            await demo?.value
-            let duration = start.duration(to: .now)
-            precondition(duration >= .milliseconds(3500) && updater.status == .idle && !updater.previewing)
-            print("Debug preview returned to idle after \(duration)")
         }
         precondition(Keychain.systemOperationCount == 0 && !NSApp.isActive)
         print("PASS About \(language), system credential operations = 0")
@@ -68,8 +57,6 @@ enum AboutSettingsRegression {
     }
 
     static func verify(_ app: AppModel, language: String, scheme: ColorScheme) async throws {
-        let updater = AppUpdater()
-        app.replaceUpdaterForTesting(updater)
         let toast = app.settingsToast
         toast.dismiss()
         let host = NSHostingView(rootView: AboutSettingsView(app: app)
@@ -163,93 +150,14 @@ enum AboutSettingsRegression {
         }
 
         try capture("idle")
-        let check = frame("about-check"), repository = frame("about-repository")
-        print("\(language) \(scheme) check=\(check) repo=\(repository) version=\(ToolService.currentAppVersion)")
-        precondition(check.height == 32 && repository.height == check.height && check.maxX == repository.maxX)
+        let version = frame("about-version"), repository = frame("about-repository")
+        print("\(language) \(scheme) version=\(version) repo=\(repository) \(ToolService.currentAppVersion)")
+        precondition(repository.height == 32)
         precondition(ToolService.currentAppVersion == Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
         if language == "zh-Hans" {
             // Four 14 pt glyphs plus the About row's 14 pt insets and optional GitHub mark.
-            precondition(check.width == 84 && repository.width == 104)
+            precondition(repository.width == 104)
         }
-        let shown = toast.presentationCount
-        precondition(element("about-check")?.accessibilityPerformPress?() == true)
-        try await Task.sleep(for: .milliseconds(200))
-        precondition(updater.status == .checking && updater.startCheck() == nil)
-        precondition(frame("about-check") == check && element("about-check")?.isAccessibilityEnabled?() == false)
-        try capture("loading")
-        try await Task.sleep(for: .milliseconds(720))
-        precondition(updater.status == .upToDate && toast.current?.kind == .success)
-        precondition(toast.current?.message == L10n.text("已是最新版本") && toast.presentationCount == shown + 1)
-        precondition(frame("about-check") == check)
-        try capture("success")
-        func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
-        let probe = descendants(host).first { $0.accessibilityIdentifier() == "settings-status-toast-surface" }!
-        precondition(probe.bounds.height == 40)
-        print("toast=\(probe.bounds.size)")
-        toast.dismiss()
-        if language != "zh-Hans" { return }
-
-        var snapshots = [String]()
-        let preview = updater.previewDownload { _ in
-            let state: String
-            switch updater.status {
-            case .downloading(_, .transferring(percent: 28)): state = "28"
-            case .downloading(_, .transferring(percent: 76)): state = "76"
-            case .downloading(_, .verifying): state = "verify"
-            case .previewReady: state = "ready"
-            default: return
-            }
-            try await Task.sleep(for: .milliseconds(state == "ready" ? 740 : 420))
-            precondition(element("about-check") == nil && toast.current == nil)
-            let control = frame(state == "ready" ? "about-restart" : "about-download")
-            precondition(control.height == check.height && control.midY == check.midY && control.maxX == check.maxX)
-            precondition(state == "ready" || control.width == 208)
-            print("\(state) control=\(control)")
-            try capture(state)
-            snapshots.append(state)
-        }
-        await preview?.value
-        precondition(snapshots == ["28", "76", "verify", "ready"])
-        precondition(updater.status == .idle && toast.presentationCount == shown + 1)
-        try await Task.sleep(for: .milliseconds(360))
-        precondition(frame("about-check") == check)
-        try await verifyFailures(app)
-    }
-
-    static func verifyFailures(_ app: AppModel) async throws {
-        let toast = app.settingsToast
-        let count = toast.presentationCount
-        let offline = AppUpdater(checkOperation: { throw URLError(.notConnectedToInternet) },
-                                 stageOperation: { _, _ in fatalError("Unexpected download") })
-        app.replaceUpdaterForTesting(offline)
-        await offline.startCheck(automatic: true)?.value
-        try await Task.sleep(for: .milliseconds(60))
-        precondition(toast.presentationCount == count)
-        await offline.startCheck()?.value
-        try await Task.sleep(for: .milliseconds(60))
-        precondition(toast.current?.kind == .error && toast.presentationCount == count + 1)
-        toast.dismiss()
-
-        let release = AppRelease(version: "9.9.9", name: "Asky", pageURL: ToolService.appRepositoryURL,
-                                 archiveURL: ToolService.appRepositoryURL, checksumURL: nil)
-        let transfer = AppUpdater(checkOperation: { release }, stageOperation: { _, progress in
-            await progress(.transferring(percent: 76))
-            await progress(.transferring(percent: 28))
-            try await Task.sleep(for: .milliseconds(300))
-            throw AppUpdateError.checksumMismatch
-        })
-        app.replaceUpdaterForTesting(transfer)
-        let task = transfer.startCheck()
-        try await Task.sleep(for: .milliseconds(550))
-        precondition(transfer.status == .downloading("9.9.9", .transferring(percent: 76)) && toast.current == nil)
-        await task?.value
-        try await Task.sleep(for: .milliseconds(60))
-        precondition(toast.current?.kind == .error && toast.presentationCount == count + 2)
-        let retry = transfer.startCheck()
-        try await Task.sleep(for: .milliseconds(550))
-        transfer.cancel()
-        await retry?.value
-        precondition(transfer.status == .idle && toast.presentationCount == count + 2)
     }
 
     private static func verifyAppearanceResolution() {

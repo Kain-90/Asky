@@ -21,7 +21,6 @@ if git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   python3 "$ROOT/scripts/review-diff.py" --skip-repo-rules
 fi
 
-(cd "$ROOT/MCPBridge" && swift build --jobs "$JOBS" -Xswiftc "-j$JOBS")
 (
   cd "$ROOT/Packages/KulaCore"
   # --jobs caps compilation only. Swift Testing can otherwise run all suites at once.

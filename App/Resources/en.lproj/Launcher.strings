@@ -1,7 +1,6 @@
 "全部" = "All";
 "应用" = "Applications";
 "文件" = "Files";
-"快捷方式" = "Quick Links";
 "快捷指令" = "Shortcuts";
 "链接" = "Link";
 "书签" = "Bookmark";
@@ -53,24 +52,10 @@
 
 "窗口" = "Windows";
 
-"关闭窗口" = "Close Window";
-
-"切换到上一块屏幕" = "Move to Previous Display";
-"切换到下一块屏幕" = "Move to Next Display";
 "将答案放入搜索栏" = "Put Answer in Search Bar";
 "拷贝计算" = "Copy Calculation";
-"最小化窗口" = "Minimize Window";
-"隐藏 App" = "Hide App";
-"退出 App" = "Quit App";
-"已最小化" = "Minimized";
 "窗口分屏" = "Window Tiling";
-"左半屏" = "Left Half";
-"右半屏" = "Right Half";
-"上半屏" = "Top Half";
-"下半屏" = "Bottom Half";
-"最大化" = "Maximize";
 "居中" = "Center";
-"恢复窗口" = "Restore Window";
 
 /* Snippets */
 "文本片段" = "Snippet";
@@ -83,12 +68,8 @@
 "已复制片段" = "Snippet copied";
 "需要辅助功能权限，已复制片段" = "Accessibility permission required; snippet copied";
 
-"系统动作" = "System Action";
-"系统开关" = "System Toggle";
 "已开启" = "On";
 "已关闭" = "Off";
-"已连接" = "Connected";
-"未连接" = "Disconnected";
 "不可用" = "Unavailable";
 "开启" = "Turn On";
 "关闭" = "Turn Off";
@@ -114,7 +95,6 @@
 "该应用没有可用的菜单项" = "This application has no available menu items";
 "没有匹配的菜单项" = "No matching menu items";
 "执行应用菜单需要辅助功能权限，请在系统设置中允许 Asky" = "Accessibility permission is required to run app menu items. Allow Asky in System Settings";
-"窗口分屏与场景" = "Window Tiling & Scenes";
 "全部类型" = "All Types";
 "仅文本" = "Text Only";
 "仅图片" = "Images Only";

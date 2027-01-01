@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 import Contracts
 
 public enum SystemPermission: String, CaseIterable, Identifiable, Sendable {
-    case calendar, reminders, contacts, screenRecording, accessibility, automation, fullDiskAccess
+    case calendar, contacts, screenRecording, accessibility, automation, fullDiskAccess
     public var id: String { rawValue }
     public var supportsAppDrag: Bool { self == .accessibility || self == .screenRecording || self == .fullDiskAccess }
     // These APIs report only a Boolean, so false cannot distinguish never requested from denied.
@@ -15,7 +15,6 @@ public enum SystemPermission: String, CaseIterable, Identifiable, Sendable {
     public var title: String {
         switch self {
         case .calendar: CoreLocalization.text("日历")
-        case .reminders: CoreLocalization.text("提醒事项")
         case .contacts: CoreLocalization.text("通讯录")
         case .screenRecording: CoreLocalization.text("屏幕录制")
         case .accessibility: CoreLocalization.text("辅助功能")
@@ -26,7 +25,6 @@ public enum SystemPermission: String, CaseIterable, Identifiable, Sendable {
     var pane: String {
         switch self {
         case .calendar: "Privacy_Calendars"
-        case .reminders: "Privacy_Reminders"
         case .contacts: "Privacy_Contacts"
         case .screenRecording: "Privacy_ScreenCapture"
         case .accessibility: "Privacy_Accessibility"
@@ -47,7 +45,6 @@ public enum SystemPermission: String, CaseIterable, Identifiable, Sendable {
     public static func source(_ source: DataSourceID) -> Self? {
         switch source {
         case .calendar: .calendar
-        case .reminders: .reminders
         case .contacts: .contacts
         default: nil
         }
@@ -111,15 +108,12 @@ public enum SystemPermissions {
     private nonisolated static func readStatus(_ permission: SystemPermission) -> PermissionState {
         switch permission {
         case .calendar: return eventState(EKEventStore.authorizationStatus(for: .event))
-        case .reminders: return eventState(EKEventStore.authorizationStatus(for: .reminder))
         case .contacts:
             return contactsState
         case .screenRecording: return CGPreflightScreenCaptureAccess() ? .authorized : .denied
         case .accessibility: return AXIsProcessTrusted() ? .authorized : .denied
         case .automation: return .perTarget
-        // There is no query API; the Messages database opening read-only is the only reliable signal.
-        case .fullDiskAccess:
-            return MessagesHistoryReader().isReadable ? .authorized : .denied
+        case .fullDiskAccess: return FullDiskAccess.isGranted ? .authorized : .denied
         }
     }
 
@@ -131,7 +125,6 @@ public enum SystemPermissions {
             NSApp.activate()
             switch permission {
             case .calendar: return try await events.requestFullAccessToEvents() ? .authorized : await state(permission)
-            case .reminders: return try await events.requestFullAccessToReminders() ? .authorized : await state(permission)
             case .contacts: return try await contacts.requestAccess(for: .contacts) ? .authorized : await state(permission)
             case .screenRecording: _ = CGRequestScreenCaptureAccess()
             case .accessibility: _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
@@ -174,8 +167,7 @@ public enum SystemPermissions {
     public static func require(_ source: DataSourceID, origin: CallerOrigin) async throws {
         guard let permission = SystemPermission.source(source) else { return }
         var current = await state(permission)
-        // External clients cannot cause system prompts. Grant access in the native app first.
-        if case .mcp = origin {} else if allowPrompts && current.canRequest {
+        if allowPrompts && current.canRequest {
             do { current = try await request(permission) }
             catch { throw ToolError(.permissionDenied, CoreLocalization.format("%@授权请求失败：%@。请打开 Asky 设置 › 系统权限。", String(describing: permission.title), String(describing: error.localizedDescription))) }
         }
@@ -225,7 +217,7 @@ public enum SystemPermissions {
             arguments: ["reset", service, bundleID],
             timeout: 15
         )
-        _ = try? await SystemActionCommandRunner.run(spec)
+        _ = try? await SystemCommandRunner.run(spec)
     }
 
     public static func relaunchApp() throws {

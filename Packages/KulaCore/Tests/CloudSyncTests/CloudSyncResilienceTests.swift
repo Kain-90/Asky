@@ -84,15 +84,15 @@ struct CloudSyncResilienceTests {
             debounceNanoseconds: 20_000_000
         )
 
-        let prefs = CloudSyncPreferences(isEnabled: true, syncNotepad: true, syncSnippets: false, syncSettings: false)
+        let prefs = CloudSyncPreferences(isEnabled: true, syncSnippets: true, syncSettings: false)
         await coordA.updatePreferences(prefs)
         await coordB.updatePreferences(prefs)
 
-        // Go offline and create a note on Mac A.
+        // Go offline and create a snippet on Mac A.
         await server.setOffline(true)
-        let notesA = NotepadStore(store: storeA)
-        let notesB = NotepadStore(store: storeB)
-        let offlineNote = try notesA.createNote(content: "# Offline Note\nMust survive outage")
+        let snippetsA = SnippetStore(storeA)
+        let snippetsB = SnippetStore(storeB)
+        snippetsA.upsert(Snippet(id: "offline", name: "Offline", content: "Must survive outage"))
 
         await coordA.syncNow()
         let offlineStatus = await coordA.currentStatus()
@@ -103,8 +103,8 @@ struct CloudSyncResilienceTests {
         }
         #expect(offlineStatus.lastErrorMessage != nil)
         #expect(offlineStatus.pendingUploadCount >= 1)
-        #expect(notesA.note(id: offlineNote.id)?.content == "# Offline Note\nMust survive outage")
-        #expect(notesB.note(id: offlineNote.id) == nil)
+        #expect(snippetsA.snippet(id: "offline")?.content == "Must survive outage")
+        #expect(snippetsB.snippet(id: "offline") == nil)
 
         // Restore connectivity; sync converges cleanly and clears dirty state.
         await server.setOffline(false)
@@ -115,7 +115,7 @@ struct CloudSyncResilienceTests {
         #expect(recoveredStatus.phase == .idle)
         #expect(recoveredStatus.lastErrorMessage == nil)
         #expect(recoveredStatus.pendingUploadCount == 0)
-        #expect(notesB.note(id: offlineNote.id)?.content == "# Offline Note\nMust survive outage")
+        #expect(snippetsB.snippet(id: "offline")?.content == "Must survive outage")
     }
 
     @Test("Debounce coalesces 10 rapid edits within 30ms into a single batch push")
@@ -141,18 +141,18 @@ struct CloudSyncResilienceTests {
             debounceNanoseconds: 100_000_000
         )
 
-        let prefs = CloudSyncPreferences(isEnabled: true, syncNotepad: true, syncSnippets: false, syncSettings: false)
+        let prefs = CloudSyncPreferences(isEnabled: true, syncSnippets: true, syncSettings: false)
         await coordA.updatePreferences(prefs)
         await coordB.updatePreferences(prefs)
         await server.resetCounters()
 
-        let notesA = NotepadStore(store: storeA)
-        let note = try notesA.createNote(content: "# Typing\nStep 0")
+        let snippetsA = SnippetStore(storeA)
+        snippetsA.upsert(Snippet(id: "typing", name: "Typing", content: "Step 0"))
 
         // 10 rapid modifications + scheduleSync calls within ~20ms (< 30ms), well inside the 100ms debounce window.
         for step in 1...10 {
-            _ = try notesA.updateNote(id: note.id, content: "# Typing\nStep \(step)")
-            await coordA.scheduleSync(domains: [.notepad])
+            snippetsA.upsert(Snippet(id: "typing", name: "Typing", content: "Step \(step)"))
+            await coordA.scheduleSync(domains: [.snippets])
             try await Task.sleep(nanoseconds: 2_000_000)
         }
 
@@ -173,11 +173,10 @@ struct CloudSyncResilienceTests {
         #expect(await server.pushCallCount == 1)
 
         await coordB.syncNow()
-        let notesB = NotepadStore(store: storeB)
-        #expect(notesB.note(id: note.id)?.content == "# Typing\nStep 10")
+        #expect(SnippetStore(storeB).snippet(id: "typing")?.content == "Step 10")
     }
 
-    @Test("Disabling syncSnippets isolates snippets while notepad continues bidirectional sync")
+    @Test("Disabling syncSnippets isolates snippets while settings continue to sync")
     func perDomainToggleIsolatesSnippets() async throws {
         let base = FileManager.default.temporaryDirectory
             .appendingPathComponent("cloudsync-domains-\(UUID().uuidString)", isDirectory: true)
@@ -187,15 +186,18 @@ struct CloudSyncResilienceTests {
         let storeB = try LocalStore(root: base.appendingPathComponent("MacB", isDirectory: true))
         let storeC = try LocalStore(root: base.appendingPathComponent("MacC", isDirectory: true))
         let server = InMemoryCloudServer()
+        let bridgeA = SettingsBridge(), bridgeB = SettingsBridge()
 
         let coordA = CloudSyncCoordinator(
             store: storeA,
+            settingsBridge: bridgeA,
             entitlementChecker: StubCloudSyncEntitlementChecker(isEntitled: true),
             transport: await server.makeTransport(deviceID: "MacA"),
             debounceNanoseconds: 20_000_000
         )
         let coordB = CloudSyncCoordinator(
             store: storeB,
+            settingsBridge: bridgeB,
             entitlementChecker: StubCloudSyncEntitlementChecker(isEntitled: true),
             transport: await server.makeTransport(deviceID: "MacB"),
             debounceNanoseconds: 20_000_000
@@ -207,29 +209,26 @@ struct CloudSyncResilienceTests {
             debounceNanoseconds: 20_000_000
         )
 
-        let notepadOnlyPrefs = CloudSyncPreferences(
+        let settingsOnlyPrefs = CloudSyncPreferences(
             isEnabled: true,
-            syncNotepad: true,
             syncSnippets: false,
-            syncSettings: false
+            syncSettings: true
         )
-        await coordA.updatePreferences(notepadOnlyPrefs)
-        await coordB.updatePreferences(notepadOnlyPrefs)
+        await coordA.updatePreferences(settingsOnlyPrefs)
+        await coordB.updatePreferences(settingsOnlyPrefs)
 
-        let notesA = NotepadStore(store: storeA)
-        let notesB = NotepadStore(store: storeB)
         let snippetsA = SnippetStore(storeA)
         let snippetsB = SnippetStore(storeB)
         let snippetsC = SnippetStore(storeC)
 
-        let noteFromA = try notesA.createNote(content: "# Synced Note\nFrom A")
+        try await bridgeA.applyWhitelistedSettings(.init(appearance: "dark", updatedAt: Date()))
         snippetsA.upsert(Snippet(id: "snip-a", name: "Local Only A", content: "Do not upload", keyword: ";la"))
 
         await coordA.syncNow()
         await coordB.syncNow()
 
-        // Notepad synced, snippets did NOT upload to server or appear on B.
-        #expect(notesB.note(id: noteFromA.id)?.content == "# Synced Note\nFrom A")
+        // Settings synced, snippets did NOT upload to server or appear on B.
+        #expect(await bridgeB.current?.appearance == "dark")
         #expect(snippetsB.snippet(id: "snip-a") == nil)
         let recordsAfterA = await server.snapshotRecords()
         #expect(recordsAfterA.values.allSatisfy { $0.domain != .snippets })
@@ -239,7 +238,6 @@ struct CloudSyncResilienceTests {
         snippetsB.upsert(Snippet(id: "snip-shared", name: "Local B", content: "Keep local B", keyword: ";lb"))
         await coordC.updatePreferences(CloudSyncPreferences(
             isEnabled: true,
-            syncNotepad: false,
             syncSnippets: true,
             syncSettings: false
         ))
@@ -247,12 +245,18 @@ struct CloudSyncResilienceTests {
         snippetsC.upsert(Snippet(id: "snip-remote-only", name: "Remote Only", content: "Should not land on B", keyword: ";ro"))
         await coordC.syncNow()
 
-        let noteFromB = try notesB.createNote(content: "# Synced Note\nFrom B")
+        try await bridgeB.applyWhitelistedSettings(.init(appearance: "light", updatedAt: Date().addingTimeInterval(60)))
         await coordB.syncNow()
         await coordA.syncNow()
 
         #expect(snippetsB.snippet(id: "snip-shared")?.content == "Keep local B")
         #expect(snippetsB.snippet(id: "snip-remote-only") == nil)
-        #expect(notesA.note(id: noteFromB.id)?.content == "# Synced Note\nFrom B")
+        #expect(await bridgeA.current?.appearance == "light")
+    }
+
+    private actor SettingsBridge: CloudSyncSettingsBridge {
+        var current: SyncedGeneralSettingsPayload?
+        func exportWhitelistedSettings() async -> SyncedGeneralSettingsPayload? { current }
+        func applyWhitelistedSettings(_ payload: SyncedGeneralSettingsPayload) async throws { current = payload }
     }
 }

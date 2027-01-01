@@ -6,28 +6,6 @@ extension StressRun {
     func storage() async throws {
         let root = root
         let store = try await background { try LocalStore(root: root) }
-        let notes = NotepadStore(store)
-        let block = "## Project 项目\n\n```swift\n" + String(repeating: "let name = \"测试\"\n", count: 100) + "```\n"
-        let text = String(repeating: block, count: 204_800 / block.utf8.count) + "END_MARKER"
-        let note = try notes.createNote(content: text)
-        let rounds = full ? 30 : 5
-        try await engine("note.write", count: rounds) { i in
-            guard let updated = try notes.updateNote(id: note.id, content: text + String(i))
-            else { throw StressFailure("Missing note") }
-            return updated.content.utf8.count
-        }
-        try await engine("note.read", count: rounds) { _ in
-            guard let first = notes.notes().first, first.content == text + String(rounds - 1)
-            else { throw StressFailure("Failed note round trip") }
-            return first.content.utf8.count
-        }
-        try await engine("note.format", count: rounds) { _ in
-            NotepadMarkdownFormatter.apply(.bold, to: text, selectedRange: NSRange(location: 3, length: 7)).text.utf8.count
-        }
-        try await engine("note.search", count: rounds) { _ in
-            guard NotepadStore.search("end_marker", in: [note]).count == 1 else { throw StressFailure("Note search") }
-            return 1
-        }
         let snippets = try await background {
             let repository = SnippetStore(store)
             repository.saveAll((0..<5000).map { i in
@@ -77,8 +55,7 @@ extension StressRun {
                             } else if i.isMultiple(of: 2) {
                                 _ = try usage.days()
                             } else {
-                                guard try handle.scalarInt("SELECT length(content) FROM notepad_notes") > 0,
-                                      try handle.scalarInt("SELECT length(content) FROM snippets LIMIT 1") > 0
+                                guard try handle.scalarInt("SELECT length(content) FROM snippets LIMIT 1") > 0
                                 else { throw StressFailure("Missing stored data") }
                             }
                             return elapsed(start)

@@ -108,7 +108,7 @@ class ReviewDiffTests(unittest.TestCase):
         self.assertTrue(any('--local-shortcuts --shortcut-conflicts' in t for t in tests))
         self.assertIn('./scripts/check.sh', tests)
 
-    def test_screenshot_and_mcp_hotspots_route_each_path_and_deduplicate_tests(self):
+    def test_screenshot_hotspot_routes_each_path_and_deduplicates_tests(self):
         groups = {
             'H12-screenshot': (
                 ['App/Sources/Screenshot/Pin.swift', 'Packages/KulaCore/Sources/ScreenshotCore/Scroll.swift'],
@@ -116,15 +116,9 @@ class ReviewDiffTests(unittest.TestCase):
                 ['.screenSaver', 'Space', 'editor-return', '.copyOnly', '0o600', '16_000', '64 MP',
                  '.buffered', '8192', '32 MP', 'LRU', 'removeAll()'],
             ),
-            'H13-external-mcp': (
-                ['Packages/KulaCore/Sources/MCPGateway/Socket.swift',
-                 'Packages/KulaCore/Sources/MCPLink/Client.swift', 'MCPBridge/Package.swift'],
-                ['MCPGateway'],
-                ['socket', 'cooperative pool', 'idle', 'cli_*', 'off until'],
-            ),
         }
         changed = [p for paths, _, _ in groups.values() for p in paths]
-        changed += ['App/Sources/ScreenshotOther.swift', 'Packages/KulaCore/Tests/MCPLink/Client.swift']
+        changed += ['App/Sources/ScreenshotOther.swift', 'Packages/KulaCore/Tests/ScreenshotCore/Scroll.swift']
         matched = rd.match_hotspots(changed)
         tests = rd.collect_required_tests(matched, changed)
         for name, (paths, filters, terms) in groups.items():

@@ -2,7 +2,7 @@ import Foundation
 
 /// Strictly whitelisted general preferences eligible for cross-device iCloud sync.
 /// Machine-local paths (`terminalWorkingDirectory`, `fileScopes`, `excludedDirectories`,
-/// `generatedFilesDirectory`, `screenshotSaveDirectoryPath`, `notesFolders`,
+/// `generatedFilesDirectory`, `screenshotSaveDirectoryPath`,
 /// `chromeBookmarkFolderAccess`), window geometry, OS permissions, clipboard history,
 /// and Keychain secrets are intentionally excluded.
 public struct SyncedGeneralSettingsPayload: Codable, Equatable, Sendable {
@@ -34,12 +34,10 @@ public struct SyncedGeneralSettingsPayload: Codable, Equatable, Sendable {
     public var clipboardEnabled: Bool?
     public var clipboardExcludedApps: [String]?
 
-    // Snippets & Notepad feature switches
+    // Snippets feature switches
     public var snippetsEnabled: Bool?
     public var snippetAutoExpandEnabled: Bool?
     public var snippetLayoutSettings: [String: String]?
-    public var notepadEnabled: Bool?
-    public var showNotepadMenuBarIcon: Bool?
 
     public var updatedAt: Date
 
@@ -66,8 +64,6 @@ public struct SyncedGeneralSettingsPayload: Codable, Equatable, Sendable {
         snippetsEnabled: Bool? = nil,
         snippetAutoExpandEnabled: Bool? = nil,
         snippetLayoutSettings: [String: String]? = nil,
-        notepadEnabled: Bool? = nil,
-        showNotepadMenuBarIcon: Bool? = nil,
         updatedAt: Date = Date()
     ) {
         self.appearance = appearance
@@ -92,8 +88,6 @@ public struct SyncedGeneralSettingsPayload: Codable, Equatable, Sendable {
         self.snippetsEnabled = snippetsEnabled
         self.snippetAutoExpandEnabled = snippetAutoExpandEnabled
         self.snippetLayoutSettings = snippetLayoutSettings
-        self.notepadEnabled = notepadEnabled
-        self.showNotepadMenuBarIcon = showNotepadMenuBarIcon
         self.updatedAt = updatedAt
     }
 

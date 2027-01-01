@@ -228,8 +228,7 @@ enum QuicklinksRegression {
         model.setFilter(.all, query: "customql")
         try require(!model.results.contains { $0.target.identifier == createID } && !panel.isAvailable(in: reopened),
                     "disabling must hide command and disable hotkey")
-        let dispatch = CommandLinkDispatcher(app: reopened, model: model, launcher: LauncherController(model: model),
-                                               performWindowCommand: { _ in preconditionFailure() })
+        let dispatch = CommandLinkDispatcher(app: reopened, model: model, launcher: LauncherController(model: model))
         try require(await dispatch.resolve(.init(.command, createID)) == nil, "disabled command link must not resolve")
         reopened.preferences.disabledSearchCommands.remove(createID)
         panel.writeHotKey(nil, into: &reopened.preferences)
@@ -375,20 +374,6 @@ enum QuicklinksRegression {
         }
         for id in ["quit", "terminal", "unknown"] {
             try require(await dispatch.resolve(.init(.command, id)) == nil, "invalid command " + id)
-        }
-        for item in WindowTilingCatalog.all {
-            let row = SearchResult(source: .keyword, target: TargetRef(kind: "window-command", identifier: item.id.rawValue),
-                                   title: item.titleKey, actions: [.open], score: 100)
-            let link = try requireURL(model.commandLink(for: row)?.url, "missing window link")
-            try require(AskyURLRoute.parse(link) == .success(.command(.init(.windowCommand, item.id.rawValue))),
-                        "window command must round-trip")
-        }
-        for action in SystemActionCatalog.all {
-            let row = SearchResult(source: .keyword, target: TargetRef(kind: "system-action", identifier: action.id.rawValue),
-                                   title: action.titleKey, actions: [.open], score: 100)
-            let link = try requireURL(model.commandLink(for: row)?.url, "missing system link")
-            try require(AskyURLRoute.parse(link) == .success(.command(.init(.systemAction, action.id.rawValue))),
-                        "system command must round-trip")
         }
         reopened.preferences.commandKeywords["go"] = "web"
         model.setFilter(.all, query: "web swift")

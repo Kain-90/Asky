@@ -34,14 +34,6 @@ struct CommandsAndAliasesExtensionDescriptor: SettingsExtensionDescriptor {
             return ("\(launcherCrumb) › \(SettingsTab.scriptCommands.title)", SettingsTab.scriptCommands.iconAsset)
         case "snippets", "snippet-create", "snippet-manage":
             return ("\(featureCrumb) › \(SettingsTab.snippets.title)", SettingsTab.snippets.iconAsset)
-        case "notepad", "notepad-create", "notepad-search":
-            return ("\(featureCrumb) › \(SettingsTab.notepad.title)", SettingsTab.notepad.iconAsset)
-        case "windowManagement", "windows":
-            return ("\(featureCrumb) › \(SettingsTab.windows.title)", SettingsTab.windows.iconAsset)
-        case "systemActions":
-            return ("\(launcherCrumb) › \(SettingsTab.systemActions.title)", SettingsTab.systemActions.iconAsset)
-        case "systemSettings":
-            return ("\(launcherCrumb) › \(SettingsTab.systemSettings.title)", SettingsTab.systemSettings.iconAsset)
         case "colorPicker", "colorHistory":
             return ("\(featureCrumb) › \(SettingsTab.colorPicker.title)", SettingsTab.colorPicker.iconAsset)
         case "screenshotArea", "screenshotFullScreen", "screenshotScroll", "screenshotOCR", "screenshotPin":
@@ -70,7 +62,7 @@ struct CommandsAndAliasesExtensionDescriptor: SettingsExtensionDescriptor {
             if item.0 == "script-history" { keywords.append("Script Run History") }
             if item.0 == "calculatorHistory" { keywords += LauncherModel.legacyHistoryTitles }
             if let calendar = CalendarCommand(rawValue: item.0) { keywords += calendar.aliases }
-            if let panel = (PanelCommand.snippetCommands + PanelCommand.notepadCommands + PanelCommand.searches + PanelCommand.standalone + PanelCommand.calendarCommands).first(where: { $0.id == item.0 }) {
+            if let panel = (PanelCommand.snippetCommands + PanelCommand.searches + PanelCommand.standalone + PanelCommand.calendarCommands).first(where: { $0.id == item.0 }) {
                 keywords += [panel.localizedTitle, "快捷键", "hotkey", "shortcut"]
                 if let shortcut = panel.hotKey(in: app.preferences) { keywords.append(shortcut.label) }
             }

@@ -4,10 +4,6 @@ import Foundation
 public struct AskyCommandLink: Equatable, Sendable {
     public enum Kind: String, CaseIterable, Sendable {
         case command, quicklink, script, snippet, plugin, contact
-        case windowCommand = "window-command"
-        case windowRoom = "window-room"
-        case systemAction = "system-action"
-        case systemSetting = "system-setting"
         case shortcut, application
         case shortcutID = "shortcut-id"
         case quicklinkSelection = "quicklink-selection"
@@ -41,7 +37,7 @@ public struct AskyCommandLink: Equatable, Sendable {
     public var requiresConsent: Bool {
         if query != nil { return true }
         switch kind {
-        case .command: return ["windowPreviousDisplay", "windowNextDisplay", "window-room-capture"].contains(id)
+        case .command: return false
         default: return true
         }
     }

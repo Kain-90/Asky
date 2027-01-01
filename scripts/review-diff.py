@@ -40,11 +40,7 @@ TABLE_CASE_MAP = {
     'launcher': 'Launcher',
     'clipboard': 'Clipboard',
     'plugins': 'Plugins',
-    'systemActions': 'SystemActions',
-    'systemSettings': 'SystemSettings',
-    'windowManagement': 'WindowManagement',
     'snippets': 'Snippets',
-    'notepad': 'Notepad',
     'commands': 'Commands',
     'onboarding': 'Onboarding',
 }
@@ -77,15 +73,12 @@ class HotspotRule:
 HOTSPOT_RULES: tuple[HotspotRule, ...] = (
     HotspotRule(
         id='H3-shortcuts',
-        title='Global/plugin/local shortcut conflict checks & presets',
+        title='Global/plugin/local shortcut conflict checks',
         patterns=(
             r'^App/Sources/Settings/Architecture/ShortcutCoordinator\.swift$',
             r'^App/Sources/LocalShortcuts\.swift$',
             r'^App/Sources/AskyApp\.swift$',
             r'^App/Sources/HotKey\.swift$',
-            r'^App/Sources/Settings/Pages/Extensions/WindowManagementSettingsView\.swift$',
-            r'^App/Sources/Settings/Pages/Extensions/(?:WindowRoomsSubpage|WindowRoomCaptureDialog|WindowRoomEditorDialog)\.swift$',
-            r'^Packages/KulaCore/Sources/ToolService/WindowTilingCommand\.swift$',
         ),
         history='8e60e942, 98c8fc15, d8af9f25, 4900c83b, 07ca271a',
         checklist=(
@@ -94,7 +87,6 @@ HOTSPOT_RULES: tuple[HotspotRule, ...] = (
             'Use standard `SettingsButton(L10n.text("清除"))` for clearing shortcuts, not `SettingsIconButton(systemImage: "xmark")`.',
         ),
         tests=(
-            '(cd Packages/KulaCore && swift test --filter WindowTilingTests)',
             'python3 App/Tests/run-settings-regression.py --local-shortcuts --shortcut-conflicts',
         ),
     ),
@@ -129,7 +121,6 @@ HOTSPOT_RULES: tuple[HotspotRule, ...] = (
             r'^App/Sources/Settings/Components/SettingsMenuOverlayCore\.swift$',
             r'^App/Sources/LauncherActions\.swift$',
             r'^App/Sources/Screenshot/.*\.swift$',
-            r'^App/Sources/SystemActions/SystemActionsMenuBarPanel\.swift$',
         ),
         history='1922a561, 648651ef, 321c10d9, c7684fe3, d16245b4, dc772741, 871c107b',
         checklist=(
@@ -182,26 +173,6 @@ HOTSPOT_RULES: tuple[HotspotRule, ...] = (
         ),
     ),
     HotspotRule(
-        id='H11-notepad',
-        title='Built-in Notepad window, Markdown editor, multi-note store & shortcuts',
-        patterns=(
-            r'^App/Sources/Notepad/',
-            r'^App/Sources/Launcher/LauncherModel\+Notepad\.swift$',
-            r'^App/Sources/Settings/Pages/Extensions/NotepadExtensionSettingsView\.swift$',
-            r'^Packages/KulaCore/Sources/Contracts/Notepad',
-            r'^Packages/KulaCore/Sources/LocalStore/NotepadStore\.swift$',
-        ),
-        history='issue-74',
-        checklist=(
-            'Keep NotepadPanel wrapped via WindowSurface.glassContentView (E4), IME-safe marked-text guards, and E13 cursor guards.',
-            'Verify NotepadStore persistence, multi-screen frame clamping, and disabled notepadEnabled hotkey gating.',
-        ),
-        tests=(
-            '(cd Packages/KulaCore && swift test --filter NotepadStoreTests)',
-            'python3 App/Tests/run-notepad-regression.py',
-        ),
-    ),
-    HotspotRule(
         id='H8-link-preview-cards',
         title='Link metadata fetching & SSRF proxy boundaries',
         patterns=(
@@ -248,23 +219,6 @@ HOTSPOT_RULES: tuple[HotspotRule, ...] = (
             'Use a bounded LRU filter cache. Evict individual entries, never `removeAll()` on overflow.',
         ),
         tests=('(cd Packages/KulaCore && swift test --filter Screenshot)',),
-    ),
-    HotspotRule(
-        id='H13-external-mcp',
-        title='MCPGateway IPC and the MCP bridge',
-        patterns=(
-            r'^Packages/KulaCore/Sources/MCPGateway/',
-            r'^Packages/KulaCore/Sources/MCPLink/',
-            r'^MCPBridge/',
-        ),
-        history='cc0100b5, a51aacf9, 272d7f8c, a321e353',
-        checklist=(
-            'Keep socket writes non-blocking and off the Swift cooperative pool. Evict idle connections.',
-            'Block `cli_*` for read-only MCP. Keep the server off until the user enables it.',
-        ),
-        tests=(
-            '(cd Packages/KulaCore && swift test --filter MCPGateway)',
-        ),
     ),
 )
 
@@ -345,7 +299,7 @@ def check_added_lines_localization_ratchet(root: Path, added_lines: dict[str, li
         return []
     errors: list[str] = []
     for rel, entries in sorted(added_lines.items()):
-        if not rel.endswith('.swift') or not rel.startswith(('App/Sources/', 'Packages/KulaCore/Sources/', 'MCPBridge/Sources/')):
+        if not rel.endswith('.swift') or not rel.startswith(('App/Sources/', 'Packages/KulaCore/Sources/')):
             continue
         for line_no, text in entries:
             stripped = text.lstrip()

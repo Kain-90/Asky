@@ -50,8 +50,6 @@ final class AppSettingsSyncBridge: CloudSyncSettingsBridge {
             snippetsEnabled: prefs.snippetsEnabled,
             snippetAutoExpandEnabled: prefs.snippetAutoExpandEnabled,
             snippetLayoutSettings: prefs.snippetLayoutSettings,
-            notepadEnabled: prefs.notepadEnabled,
-            showNotepadMenuBarIcon: prefs.showNotepadMenuBarIcon,
             updatedAt: controller?.settingsUpdatedAt ?? Date()
         )
     }
@@ -92,8 +90,6 @@ final class AppSettingsSyncBridge: CloudSyncSettingsBridge {
             if let v = sanitized.snippetsEnabled { prefs.snippetsEnabled = v }
             if let v = sanitized.snippetAutoExpandEnabled { prefs.snippetAutoExpandEnabled = v }
             if let v = sanitized.snippetLayoutSettings { prefs.snippetLayoutSettings = v }
-            if let v = sanitized.notepadEnabled { prefs.notepadEnabled = v }
-            if let v = sanitized.showNotepadMenuBarIcon { prefs.showNotepadMenuBarIcon = v }
 
             if prefs != app.preferences {
                 app.preferences = prefs
@@ -173,9 +169,6 @@ final class CloudSyncController {
             backendKind: initialBackend
         )
         bridge.attach(controller: self)
-        app.notepadModel.onLocalMutation = { [weak self] in
-            self?.notifyLocalChange(.notepad)
-        }
     }
 
     func withRemoteSyncGuard(_ body: () -> Void) {
@@ -189,7 +182,6 @@ final class CloudSyncController {
         let canEnable = status.availability.isAvailable
         return iCloudSyncViewState(
             isEnabled: preferences.isEnabled,
-            syncNotepad: preferences.syncNotepad,
             syncSnippets: preferences.syncSnippets,
             syncSettings: preferences.syncSettings,
             displayState: resolvedDisplayState,
@@ -205,9 +197,6 @@ final class CloudSyncController {
         iCloudSyncViewActions(
             setEnabled: { [weak self] enabled in
                 self?.setEnabledFromSettings(enabled)
-            },
-            setSyncNotepad: { [weak self] enabled in
-                self?.updatePreferences(\.syncNotepad, enabled)
             },
             setSyncSnippets: { [weak self] enabled in
                 self?.updatePreferences(\.syncSnippets, enabled)
@@ -389,12 +378,9 @@ final class CloudSyncController {
 
     private func handleRemoteChangesApplied(_ domains: Set<CloudSyncDomain>) {
         guard let app else { return }
-        if domains.contains(.notepad) {
-            Task { await app.notepadModel.reloadFromStore() }
-        }
         if domains.contains(.snippets) {
             withRemoteSyncGuard {
-                app.notifySnippetsChangedFromTool()
+                app.notifySnippetsChangedFromSync()
             }
         }
         if domains.contains(.settings) {
@@ -464,9 +450,5 @@ extension AppModel {
 
     func notifyCloudSyncSnippetsChanged() {
         cloudSync.notifyLocalChange(.snippets)
-    }
-
-    func notifyCloudSyncNotepadChanged() {
-        cloudSync.notifyLocalChange(.notepad)
     }
 }

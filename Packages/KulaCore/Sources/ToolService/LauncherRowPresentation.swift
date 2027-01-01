@@ -8,7 +8,8 @@ public enum LauncherArtworkRequest: Hashable, Sendable {
     case browser(URL)
     case defaultAppForFile(path: String)
     case defaultAppForURL(URL)
-    case systemSetting(SystemSettingID)
+    /// A UTType identifier that System Settings registers for one of its own sidebar icons.
+    case systemIcon(String)
 
     fileprivate var cacheKey: NSString {
         switch self {
@@ -17,7 +18,7 @@ public enum LauncherArtworkRequest: Hashable, Sendable {
         case .defaultAppForFile(let path): "handler:file:\(path)" as NSString
         case .defaultAppForURL(let url): "handler:url:\(url.scheme?.lowercased() ?? url.absoluteString)" as NSString
         case .browser(let url): "browser:\(url.scheme ?? "")" as NSString
-        case .systemSetting(let id): "system-setting:\(id.rawValue)" as NSString
+        case .systemIcon(let id): "system-icon:\(id)" as NSString
         }
     }
 }
@@ -53,7 +54,7 @@ private final class PresentationCache: @unchecked Sendable {
         guard let entry = entries.object(forKey: request.cacheKey) else { return nil }
         let ttl: Duration
         switch request {
-        case .application, .browser, .defaultAppForURL, .systemSetting:
+        case .application, .browser, .defaultAppForURL, .systemIcon:
             ttl = .seconds(300)
         case .file(let path, _) where path.hasSuffix(".app"):
             ttl = .seconds(300)
@@ -100,8 +101,12 @@ private actor LauncherArtworkWorker {
                 path = handler.path
             case .browser(let url):
                 path = NSWorkspace.shared.urlForApplication(toOpen: url)?.path
-            case .systemSetting(let id):
-                return LauncherRowPresentation(icon: SystemSettingArtwork.icon(for: id), fileType: nil)
+            case .systemIcon(let id):
+                // These identifiers are optional on every macOS release.
+                guard let type = UTType(id), type.isDeclared else { return LauncherRowPresentation(icon: nil, fileType: nil) }
+                let icon = ToolService.rasterizedIconIfPossible(NSWorkspace.shared.icon(for: type),
+                                                                pixelSize: ToolService.launcherArtworkPixels)
+                return LauncherRowPresentation(icon: icon, fileType: nil)
             }
             return LauncherRowPresentation(icon: path.flatMap(Self.bitmap), fileType: type)
         }

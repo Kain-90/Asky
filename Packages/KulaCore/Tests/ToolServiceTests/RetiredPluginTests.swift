@@ -5,11 +5,7 @@ import Testing
 @testable import ToolService
 
 struct RetiredPluginTests {
-    @Test func builtInCatalogsAreIndependentOfPlugins() throws {
-        let matcher = SystemActionMatcher(discovery: SystemActionCatalog.discovery)
-        #expect(matcher.match(query: "sys").count == SystemActionCatalog.all.count)
-        #expect(matcher.match(query: "sp").contains { $0.action.id.rawValue == "lock-screen" })
-        #expect(WindowTilingCatalog.defaultAliases[.leftHalf] == "left")
+    @Test func retiredManifestsAreRejected() throws {
         for id in PluginManifest.retiredIDs {
             let json = """
             {"id":"\(id)","name":"Retired","apiVersion":3,"version":"1","entry":"rules.json","tools":[]}

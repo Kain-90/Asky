@@ -245,27 +245,6 @@ private func denial(_ decision: PublicFetchDecision) -> PublicFetchDenial? {
         #expect(!redirects.allowsRedirect(to: try request("https://user:pass@ok.example.com/next")))
     }
 
-    @Test func webPageImageServiceIssuesNoRequestWhenTheFirstTargetIsDenied() async throws {
-        let session = Self.probeSession()
-        let host = Self.uniqueHost("page")
-        let page = try #require(URL(string: "https://\(host)/article"))
-        let photo = try #require(URL(string: "https://\(host)/photo.jpg"))
-
-        do {
-            _ = try await WebPageImageService.images(from: page.absoluteString, session: session,
-                                                     policy: PublicFetchFixture.denying(), probe: { _ in [:] })
-            Issue.record("A denied first request must not resolve candidates")
-        } catch { }
-        #expect(PublicFetchProbeProtocol.requests(for: host).isEmpty, "denied target must issue no request")
-
-        let images = try await WebPageImageService.images(from: page.absoluteString, session: session,
-                                                          policy: PublicFetchFixture.allowing(), probe: { _ in
-            [photo: ChatImageService.ImageDimensions(width: 1280, height: 853)]
-        })
-        #expect(PublicFetchProbeProtocol.requests(for: host) == [page])
-        #expect(images.map(\.url) == [photo.absoluteString])
-    }
-
     @Test func chatImageServiceIssuesNoRequestForANonPublicTarget() async throws {
         let host = Self.uniqueHost("images")
         let url = try #require(URL(string: "https://\(host)/photo.png"))

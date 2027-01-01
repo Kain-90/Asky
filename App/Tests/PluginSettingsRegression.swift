@@ -220,8 +220,7 @@ private enum PluginSettingsRegression {
             try require(router.selectedTab == .chrome && router.extensionPath == (alias == "oldweb" ? [.builtInWebSearch] : []),
                         "Page redirect")
         }
-        let links = CommandLinkDispatcher(app: app, model: model, launcher: LauncherController(model: model),
-                                          performWindowCommand: { _ in .pending })
+        let links = CommandLinkDispatcher(app: app, model: model, launcher: LauncherController(model: model))
         for id in ["", "fixture", "missing", "removed-during-open"] {
             app.webSearchBrowserID = id
             for command in KeywordCommand.builtIn {
@@ -388,19 +387,8 @@ private enum PluginSettingsRegression {
             BrowserProvider(source: .chromeTab), BrowserProvider(source: .bookmark)
         ], chromeBookmarkAccessAllowed: true)
         app.onChromeConfigurationChange = { [weak launcher] in launcher?.chromeConfigurationChanged() }
-        let links = CommandLinkDispatcher(app: app, model: launcher, launcher: LauncherController(model: launcher),
-                                          performWindowCommand: { _ in .pending })
-        let instance = MCPInstance(name: "Fixture", enabled: true, readOnly: false, sources: [.chrome])
-        try MCPInstanceStore(app.store).save(instance, credentialHash: "fixture")
-        await app.tools.register(ChromeListTabsTool())
-        await app.tools.register(ChromeActivateTabTool())
-        await app.tools.register(ChromeSearchBookmarksTool(loadBookmarks: { [] }))
-        await app.tools.register(ChromeOpenURLTool(urlOpener: { _ in false }))
+        let links = CommandLinkDispatcher(app: app, model: launcher, launcher: LauncherController(model: launcher))
         func verifyChrome(_ active: Bool) async throws {
-            for origin in [CallerOrigin.agent(sessionID: "fixture"), .mcp(instanceID: instance.id)] {
-                let tools = await app.tools.definitions(for: origin).filter { $0.source == .chrome }
-                try require(tools.count == (active ? 4 : 0), "Chrome tool exposure: \(origin)")
-            }
             try require(launcher.canSearchTabs == active && launcher.canSearchBookmarks == active, "Browser scope")
             try require((await links.resolve(.init(.command, "tabs")) != nil) == active, "Tab command link")
             try require(await links.resolve(.init(.command, "link")) != nil, "Ordinary URL command")
@@ -594,40 +582,6 @@ private enum PluginSettingsRegression {
         }
     }
 
-    static func checkBuiltInAccess() async throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: root) }
-        let app = try AppModel(root: root)
-        let launcher = LauncherModel(app: app, searchProviders: [])
-        let sources: Set<DataSourceID> = [.snippets, .windowManagement, .systemActions]
-        let instance = MCPInstance(name: "Built-ins", enabled: true, readOnly: true, sources: Array(sources))
-        try MCPInstanceStore(app.store).save(instance, credentialHash: "fixture")
-        await app.native.register(into: app.tools)
-        func verify(_ expected: Set<DataSourceID>) async throws {
-            for origin in [CallerOrigin.agent(sessionID: "fixture"), .mcp(instanceID: instance.id)] {
-                let tools = await app.tools.definitions(for: origin)
-                try require(Set(tools.map(\.source)).intersection(sources) == expected, "Built-in tool access: \(origin)")
-            }
-            for tab in [SettingsTab.snippets, .windows, .systemActions] {
-                try require(SettingsPageCommands.allTabs.contains(tab), "Missing settings page: \(tab)")
-            }
-        }
-        try await verify([.snippets])
-        app.preferences.windowManagementEnabled = true
-        app.preferences.systemActionsEnabled = true
-        try await verify(sources)
-        app.preferences.snippetsEnabled = false
-        app.preferences.windowManagementEnabled = false
-        app.preferences.systemActionsEnabled = false
-        try await verify([])
-        try require(app.isSearchCommandEnabled("windows"), "Window search is independent of tiling")
-        app.preferences.windowManagementEnabled = true
-        try await verify([.windowManagement])
-        app.settings.enabledSources.remove(.windowManagement)
-        try await verify([])
-        try require(app.isSearchCommandEnabled("windowManagement"), "MCP source must not disable local tiling")
-    }
-
     static func checkPluginRows(_ menus: [SettingsMoreMenuAnchorView], toggles: [NSSwitch], in content: NSView) throws {
         let trailing = content.bounds.maxX - SettingsMetrics.contentHorizontalPadding - SettingsMetrics.rowHorizontalPadding
         let switches = toggles.map { $0.convert($0.bounds, to: content) }
@@ -674,7 +628,6 @@ private enum PluginSettingsRegression {
     }
 
     static func checkCatalogOffscreen() async throws {
-        try await checkBuiltInAccess()
         try await checkLocalCatalogOffscreen([], state: "empty")
         try checkCatalogIcons()
         try checkFormCheckbox()

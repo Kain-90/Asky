@@ -42,9 +42,6 @@ struct BackupSettingsView: View {
                     BackupExclusion(asset: "Settings-plugins", title: "已安装的插件",
                                     detail: "换机后需重新安装插件",
                                     pinnedTitle: $pinnedExclusion)
-                    BackupExclusion(asset: "Settings-mcp", title: "MCP 授权",
-                                    detail: "新设备需重新授权 MCP 客户端",
-                                    pinnedTitle: $pinnedExclusion)
                     BackupExclusion(asset: "Settings-permissions", title: "系统权限",
                                     detail: "系统权限和文件夹访问授权仅在本机有效",
                                     pinnedTitle: $pinnedExclusion)
@@ -605,12 +602,10 @@ private struct BackupTile: View {
 
     private var tint: Color {
         switch asset {
-        case "Settings-data", "Settings-mcp", "Settings-model", "MingCute-chat_2": ToolIconPalette.purple
         case "Settings-snippets": .brown
         case "Settings-terminal", "MingCute-lock": .gray
-        case "Settings-windows", "Settings-sources": ToolIconPalette.teal
         case "Settings-plugins": ToolIconPalette.green
-        case "Settings-systemActions", "Calculator": ToolIconPalette.orange
+        case "Calculator": ToolIconPalette.orange
         case "Settings-clipboard", "Settings-hotkey": ToolIconPalette.indigo
         case "MingCute-layers": ToolIconPalette.pink
         case "Settings-advanced", "Settings-about", "Settings-keywords": .gray

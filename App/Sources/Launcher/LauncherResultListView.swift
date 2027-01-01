@@ -148,11 +148,8 @@ struct LauncherResultListView: View {
                                 keyword: model.keyword(for: r),
                                 commandTag: model.commandTag(for: r),
                                 pluginIcon: model.pluginResultIcon(r),
-                                shortcutBadge: model.windowCommandShortcutLabel(for: r),
                                 terminalApplication: model.terminalApplication,
-                                applicationIconPath: model.windowApplicationPath(for: r),
                                 quicklink: model.quicklink(for: r),
-                                windowRoomIconSymbol: model.windowRoomIconSymbol(for: r),
                                 sample: model.colorEntry(for: r)?.color,
                                 compact: true
                             ).trackingHover(enabled: hoverEnabled)
@@ -245,11 +242,6 @@ struct LauncherResultListView: View {
                     if isRootEmptyQuery {
                         LauncherPendingConfirmationsSection(model: model)
                     }
-                    if let nowPlaying = model.visibleNowPlaying {
-                        NowPlayingLauncherCard(model: model, snapshot: nowPlaying)
-                            .padding(.top, topPadding == 0 ? LauncherLayout.listTopPadding : 0)
-                            .padding(.bottom, 6)
-                    }
                     ForEach(rows) { row in
                         switch row {
                         case .header(_, let title):
@@ -273,11 +265,8 @@ struct LauncherResultListView: View {
                                     ResultRow(result: r, selected: i == model.selection, keyword: model.keyword(for: r),
                                               commandTag: model.commandTag(for: r),
                                               pluginIcon: model.pluginResultIcon(r),
-                                              shortcutBadge: model.windowCommandShortcutLabel(for: r),
                                               terminalApplication: model.terminalApplication,
-                                              applicationIconPath: model.windowApplicationPath(for: r),
                                               quicklink: model.quicklink(for: r),
-                                              windowRoomIconSymbol: model.windowRoomIconSymbol(for: r),
                                               category: rowCategory,
                                               historyGrant: model.historyGrant(for: r),
                                               alias: model.configuredAlias(for: r)).trackingHover(enabled: hoverEnabled)
@@ -376,9 +365,6 @@ struct LauncherResultSections {
         if QuitAskyCommand.isResult(result) { return title(.app) }
         if result.target.kind == "search-command", BuiltInSearchFeature.owner(of: result.target.identifier) == .colorPicker { return L10n.text("取色") }
         if result.target.kind == "search-command", BuiltInSearchFeature.owner(of: result.target.identifier) == .screenshot { return L10n.text("截图") }
-        if result.target.kind == "window-command" {
-            return L10n.text("窗口分屏")
-        }
         if result.target.kind == "search-command", ContactsCommand(rawValue: result.target.identifier) != nil {
             return L10n.text("联系人", table: .launcher)
         }
@@ -389,20 +375,8 @@ struct LauncherResultSections {
             (result.target.kind == "search-command" && SnippetCommand(rawValue: result.target.identifier) != nil) {
             return L10n.text("文本片段")
         }
-        if result.target.kind == "system-action" {
-            return L10n.text("系统动作", table: .launcher, comment: "Result type")
-        }
-        if result.target.kind == SystemSettingsLauncherDomain.resultKind {
-            return L10n.text("系统设置", table: .systemSettings)
-        }
         if result.target.kind == SettingsPageCommands.resultKind {
             return SettingsPageCommands.groupTitle
-        }
-        if result.target.kind == "window-room" || result.target.kind == "window-room-capture" {
-            return L10n.text("窗口场景")
-        }
-        if result.target.kind == "search-command", ["windowPreviousDisplay", "windowNextDisplay"].contains(result.target.identifier) {
-            return L10n.text("窗口")
         }
         if result.target.kind == "application-menu-item" || result.target.kind == "application-menu-permission" {
             return L10n.text("应用菜单", table: .launcher)
@@ -436,115 +410,3 @@ struct LauncherResultSections {
     }
 }
 
-private struct NowPlayingLauncherCard: View {
-    @Bindable var model: LauncherModel
-    let snapshot: NowPlayingSnapshot
-    @State private var hoveredButton: String?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var stateLabel: String {
-        snapshot.isPlaying
-            ? L10n.text("正在播放", table: .systemActions)
-            : L10n.text("已暂停", table: .systemActions)
-    }
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Button {
-                model.activateNowPlayingApp()
-            } label: {
-                HStack(spacing: 10) {
-                    if let bundleID = snapshot.bundleIdentifier {
-                        LauncherSystemArtwork(request: .application(bundleID: bundleID), fallback: .nowPlaying)
-                            .frame(width: 28, height: 28)
-                    } else {
-                        LauncherFunctionIcon(kind: .nowPlaying)
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(snapshot.title)
-                            .font(LauncherTypography.rowTitleMedium)
-                            .foregroundStyle(ThemeColor.kText)
-                            .lineLimit(1)
-                        HStack(spacing: 8) {
-                            if let artist = snapshot.artist, !artist.isEmpty {
-                                Text(artist).foregroundStyle(ThemeColor.kTextSubtle)
-                            }
-                            Text(snapshot.appName)
-                            Spacer(minLength: 0)
-                            Text(stateLabel).foregroundStyle(ThemeColor.kText).fixedSize()
-                        }
-                        .font(LauncherTypography.rowSubtitle)
-                        .foregroundStyle(ThemeColor.kTextSubtlest)
-                        .lineLimit(1)
-                    }
-                    Spacer(minLength: 8)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.pressless)
-
-            HStack(spacing: 4) {
-                transportButton(
-                    id: "prev",
-                    symbol: "arrow.left.to.line",
-                    help: L10n.text("上一首", table: .systemActions)
-                ) {
-                    model.performNowPlayingTransport(.previousTrack)
-                }
-                transportButton(
-                    id: "toggle",
-                    symbol: snapshot.isPlaying ? "stop.fill" : "music.note",
-                    help: L10n.text("播放与暂停", table: .systemActions)
-                ) {
-                    model.performNowPlayingTransport(.playPause)
-                }
-                transportButton(
-                    id: "next",
-                    symbol: "arrow.right.to.line",
-                    help: L10n.text("下一首", table: .systemActions)
-                ) {
-                    model.performNowPlayingTransport(.nextTrack)
-                }
-            }
-        }
-        .padding(.horizontal, LauncherLayout.rowHorizontalPadding)
-        .padding(.vertical, 8)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(ThemeColor.kBackgroundNeutral)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(ThemeColor.kBorder.opacity(0.6), lineWidth: 0.5)
-        )
-        .accessibilityIdentifier("launcher-now-playing-card")
-    }
-
-    private func transportButton(
-        id: String,
-        symbol: String,
-        help: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(mingCute: symbol, size: 14)
-                .resizable()
-                .scaledToFit()
-                .frame(width: 14, height: 14)
-                .foregroundStyle(ThemeColor.kText)
-                .frame(width: 28, height: 28)
-                .background(
-                    hoveredButton == id ? AnyShapeStyle(ThemeColor.kInteractionHover) : AnyShapeStyle(.clear),
-                    in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-                )
-                .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-        }
-        .buttonStyle(.pressScale)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hoveredButton == id)
-        .onHover { inside in
-            if inside { hoveredButton = id }
-            else if hoveredButton == id { hoveredButton = nil }
-        }
-        .help(help)
-    }
-}

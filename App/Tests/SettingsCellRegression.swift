@@ -44,7 +44,7 @@ enum SettingsCellRegression {
         permissions.states[.calendar] = .notDetermined
         let page = SettingsForm {
             Section {
-                Toggle(L10n.text("启用窗口分屏", table: .windowManagement), isOn: .constant(true))
+                Toggle(L10n.text("显示菜单栏图标"), isOn: .constant(true))
             }
             SettingsSection(L10n.text("系统权限")) {
                 PermissionSettingsRow(permission: .accessibility, model: permissions, toast: app.settingsToast)
@@ -56,14 +56,14 @@ enum SettingsCellRegression {
                 PermissionOverviewRow(permission: .calendar, model: permissions, toast: app.settingsToast)
             }
             SettingsSection(L10n.text("指令与快捷键"), rowsEnabled: false) {
-                PanelShortcutRow(app: app, panel: .windowManagement)
-                LauncherSearchCommandRow(app: app, commandID: "windows")
+                PanelShortcutRow(app: app, panel: .snippets)
+                LauncherSearchCommandRow(app: app, commandID: "files")
             }
             Section {
-                LabeledContent(L10n.text("快捷键预设", table: .windowManagement)) {
+                LabeledContent(L10n.text("外观")) {
                     HStack(spacing: 8) {
-                        SettingsChoice(selection: .constant(""), options: [("", L10n.text("选择预设…", table: .windowManagement))])
-                        SettingsButton(L10n.text("套用", table: .windowManagement)) {}
+                        SettingsChoice(selection: .constant(""), options: [("", L10n.text("跟随系统"))])
+                        SettingsButton(L10n.text("添加")) {}
                     }
                 }
             }
@@ -205,17 +205,17 @@ enum SettingsCellRegression {
             let failed = state != normal
             let available = state == normal || state == .syncing || state == .error("offline")
             app.hotKeyStatus = failed ? failure : ""
-            app.windowSearchHotKeyStatus = app.hotKeyStatus
-            app.panelHotKeyStatuses[.windowManagement] = app.hotKeyStatus
+            app.panelHotKeyStatuses[.snippets] = app.hotKeyStatus
+            app.panelHotKeyStatuses[.files] = app.hotKeyStatus
             permission.states[.accessibility] = failed ? .denied : .authorized
-            let sync = iCloudSyncViewState(isEnabled: true, syncNotepad: false, syncSnippets: false,
+            let sync = iCloudSyncViewState(isEnabled: true, syncSnippets: false,
                 syncSettings: false, displayState: state, backendKind: .iCloudDrive,
                 canEnable: available, lastSyncedAt: nil, pendingCount: failed ? 3 : 0)
             let page = SettingsForm {
                 Section {
                     GlobalShortcutRow(app: app, slot: .launcher)
-                    GlobalShortcutRow(app: app, slot: .windowSearch)
-                    PanelShortcutRow(app: app, panel: .windowManagement)
+                    PanelShortcutRow(app: app, panel: .files)
+                    PanelShortcutRow(app: app, panel: .snippets)
                     PermissionSettingsRow(permission: .accessibility, model: permission, toast: toast)
                 }
                 iCloudSyncSettingsView(state: sync, actions: actions, router: app.settingsRouter)
@@ -227,8 +227,8 @@ enum SettingsCellRegression {
             precondition(toast.current == nil, "Passive state changes must be silent")
             let inset = Int((SettingsMetrics.contentHorizontalPadding + SettingsMetrics.rowHorizontalPadding - 1) * 2)
             let spans = cardSpans(bitmap, x: inset)
-            precondition(spans.map(\.count) == [564, 225, 451], "Unexpected card spans: \(spans)")
-            for (span, rows) in zip(spans, [5, 2, 4]) {
+            precondition(spans.map(\.count) == [564, 225, 338], "Unexpected card spans: \(spans)")
+            for (span, rows) in zip(spans, [5, 2, 3]) {
                 for index in 1..<rows {
                     let y = span.lowerBound + index * 113 - 1
                     precondition(abs(bitmap.colorAt(x: inset + 5, y: y)!.redComponent
@@ -245,18 +245,18 @@ enum SettingsCellRegression {
             default: precondition(toast.current == nil)
             }
             toast.dismiss()
-            print("\(scheme) \(state) 11 rows × 112 px, cards \(spans), delta 0.0 pt")
+            print("\(scheme) \(state) 10 rows × 112 px, cards \(spans), delta 0.0 pt")
         }
         app.hotKeyStatus = ""
-        app.windowSearchHotKeyStatus = ""
-        app.panelHotKeyStatuses.removeValue(forKey: .windowManagement)
+        app.panelHotKeyStatuses.removeValue(forKey: .files)
+        app.panelHotKeyStatuses.removeValue(forKey: .snippets)
     }
 
     /// Compose native rows without starting a provider probe or opening a folder.
     private static func buttonSamples(_ app: AppModel, scheme: ColorScheme, compact: Bool) -> some View {
         return VStack(spacing: SettingsMetrics.sectionSpacing) {
             HStack {
-                Text(L10n.text("已保存笔记", table: .notepad))
+                Text(L10n.text("剪贴板历史"))
                 Spacer()
                 SettingsButton(L10n.text("清空")) {}
             }.settingsCardRow().settingsCardSurface()
@@ -273,7 +273,7 @@ enum SettingsCellRegression {
                 }.settingsCardRow()
                 if !compact {
                     SettingsCardDivider()
-                    SettingsNavigationRow("Asky MCP", value: L10n.text("未启用"), statusTone: .neutral) {}
+                    SettingsNavigationRow(L10n.text("插件"), value: L10n.text("未启用"), statusTone: .neutral) {}
                         .settingsCardRow()
                 }
             }.settingsCardSurface()
@@ -322,10 +322,6 @@ enum SettingsCellRegression {
         app.settings.excludedDirectories.append("~/Downloads/Archive")
         try await assertButtons(app)
         let width = SettingsMetrics.detailMinimumWidth - 2 * SettingsMetrics.contentHorizontalPadding
-        let room = WindowRoom(name: "工作空间", items: [
-            WindowRoomItem(bundleIdentifier: "com.apple.Safari", applicationName: "Safari", placement: .preset(.leftHalf)),
-            WindowRoomItem(bundleIdentifier: "com.apple.Notes", applicationName: "备忘录", placement: .preset(.rightHalf))
-        ])
         for scheme in [ColorScheme.light, .dark] {
             try await assertHeights(app, scheme)
             try await assertSearchLists(app, scheme)
@@ -401,33 +397,12 @@ enum SettingsCellRegression {
             let directory = SettingsFolderLabel(title: String(repeating: "Long folder name / ", count: 20))
             let directoryImage = try await snapshot(nil, scheme, directory.settingsCardRow().frame(width: 260))
             precondition(directoryImage.pixelsHigh == 112, "Folder paths must stay on a single 56 pt row")
-            // A plain setting starts at the card inset, with no reserved artwork column.
-            let playing = try await snapshot("now-playing", scheme, SystemActionsNowPlayingToggle(isOn: .constant(true))
-                .toggleStyle(.settingsSwitch).settingsCardRow().settingsCardSurface()
-                .frame(width: width).padding(12))
-            let start = Int((12 + SettingsMetrics.rowHorizontalPadding) * 2)
-            let background = playing.colorAt(x: start - 8, y: playing.pixelsHigh / 2)!
-            for half in [32..<(playing.pixelsHigh / 2), (playing.pixelsHigh / 2)..<(playing.pixelsHigh - 32)] {
-                let leading = (start..<(start + 60)).first { x in
-                    half.contains { y in
-                        let pixel = playing.colorAt(x: x, y: y)!
-                        return abs(pixel.greenComponent - background.greenComponent) > 0.2
-                            && abs(pixel.blueComponent - pixel.redComponent) < 0.08
-                    }
-                }
-                precondition((leading ?? Int.max) <= start + 5, "Now Playing label must align to the card inset")
-            }
             try await capture("backup", title: BackupSection.commands.title,
                 BackupToggle(section: .commands, selection: .constant([.commands]),
                     detail: L10n.format("自定义指令 %d 项\n别名 %d 项", 12, 3)))
-            try await capture("window-room", title: room.name, WindowRoomSettingsRow(app: app, room: room, enabled: true,
-                shortcutWidth: 0, onRestore: {}, onEdit: {}, onDelete: {}))
-            let singleTitle = L10n.text("多窗口场景")
-            try await capture("single", title: singleTitle, SettingsNavigationRow(singleTitle, value: L10n.format("%d 项", 1),
-                action: {}) { LauncherFunctionIcon(kind: .windowRoom()).settingsListIcon() })
-            let longTitle = L10n.text("在系统动作面板与媒体搜索顶部显示当前播放曲目及控制按钮", table: .systemActions)
+            let longTitle = L10n.text("系统权限和文件夹访问授权仅在本机有效")
             try await capture("wrapped", title: longTitle, SettingsIconLabel {
-                LauncherFunctionIcon(kind: .nowPlaying).settingsListIcon()
+                LauncherFunctionIcon(kind: .plugin).settingsListIcon()
                 SettingsRowLabel(title: longTitle)
             }, rowWidth: 222)
         }

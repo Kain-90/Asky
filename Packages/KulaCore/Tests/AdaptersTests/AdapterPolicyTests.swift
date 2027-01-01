@@ -21,34 +21,15 @@ import Contracts
         #expect(AppleScript.mapError(code: -1743, message: "").code == .permissionDenied)
     }
 
-    @Test func messagesHandleAndDraftURL() throws {
-        #expect(MessagesDraftTool.isValidHandle("+86 138-0000-0000"))
-        #expect(MessagesDraftTool.isValidHandle("a@b.com"))
-        #expect(!MessagesDraftTool.isValidHandle("rm -rf"))
-        let u = try #require(MessagesDraftTool.draftURL(handle: "+86 (138) 0000", body: "晚上7点见&带伞"))
-        #expect(u.absoluteString.hasPrefix("sms:%2B861380000&body="))
-        #expect(!u.absoluteString.contains("&带"))
-        #expect(u.absoluteString.components(separatedBy: "&").count == 2)
-    }
-
-    @Test func notesHTMLIsEscaped() {
-        #expect(NotesBridge.htmlParagraphs("<b>x</b>\n\nA&B") == "<div>&lt;b&gt;x&lt;/b&gt;</div><div><br></div><div>A&amp;B</div>")
-    }
-
     @Test func registryFollowsExposurePolicy() {
-        let tools = NativeTools(notesFolders: { [] }).adapters().map(\.definition)
+        let tools = NativeTools().adapters().map(\.definition)
         #expect(Set(tools.map(\.name)).count == tools.count)
         for t in tools {
             if t.effect == .write { #expect(t.writeKind != nil && t.confirmation != .never, "\(t.name)") }
-            if ["messages_prepare_draft", "notes_append", "calendar_update_event"].contains(t.name) {
+            if t.name == "calendar_update_event" {
                 #expect(t.confirmation == .explicitDirectOtherwiseConfirm)
             } else if t.writeKind == .modify || t.writeKind == .delete || t.writeKind == .handoff {
                 #expect(t.confirmation == .always, "\(t.name)")
-            }
-            if t.name == "notes_list_folders" {
-                #expect(!t.externallyExposable && !t.agentExposable, "\(t.name)")
-            } else {
-                #expect(t.externallyExposable, "\(t.name)")
             }
             #expect(t.inputSchema["additionalProperties"] == false, "\(t.name)")
         }

@@ -16,8 +16,6 @@ let package = Package(
         .library(name: "ToolService", targets: ["ToolService"]),
         .library(name: "Search", targets: ["Search"]),
         .library(name: "Adapters", targets: ["Adapters"]),
-        .library(name: "MCPLink", targets: ["MCPLink"]),
-        .library(name: "MCPGateway", targets: ["MCPGateway"]),
         .library(name: "TextRecognition", targets: ["TextRecognition"]),
         .library(name: "ScreenshotCore", targets: ["ScreenshotCore"]),
         .executable(name: "asky-ocr", targets: ["asky-ocr"]),
@@ -36,8 +34,6 @@ let package = Package(
         .target(name: "ToolService", dependencies: ["Contracts", "LocalStore", "DirectActions", "Resources", "TextRecognition", "CurlShim"], linkerSettings: [.linkedLibrary("xml2")]),
         .target(name: "Search", dependencies: ["Contracts", "LocalStore", "ToolService"]),
         .target(name: "Adapters", dependencies: ["Contracts", "LocalStore", "ToolService", "Search", "DirectActions", "Router"]),
-        .target(name: "MCPLink", dependencies: ["Contracts"]),
-        .target(name: "MCPGateway", dependencies: ["Contracts", "LocalStore", "ToolService", "MCPLink"]),
         .target(name: "CloudSync", dependencies: ["Contracts", "LocalStore", "ToolService"]),
 
         .testTarget(name: "ContractsTests", dependencies: ["Contracts"]),
@@ -49,7 +45,6 @@ let package = Package(
         .testTarget(name: "ToolServiceTests", dependencies: ["ToolService", "LocalStore", "TextRecognition", "asky-ocr"]),
         .testTarget(name: "SearchTests", dependencies: ["Search", "LocalStore"]),
         .testTarget(name: "AdaptersTests", dependencies: ["Adapters", "ToolService", "LocalStore"]),
-        .testTarget(name: "MCPGatewayTests", dependencies: ["MCPGateway", "MCPLink", "ToolService", "LocalStore"]),
         .testTarget(name: "ScreenshotCoreTests", dependencies: ["ScreenshotCore"]),
         .testTarget(name: "CloudSyncTests", dependencies: ["CloudSync", "LocalStore", "ToolService", "Contracts"]),
     ],
@@ -61,7 +56,7 @@ if Context.environment["ASKY_SKIP_STRESS_BUILD"] != "1" {
     package.products.append(.executable(name: "asky-stress", targets: ["asky-stress"]))
     package.targets.append(.executableTarget(
         name: "asky-stress", dependencies: ["Contracts", "LocalStore", "ToolService", "Search",
-                                           "ScreenshotCore", "MCPGateway", "DirectActions", "TextRecognition",
+                                           "ScreenshotCore", "DirectActions", "TextRecognition",
                                            "CloudSync", "Resources"]
     ))
 }

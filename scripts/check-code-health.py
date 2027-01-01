@@ -61,7 +61,7 @@ def check_dead_assets(root: Path) -> list[Finding]:
 
     prod_files = iter_files(
         root,
-        ["App/Sources", "Packages/KulaCore/Sources", "MCPBridge/Sources", "PluginSupport", "examples"],
+        ["App/Sources", "Packages/KulaCore/Sources", "PluginSupport", "examples"],
         {".swift", ".mjs", ".js", ".json"},
     )
     test_files = iter_files(root, ["App/Tests", "Packages/KulaCore/Tests"], {".swift", ".py"})
@@ -147,11 +147,7 @@ def load_app_strings_tables(root: Path) -> dict[str, str]:
         "launcher": "Launcher",
         "clipboard": "Clipboard",
         "plugins": "Plugins",
-        "systemActions": "SystemActions",
-        "systemSettings": "SystemSettings",
-        "windowManagement": "WindowManagement",
         "snippets": "Snippets",
-        "notepad": "Notepad",
         "commands": "Commands",
         "onboarding": "Onboarding",
     }
@@ -172,7 +168,7 @@ def check_localization(root: Path) -> list[Finding]:
 
     prod_files = iter_files(
         root,
-        ["App/Sources", "Packages/KulaCore/Sources", "MCPBridge/Sources", "PluginSupport"],
+        ["App/Sources", "Packages/KulaCore/Sources", "PluginSupport"],
         {".swift", ".mjs", ".js", ".json"},
     )
     prod_concat = "\n".join(strip_swift_comments(p.read_text(encoding="utf-8", errors="ignore")) for p in prod_files)
@@ -283,7 +279,7 @@ def check_dead_code(root: Path) -> list[Finding]:
     findings: list[Finding] = []
     swift_prod = [
         (p, strip_swift_comments(p.read_text(encoding="utf-8")))
-        for p in iter_files(root, ["App/Sources", "Packages/KulaCore/Sources", "MCPBridge/Sources"], {".swift"})
+        for p in iter_files(root, ["App/Sources", "Packages/KulaCore/Sources"], {".swift"})
     ]
     test_files = [
         (p, p.read_text(encoding="utf-8", errors="ignore"))
@@ -303,7 +299,7 @@ def check_dead_code(root: Path) -> list[Finding]:
         r"(?:struct|class|enum|actor|protocol)\s+([A-Z][A-Za-z0-9_]*)\b",
         re.M,
     )
-    entry_types = {"AskyApp", "AskyMain", "AskyMCPCommand", "AskyOCR"}
+    entry_types = {"AskyApp", "AskyMain", "AskyOCR"}
     for path, src in swift_prod:
         for m in type_decl.finditer(src):
             tname = m.group(1)
@@ -442,10 +438,8 @@ OVERSIZED_FILE_CEILINGS: dict[str, int] = {
     'App/Sources/ClipboardWindow.swift': 2035,
     'App/Sources/ContentPreviewWindow.swift': 1733,
     'App/Sources/LauncherModel.swift': 1883,
-    'App/Sources/Notepad/NotepadEditorView.swift': 2300,
     'App/Sources/SurfaceWindow.swift': 1615,
     'Packages/KulaCore/Sources/ToolService/ChatLinkService.swift': 1839,
-    'Packages/KulaCore/Sources/ToolService/WebHTMLMarkdownExtractor.swift': 1573,
 }
 
 
@@ -454,7 +448,7 @@ def check_subprocess_and_boundaries(root: Path) -> list[Finding]:
     findings: list[Finding] = []
     objc_fh_re = re.compile(r"\.(?:readDataToEndOfFile\s*\(\s*\)|availableData\b)")
 
-    for p in iter_files(root, ["App/Sources", "Packages/KulaCore/Sources", "MCPBridge/Sources"], {".swift"}):
+    for p in iter_files(root, ["App/Sources", "Packages/KulaCore/Sources"], {".swift"}):
         raw = p.read_text(encoding="utf-8")
         src = strip_swift_comments(raw)
         rel = p.relative_to(root)

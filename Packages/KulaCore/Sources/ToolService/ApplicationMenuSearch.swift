@@ -1124,3 +1124,12 @@ extension ToolService {
         throw ToolError(.invalidArguments, CoreLocalization.format("缺少参数 %@", "bundleID / appName / pid"))
     }
 }
+
+extension ToolService {
+    @MainActor public static func frontmostExternalApplicationPID() -> pid_t? {
+        guard let app = NSWorkspace.shared.frontmostApplication,
+              !app.isTerminated,
+              app.processIdentifier != getpid() else { return nil }
+        return app.processIdentifier
+    }
+}

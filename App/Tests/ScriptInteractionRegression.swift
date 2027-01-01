@@ -159,8 +159,7 @@ extension ScriptCommandsRegression {
         guard let panelCommand = PanelCommand.standalone.first(where: { $0.id == "script-create" }),
               let binding = HotKeyManager.bindings(in: app.shortcutCoordinator.activePreferences)[.panel(panelCommand)],
               binding.code == 8, !recorder.recording else { fatalError("Create hotkey binding") }
-        let dispatcher = CommandLinkDispatcher(app: app, model: model, launcher: LauncherController(model: model),
-                                               performWindowCommand: { _ in preconditionFailure() })
+        let dispatcher = CommandLinkDispatcher(app: app, model: model, launcher: LauncherController(model: model))
         model.onHide = { hides += 1 }
         let command = await dispatcher.resolve(.init(.command, panelCommand.id))
         await command?.run()
@@ -393,8 +392,7 @@ extension ScriptCommandsRegression {
         }
         guard case .command(let link) = checkCopy(model, row: entry),
               link.url?.absoluteString == "asky://command/script-search" else { fatalError("Script browser link") }
-        let dispatcher = CommandLinkDispatcher(app: app, model: model, launcher: LauncherController(model: model),
-                                               performWindowCommand: { _ in preconditionFailure() })
+        let dispatcher = CommandLinkDispatcher(app: app, model: model, launcher: LauncherController(model: model))
         guard let resolved = await dispatcher.resolve(link), resolved.title == entry.title else { fatalError("Browser route") }
         precondition(model.primaryLauncherAction?.actionIcon == .command(.scriptSearch))
         precondition(LauncherResultSections.section(for: entry, at: model.selection, in: model.results) == L10n.text("快捷脚本"))

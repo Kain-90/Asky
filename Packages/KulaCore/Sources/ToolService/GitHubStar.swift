@@ -9,7 +9,7 @@ extension ToolService {
         let command = SystemCommandSpec(executablePath: gh,
                                         arguments: ["api", "user/starred/\(AppUpdate.repository)", "--silent"],
                                         timeout: 10)
-        guard let result = try? await SystemActionCommandRunner.execute(command) else { return nil }
+        guard let result = try? await SystemCommandRunner.execute(command) else { return nil }
         if result.exitCode == 0 { return true }
         return result.stderr.contains("HTTP 404") ? false : nil
     }

@@ -15,7 +15,6 @@ enum iCloudSyncDisplayState: Equatable {
 
 struct iCloudSyncViewState: Equatable {
     var isEnabled: Bool
-    var syncNotepad: Bool
     var syncSnippets: Bool
     var syncSettings: Bool
     var displayState: iCloudSyncDisplayState
@@ -28,7 +27,6 @@ struct iCloudSyncViewState: Equatable {
 
 struct iCloudSyncViewActions {
     var setEnabled: (Bool) -> Void
-    var setSyncNotepad: (Bool) -> Void
     var setSyncSnippets: (Bool) -> Void
     var setSyncSettings: (Bool) -> Void
     var syncNow: () -> Void
@@ -115,8 +113,6 @@ struct iCloudSyncSettingsView: View {
 
         if state.isEnabled {
             SettingsSection(L10n.text("同步内容")) {
-                syncToggle(L10n.text("记事本"), tab: .notepad, isOn: notepadBinding)
-                    .accessibilityIdentifier("icloud-sync-notepad")
 
                 syncToggle(L10n.text("文本片段"), tab: .snippets, isOn: snippetsBinding)
                     .accessibilityIdentifier("icloud-sync-snippets")
@@ -140,13 +136,6 @@ struct iCloudSyncSettingsView: View {
 
     private var enabledBinding: Binding<Bool> {
         Binding(get: { state.isEnabled }, set: { actions.setEnabled($0) })
-    }
-
-    private var notepadBinding: Binding<Bool> {
-        Binding(
-            get: { state.syncNotepad },
-            set: { actions.setSyncNotepad($0) }
-        )
     }
 
     private var snippetsBinding: Binding<Bool> {

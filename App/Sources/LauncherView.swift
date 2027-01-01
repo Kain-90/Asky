@@ -42,7 +42,7 @@ struct LauncherView: View {
     }
 
     private var inputHeight: CGFloat { LauncherLayout.inputHeight }
-    private var staysExpanded: Bool { model.activeForm != nil || model.launcherWindowMode == .expanded || model.isWindowSearch || model.isMenuSearch }
+    private var staysExpanded: Bool { model.activeForm != nil || model.launcherWindowMode == .expanded || model.isMenuSearch }
     private var isEmptyRoot: Bool {
         !model.hasScope && model.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && model.terminal == nil
@@ -144,7 +144,6 @@ struct LauncherView: View {
                 case .snippet(let form): SnippetFormView(model: model, form: form).id(ObjectIdentifier(form))
                 case .script(let form): ScriptFormView(model: model, form: form).id(ObjectIdentifier(form))
                 case .quicklink(let form): QuicklinkEditor(model: model, form: form).id(ObjectIdentifier(form))
-                case .capture(let form): WindowRoomCaptureView(model: model, form: form).id(ObjectIdentifier(form))
                 case .pluginItem(let form): PluginItemEditor(model: model, form: form).id(ObjectIdentifier(form))
                 }
             } else if let session = model.pluginUI, let page = session.page, page.type == "form" {
@@ -260,7 +259,6 @@ struct LauncherView: View {
         if let name = model.quicklinkScope?.name { return name }
         if let title = model.pluginScope?.command.title { return title }
         if model.filter == .colorHistory { return L10n.text("取色历史") }
-        if model.filter == .notepadSearch { return L10n.text("搜索笔记") }
         if model.filter == .scriptSearch { return L10n.text("搜索快捷脚本") }
         if model.filter != .all { return L10n.text(model.filter.title, table: .launcher, comment: "Launcher filter") }
         if model.isTerminalScope { return L10n.text("终端命令") }
@@ -277,18 +275,13 @@ struct LauncherView: View {
         if let placeholder = model.pluginUI?.page?.placeholder { return placeholder }
         if model.filter == .quickLinks { return L10n.text("搜索快速链接") }
         if model.filter == .snippets { return L10n.text("搜索片段名称、别名或内容", table: .snippets) }
-        if model.filter == .notepadSearch { return L10n.text("搜索笔记…", table: .notepad) }
-        if model.filter == .systemActions { return L10n.text("搜索系统动作或别名", table: .systemActions) }
-        if model.filter == .systemSettings { return L10n.text("搜索系统设置项或别名", table: .systemSettings) }
         if model.filter == .plugins { return L10n.text("搜索插件或命令") }
-        if model.filter == .windowManagement { return L10n.text("搜索分屏指令或窗口场景") }
         if let quicklink = model.quicklinkScope {
             return L10n.format("输入 %@ 的参数", comment: "Quicklink scope placeholder", quicklink.name)
         }
         if model.isMenuSearch {
             return L10n.text("搜索菜单命令", table: .launcher, comment: "Menu search empty input placeholder")
         }
-        if model.isWindowSearch { return L10n.text("搜索窗口") }
         if let folder = model.folderScope {
             return L10n.format("在 %@ 中搜索", table: .launcher, comment: "Folder scope placeholder", folder.lastPathComponent)
         }
@@ -312,8 +305,6 @@ struct LauncherView: View {
                 ScriptCommandBrowser(model: model)
             } else if model.filter == .snippets {
                 SnippetBrowser(model: model)
-            } else if model.filter == .notepadSearch {
-                NotepadSearchBrowser(model: model)
             } else if let title = model.emptySearchTitle {
                 SearchEmptyState(title: title, symbol: model.emptySearchSymbol)
                     .padding(.bottom, LauncherLayout.actionBarHeight)
