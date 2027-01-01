@@ -48,13 +48,12 @@ jobs:
           # Ad-hoc: no certificate belongs in a public repository. The install script signs again on the Mac
           # and keeps the entitlements set here.
           sign() { codesign --force --sign - --timestamp=none --options runtime "$@"; }
-          sign "$app/Contents/MacOS/asky-mcp"
           sign "$app/Contents/MacOS/asky-ocr"
           sign --entitlements PluginService/Runtime.entitlements "$app/Contents/XPCServices/AskyPluginRuntime.xpc"
           sign --entitlements App/Asky.entitlements "$app"
           codesign --verify --deep --strict "$app"
           [ "$(plutil -extract LSMinimumSystemVersion raw "$plist")" = 14.0 ]
-          for file in "$app"/Contents/MacOS/{Asky,asky-mcp,asky-ocr} "$app"/Contents/XPCServices/*/Contents/MacOS/*; do
+          for file in "$app"/Contents/MacOS/{Asky,asky-ocr} "$app"/Contents/XPCServices/*/Contents/MacOS/*; do
             vtool -show-build "$file" | grep -q 'minos 14.0' || { echo "::error::$file does not support macOS 14"; exit 1; }
           done
           mkdir out

@@ -42,7 +42,7 @@ codesign --verify --deep --strict "$app" || fail "安装包不完整。"
 timestamp=--timestamp
 [[ "$line" == *'"Asky Local Signing"'* ]] && timestamp=--timestamp=none
 # Inside out: the outer signature seals the inner ones.
-for item in Contents/MacOS/asky-mcp Contents/MacOS/asky-ocr Contents/XPCServices/AskyPluginRuntime.xpc ""; do
+for item in Contents/MacOS/asky-ocr Contents/XPCServices/AskyPluginRuntime.xpc ""; do
     codesign --force --sign "$identity" "$timestamp" --options runtime --preserve-metadata=entitlements "$app${item:+/$item}"
 done
 codesign --verify --deep --strict "$app"
