@@ -5,7 +5,7 @@ import ToolService
 
 /// Stored by stable action ID; missing IDs retain their defaults on older installations.
 enum LocalShortcutAction: String, CaseIterable, Identifiable {
-    case windowPreviousDisplay, windowNextDisplay, reveal, copyPath, copyFile, copyName, fileInfo, execute, launcherPreview, launcherMore, launcherUp, launcherDown, enterFolder, back, launcherEscape, settings, paste, clipboardCopy, clipboardPasteKeepingOpen, delete, clipboardPreview, clipboardMore, clipboardUp, clipboardDown, clipboardEscape
+    case reveal, copyPath, copyFile, copyName, fileInfo, execute, launcherPreview, launcherMore, launcherUp, launcherDown, enterFolder, back, launcherEscape, settings, paste, clipboardCopy, clipboardPasteKeepingOpen, delete, clipboardPreview, clipboardMore, clipboardUp, clipboardDown, clipboardEscape
     case previewSource, previewCopy, previewSave, previewOpen, previewExpand, previewMore
     case previewZoomIn, previewZoomOut, previewZoomReset
     case copyCommandLink, typeFilter
@@ -23,8 +23,6 @@ enum LocalShortcutAction: String, CaseIterable, Identifiable {
     }
     var title: String {
         switch self {
-        case .windowPreviousDisplay: "切换到上一块屏幕"
-        case .windowNextDisplay: "切换到下一块屏幕"
         case .reveal: "在访达中显示"
         case .copyPath: "复制文件路径"
         case .copyFile: "复制文件"
@@ -53,7 +51,7 @@ enum LocalShortcutAction: String, CaseIterable, Identifiable {
         case .previewCopy: "复制内容"
         case .previewSave: "另存为"
         case .previewOpen: "用默认应用打开"
-        case .previewExpand: L10n.text("全屏", table: .windowManagement)
+        case .previewExpand: "全屏"
         case .previewMore: "更多"
         case .previewZoomIn: "放大"
         case .previewZoomOut: "缩小"
@@ -62,7 +60,6 @@ enum LocalShortcutAction: String, CaseIterable, Identifiable {
     }
     var scope: String {
         switch self {
-        case .windowPreviousDisplay, .windowNextDisplay: "launcher"
         case .reveal, .typeFilter: "launcher"
         case .copyPath: "launcher"
         case .copyFile: "launcher"
@@ -93,8 +90,6 @@ enum LocalShortcutAction: String, CaseIterable, Identifiable {
     }
     var defaultShortcut: LauncherActionShortcut {
         switch self {
-        case .windowPreviousDisplay: .init(code: 123, modifiers: 512, label: "⇧ ←")
-        case .windowNextDisplay: .init(code: 124, modifiers: 512, label: "⇧ →")
         case .typeFilter: .init(code: 35, modifiers: 256, label: "⌘ P")
         case .reveal: .revealInFinder
         case .copyPath: .init(code: 8, modifiers: 2304, label: "⌥⌘ C")

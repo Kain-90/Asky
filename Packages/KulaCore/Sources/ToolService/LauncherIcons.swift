@@ -90,27 +90,4 @@ extension ToolService {
             }
         }
     }
-
-    /// Built-in commands have their own artwork. Only native sources query Launch Services.
-    public static func dataSourceApplicationBundleID(_ source: DataSourceID) -> String? {
-        switch source {
-        case .calendar: "com.apple.iCal"
-        case .reminders: "com.apple.reminders"
-        case .notes: "com.apple.Notes"
-        case .contacts: "com.apple.AddressBook"
-        case .chrome: "com.google.Chrome"
-        case .shortcuts: "com.apple.shortcuts"
-        case .messages: "com.apple.MobileSMS"
-        case .maps: "com.apple.Maps"
-        case .terminal: "com.apple.Terminal"
-        case .clipboard, .plugins, .web, .snippets, .quicklinks, .windowManagement, .systemActions, .notepad: nil
-        case .memory, .askySettings, .conversations, .launcher: nil
-        }
-    }
-
-    @MainActor public static func dataSourceApplicationIcon(_ source: DataSourceID) -> NSImage? {
-        guard let bundleID = dataSourceApplicationBundleID(source),
-              let application = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return nil }
-        return launcherIcon(filePath: application.path)
-    }
 }

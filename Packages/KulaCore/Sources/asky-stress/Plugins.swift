@@ -1,17 +1,7 @@
 import Contracts
 import DirectActions
 import Foundation
-import LocalStore
-import MCPGateway
 import ToolService
-
-private struct StressAdapter: ToolAdapter {
-    let definition = ToolDefinition(name: "cal_list", summary: "Local fixture", source: .calendar,
-                                    effect: .read, confirmation: .never, externallyExposable: true)
-    func execute(_ arguments: JSONValue) async throws -> AdapterOutput {
-        AdapterOutput(output: ["ok": true])
-    }
-}
 
 // Run on a GCD queue. The nested sleep deliberately inherits ignored TERM.
 private func mockPlugin(_ root: URL, timeout: Bool) throws -> Double {
@@ -76,49 +66,5 @@ extension StressRun {
             }
             rows.append(try await probe.finish(timeout ? "timeout" : "cancel", values, ["survivors": 0]))
         }
-
-        let store = try LocalStore(inMemoryWithRoot: root)
-        let instances = MCPInstanceStore(store)
-        let service = ToolService(store: store, policy: {
-            PolicySnapshot(enabledSources: [.calendar],
-                           mcpInstances: Dictionary(uniqueKeysWithValues: instances.all().map { ($0.id, $0) }))
-        }, presenter: { _ in .rejected })
-        await service.register(StressAdapter())
-        let gateway = MCPGateway(store: store, tools: service)
-        let (instance, credential) = try gateway.register(name: "Benchmark")
-        var enabled = instance
-        enabled.enabled = true
-        enabled.sources = [.calendar]
-        try instances.update(enabled)
-        let probe = StressProbe(ping: false)
-        let count = full ? 50 : 10
-        var calls = [Double](), catalogs = [Double]()
-        try await withThrowingTaskGroup(of: (Bool, [Double]).self) { group in
-            for i in 0..<8 {
-                group.addTask {
-                    var times = [Double]()
-                    for _ in 0..<count {
-                        let start = Tick.now
-                        if i < 6 {
-                            let result = await gateway.call(credential: credential, tool: "cal_list", arguments: [:])
-                            guard result.status == .completed, result.output?["ok"] == .bool(true)
-                            else { throw StressFailure("MCP call \(result.status)") }
-                        } else {
-                            guard let tools = await gateway.listTools(credential: credential), !tools.isEmpty
-                            else { throw StressFailure("Empty MCP catalog") }
-                        }
-                        times.append(elapsed(start))
-                    }
-                    return (i < 6, times)
-                }
-            }
-            for try await (call, times) in group {
-                if call { calls += times } else { catalogs += times }
-            }
-        }
-        let row = try await probe.finish("mcp.call", calls)
-        rows.append(row)
-        rows.append(StressRow(name: "mcp.catalog", latency: StressMetrics(catalogs), startMB: row.startMB,
-                              peakMB: row.peakMB, endMB: row.endMB, deltaMB: row.deltaMB, hitch: nil, details: [:]))
     }
 }

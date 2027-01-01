@@ -126,9 +126,7 @@ enum LocalShortcutsRegression {
             await app.tools.plugins.setEnabled(id, true)
         }
 
-        app.preferences.windowManagementEnabled = true
         app.preferences.snippetsEnabled = true
-        app.preferences.systemActionsEnabled = true
         try await install("demo", contents: ["type": "list", "items": []], commands: [
             ["name": "main", "title": "Main", "tool": "ui", "mode": "view"]
         ])
@@ -144,7 +142,7 @@ enum LocalShortcutsRegression {
         defer { try? FileManager.default.removeItem(at: root) }
         let app = try AppModel(root: root)
         let coordinator = app.shortcutCoordinator
-        app.onWindowCommandHotKeyChange = { _, _, _ in preconditionFailure("Conflict must precede registration") }
+        app.onPanelHotKeyChange = { _, _, _ in preconditionFailure("Conflict must precede registration") }
         let state = PreviewChromeState()
         state.zoom.isActive = true
         for action in [LocalShortcutAction.previewZoomIn, .previewZoomOut, .previewZoomReset] {
@@ -157,18 +155,17 @@ enum LocalShortcutsRegression {
             state.shortcut = app.preferences.shortcut
             precondition(state.action(for: shiftedEvent) == action)
             for modifiers in [key.modifiers, shifted] {
-                for target in [ShortcutBindingID.global(.launcher), .windowCommand(.leftHalf), .windowRoom(UUID()),
-                               .snippet("new"), .pluginCommand("demo/main"), .menuSearch, .panel(.calculator), .local(.previewOpen)] {
+                for target in [ShortcutBindingID.global(.launcher), .snippet("new"), .pluginCommand("demo/main"), .menuSearch, .panel(.calculator), .local(.previewOpen)] {
                     precondition(coordinator.conflictMessage(for: target, code: key.code, modifiers: modifiers) == message)
                 }
-                precondition(coordinator.applyWindowCommand(.leftHalf, code: key.code, modifiers: modifiers, label: "key") == .rejected(message))
-                precondition(app.preferences.windowCommandHotKeys.isEmpty)
+                precondition(coordinator.applyPanelHotKey(.calculator, code: key.code, modifiers: modifiers, label: "key") == .rejected(message))
+                precondition(app.preferences.calculationHotKeys.isEmpty)
                 precondition(coordinator.localConflictMessage(code: key.code, modifiers: modifiers) == message)
             }
             precondition(coordinator.applyLocal(action, code: 38, modifiers: 4096, label: "⌃ J") == .accepted)
             state.shortcut = app.preferences.shortcut
             precondition(state.action(for: shiftedEvent) == nil)
-            precondition(coordinator.conflictMessage(for: .windowCommand(.leftHalf), code: key.code, modifiers: shifted) == nil)
+            precondition(coordinator.conflictMessage(for: .panel(.calculator), code: key.code, modifiers: shifted) == nil)
             let path = "/System/Applications/Notes.app"
             app.preferences.setApplicationHotKey(.init(code: key.code, modifiers: shifted, label: "key"), forPath: path)
             var retried = false
@@ -181,61 +178,11 @@ enum LocalShortcutsRegression {
         }
 
         app.preferences = SettingsPreferences()
-        app.preferences.windowManagementEnabled = true
-        let old = LauncherActionShortcut(code: 38, modifiers: 4096, label: "⌃ J")
-        app.preferences.windowCommandHotKeys[WindowTilingCommandID.center.rawValue] = old
-        let spectacle = coordinator.windowPresetPlan(.spectacle)
-        precondition(spectacle.skipped == [.center] && !spectacle.overwritten.contains(.center))
-        precondition(coordinator.applyWindowPreset(.spectacle, confirming: spectacle))
-        precondition(app.preferences.windowHotKey(for: .center) == old)
-        precondition(app.preferences.windowHotKey(for: .leftHalf) != nil)
-        let repeatPlan = coordinator.windowPresetPlan(.spectacle)
-        precondition(repeatPlan.assignments.isEmpty && repeatPlan.skipped == [.center])
-
-        app.preferences = SettingsPreferences()
-        app.preferences.windowManagementEnabled = true
-        app.preferences.systemActionsEnabled = true
-        let bindings = WindowShortcutPreset.rectangle.bindings
-        func shortcut(_ command: WindowTilingCommandID) -> LauncherActionShortcut {
-            let spec = bindings[command]!
-            return .init(code: spec.code, modifiers: spec.modifiers, label: spec.label)
-        }
-        let stale = coordinator.windowPresetPlan(.rectangle)
-        precondition(stale.skipped.isEmpty)
-        app.preferences.notepadHotKey = shortcut(.leftHalf)
-        let snippet = Snippet(name: "Signature", content: "Regards", keyword: ";sig")
-        app.upsertSnippet(snippet)
-        app.preferences.snippetHotKeys[snippet.id] = shortcut(.rightHalf)
-        app.preferences.pluginHotKeys["demo/main"] = shortcut(.bottomRightQuarter)
-        app.preferences.windowRooms = [WindowRoom(name: "Test", hotKey: bindings[.topHalf])]
-        app.preferences.menuSearchHotKey = shortcut(.bottomHalf)
-        app.preferences.snippetsHotKey = shortcut(.topLeftQuarter)
-        app.preferences.windowManagementHotKey = shortcut(.topRightQuarter)
-        app.preferences.systemActionsHotKey = shortcut(.bottomLeftQuarter)
-        GlobalHotKeySlot.clipboard.write(shortcut(.maximize), into: &app.preferences)
-        precondition(app.preferences.setShortcut(.previewZoomIn, shortcut(.makeLarger)))
-        precondition(!coordinator.applyWindowPreset(.rectangle, confirming: stale))
-        precondition(app.preferences.windowCommandHotKeys.isEmpty)
-        // Re-enabling built-ins must invalidate a preset preview made with dormant bindings.
-        app.preferences.snippetsEnabled = false
-        app.preferences.windowManagementEnabled = false
-        app.preferences.systemActionsEnabled = false
-        let inactive = coordinator.windowPresetPlan(.rectangle)
-        precondition(inactive.skipped == [.leftHalf, .topHalf, .bottomHalf, .maximize, .makeLarger])
         try await installShortcutPlugins(in: app)
-        precondition(!coordinator.applyWindowPreset(.rectangle, confirming: inactive))
-        precondition(app.preferences.windowCommandHotKeys.isEmpty)
-        let plan = coordinator.windowPresetPlan(.rectangle)
-        precondition(plan.skipped == [.leftHalf, .rightHalf, .topHalf, .bottomHalf,
-                                      .topLeftQuarter, .topRightQuarter, .bottomLeftQuarter, .bottomRightQuarter,
-                                      .maximize, .makeLarger])
-        precondition(coordinator.applyWindowPreset(.rectangle, confirming: plan))
-        precondition(app.preferences.windowCommandHotKeys.count == bindings.count - plan.skipped.count)
-        precondition(plan.skipped.allSatisfy { app.preferences.windowHotKey(for: $0) == nil })
 
         // Verify built-in panel hotkeys default to nil and enforce conflict checks when active.
         let defaults = SettingsPreferences()
-        precondition(defaults.snippetsHotKey == nil && defaults.windowManagementHotKey == nil && defaults.systemActionsHotKey == nil)
+        precondition(defaults.snippetsHotKey == nil)
         app.onPanelHotKeyChange = { _, _, _ in true }
         app.onPanelHotKeyClear = { _ in }
         let launcherKey = app.preferences.launcherHotKey
@@ -267,8 +214,6 @@ enum LocalShortcutsRegression {
         precondition(ids.sorted() == bindings.sorted() && Set(ids).count == ids.count)
         precondition(GlobalHotKeySlot.launcher.commandID == nil && !ids.contains("launcher"))
         app.preferences.disabledBuiltInCommands = []
-        app.preferences.notepadEnabled = true
-        app.preferences.systemActionsEnabled = true
         for (index, panel) in PanelCommand.keywordCommands.enumerated() {
             let code = UInt32(index)
             let label = "⌃⌥⇧ \(index + 1)"
@@ -291,7 +236,7 @@ enum LocalShortcutsRegression {
         let alias = LauncherAlias(alias: "daily", kind: "shortcut", target: "Daily")
         app.preferences.quicklinks = [link]
         app.preferences.aliases = [alias]
-        let others: [PanelCommand] = [.terminal, .quicklink(link.id), .shortcutAlias(alias.id, alias.target), .systemAction(.darkMode)]
+        let others: [PanelCommand] = [.terminal, .quicklink(link.id), .shortcutAlias(alias.id, alias.target)]
         for (index, panel) in others.enumerated() {
             let code = UInt32(PanelCommand.keywordCommands.count + index)
             precondition(coordinator.applyPanelHotKey(panel, code: code, modifiers: modifiers, label: "Test \(index)") == .accepted)
@@ -389,8 +334,8 @@ enum LocalShortcutsRegression {
             precondition(coordinator.applyPanelHotKey(panel, code: code, modifiers: modifiers, label: label) == .accepted)
             precondition(panel.hotKey(in: app.preferences)?.label == label)
             precondition(coordinator.conflictMessage(for: .panel(panel), code: code, modifiers: modifiers) == nil)
-            for other in [ShortcutBindingID.global(.windowSearch), .local(.launcherMore), .panel(.snippets),
-                          .panel(panel == .calculator ? .currency : .calculator), .menuSearch, .windowRoom(UUID())] {
+            for other in [ShortcutBindingID.global(.clipboard), .local(.launcherMore), .panel(.snippets),
+                          .panel(panel == .calculator ? .currency : .calculator), .menuSearch] {
                 precondition(coordinator.conflictMessage(for: other, code: code, modifiers: modifiers) != nil)
             }
             precondition(!app.isStandaloneSearchCommand(panel.id))
@@ -480,13 +425,7 @@ enum LocalShortcutsRegression {
         let root = FileManager.default.temporaryDirectory.appending(path: "Asky-root-commands-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }
         let app = try AppModel(root: root)
-        app.preferences.windowManagementEnabled = true
-        app.preferences.systemSettingsEnabled = true
         precondition(app.setSettingsPageAlias("askyquick", for: .shortcuts) == nil)
-        app.preferences.systemSettingAliases[SystemSettingID.trackpad.rawValue] = "mytrackpad"
-        app.preferences.windowCommandAliases[WindowTilingCommandID.leftHalf.rawValue] = "tileleft"
-        let room = WindowRoom(name: "Research Desk", keyword: "mydesk")
-        app.preferences.windowRooms = [room]
 
         // Check published rows during debounce and after providers finish.
         let shortcuts = ShortcutsProvider()
@@ -506,82 +445,23 @@ enum LocalShortcutsRegression {
             checkFirst()
         }
         try await check("askyqui", SettingsPageCommands.resultKind, SettingsTab.shortcuts.rawValue)
-        shortcuts.replaceNames(["askyquick test", "mytrackpad test", "tileleft test", "mydesk test"])
+        shortcuts.replaceNames(["askyquick test"])
         try await check("askyquick", SettingsPageCommands.resultKind, SettingsTab.shortcuts.rawValue)
         precondition(launcher.results.contains { $0.source == .shortcut })
         launcher.submit()
         precondition(app.settingsRouter.selectedTab == .shortcuts)
-        try await check("MYTRACKPAD", SystemSettingsLauncherDomain.resultKind, SystemSettingID.trackpad.rawValue)
-        try await check("tileleft", "window-command", WindowTilingCommandID.leftHalf.rawValue)
-        try await check("right", "window-command", WindowTilingCommandID.rightHalf.rawValue)
-        try await check("mydesk", "window-room", room.id.uuidString)
-        try await check("capture room", "window-room-capture", "capture")
 
         // An exact alias must beat a fuzzy built-in command.
         precondition(app.setSettingsPageAlias("clipb", for: .shortcuts) == nil)
         try await check("CLIPB", SettingsPageCommands.resultKind, SettingsTab.shortcuts.rawValue)
         app.setSettingsPageCommandVisible(.shortcuts, false)
-        app.preferences.systemSettingsEnabled = false
-        app.preferences.windowManagementShowInLauncher = false
         let settled = LauncherModel(app: app, searchProviders: [])
-        for query in ["mytrackpad", "tileleft", "mydesk", "capture room"] {
-            settled.inputText = query
-            precondition(!settled.results.contains {
-                [SystemSettingsLauncherDomain.resultKind, "window-command", "window-room", "window-room-capture"].contains($0.target.kind)
-            })
-        }
         settled.inputText = "clipb"
         precondition(!settled.results.contains {
             $0.target.kind == SettingsPageCommands.resultKind && $0.target.identifier == SettingsTab.shortcuts.rawValue
         })
         precondition(settled.results.contains { $0.target.kind == "search-command" && $0.target.identifier == "clipboard" })
         print("Root command aliases, partial matches, settings navigation and hidden commands passed")
-    }
-
-    @MainActor
-    private static func checkSystemSettingsCommands() throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: "Asky-system-settings-\(UUID())")
-        defer { try? FileManager.default.removeItem(at: root) }
-        let app = try AppModel(root: root)
-        app.preferences.systemSettingsEnabled = true
-        let binding = LauncherActionShortcut(code: UInt32(kVK_ANSI_T), modifiers: UInt32(controlKey | optionKey), label: "⌃⌥ T")
-        precondition(app.shortcutCoordinator.applySystemSettingHotKey(.trackpad, code: binding.code,
-                                                                      modifiers: binding.modifiers, label: binding.label) == .accepted)
-        precondition(app.preferences.systemSettingHotKey(.trackpad) == binding)
-        precondition(app.shortcutCoordinator.conflictMessage(for: .systemSetting(.trackpad),
-                                                             code: binding.code, modifiers: binding.modifiers) == nil)
-        let paneConflict = app.shortcutCoordinator.conflictMessage(for: .systemSetting(.keyboard),
-                                                                   code: binding.code, modifiers: binding.modifiers)
-        let trackpadTitle = L10n.text(SystemSettingCatalog.pane(for: .trackpad).titleKey, table: .systemSettings)
-        precondition(paneConflict?.contains(trackpadTitle) == true, "got \(String(describing: paneConflict))")
-        precondition(app.shortcutCoordinator.conflictMessage(for: .settingsPage(SettingsTab.shortcuts.rawValue),
-                                                             code: binding.code, modifiers: binding.modifiers) != nil)
-
-        // Disabled bindings stay saved and stop claiming the key, even within System Settings.
-        app.preferences.systemSettingsEnabled = false
-        precondition(app.shortcutCoordinator.conflictMessage(for: .settingsPage(SettingsTab.shortcuts.rawValue),
-                                                             code: binding.code, modifiers: binding.modifiers) == nil)
-        precondition(app.shortcutCoordinator.conflictMessage(for: .systemSetting(.keyboard),
-                                                             code: binding.code, modifiers: binding.modifiers) == nil)
-        precondition(app.preferences.systemSettingHotKey(.trackpad) == binding)
-        app.preferences.systemSettingsEnabled = true
-        precondition(app.shortcutCoordinator.conflictMessage(for: .systemSetting(.keyboard),
-                                                             code: binding.code, modifiers: binding.modifiers) == paneConflict)
-        app.shortcutCoordinator.clearSystemSettingHotKey(.trackpad)
-        precondition(app.preferences.systemSettingHotKeys.isEmpty)
-
-        // System panes and Asky settings pages can share an alias.
-        precondition(app.commandCoordinator.systemSettingAliasProblem("tp", excluding: .trackpad) == nil)
-        app.preferences.systemSettingAliases[SystemSettingID.trackpad.rawValue] = "tp"
-        precondition(app.commandCoordinator.systemSettingAliasProblem("tp", excluding: .keyboard) == nil)
-        precondition(app.setSettingsPageAlias("tp", for: .shortcuts) == nil)
-        let launcher = LauncherModel(app: app)
-        let hits = launcher.matchSystemSettings(for: "tp")
-        precondition(hits.first?.target.identifier == SystemSettingID.trackpad.rawValue)
-
-        // Global Settings search indexes individual macOS System Settings panes.
-        let searchItems = SettingsSearchIndex.search("Touch ID", app: app, plugins: [])
-        precondition(searchItems.contains { $0.id == "sys-setting-touch-id-password" })
     }
 
     static func main() async throws {
@@ -596,9 +476,8 @@ enum LocalShortcutsRegression {
             try checkApplicationHotKeyConflicts()
             try checkSettingsPageCommands()
             try await checkRootCommandResults()
-            try checkSystemSettingsCommands()
             precondition(Keychain.systemOperationCount == 0)
-            print("Plugin shortcut conflicts, zoom aliases, reset, preset preservation and revalidation passed")
+            print("Plugin shortcut conflicts, zoom aliases and reset passed")
             return
         }
         checkPreviewShortcuts()
@@ -686,7 +565,6 @@ enum LocalShortcutsRegression {
                 var recordingStates: [Bool] = []
                 app.onHotKeyRecordingChange = { recordingStates.append($0) }
                 app.onHotKeyChange = { _, _ in true }
-                app.onWindowSearchHotKeyChange = { _, _ in true }
                 app.onClipboardHotKeyChange = { _, _ in true }
                 let click = NSEvent.mouseEvent(with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0,
                                                windowNumber: window.windowNumber, context: nil, eventNumber: 1,

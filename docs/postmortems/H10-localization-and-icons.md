@@ -7,7 +7,7 @@
 ## 故障现象（Symptoms）
 1. 新增功能表或文案仅写入简体中文或英文表，导致其他 7 种内置语言缺失翻译、格式占位符不匹配，或在中文系统文案末尾带出句号 `。`。
 2. 插件指令或系统功能图标混用 SF Symbols (`Image(systemName:)`)、缺少 `MingCute.swift` / `scripts/mingcute-icons.json` 映射，或纯色底块饱和度/内部尺寸与内置指令不一致。
-3. 新增分表（如 `Notepad.strings` / `Onboarding.strings`）未同步加入审计工具表映射，引发批量误报或漏报。
+3. 新增分表（如 `Onboarding.strings`）未同步加入审计工具表映射，引发批量误报或漏报。
 
 ## 引爆根因（Root Cause & Blast Chain）
 1. **分表与多语种人工同步遗漏**：8 语种 `.strings` 目录与 `AppStringsTable` / `check-code-health.py` / `check-localization.py` 表映射未保持单一真源对齐。

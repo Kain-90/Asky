@@ -336,7 +336,7 @@ public actor ChatLinkService {
         }
     }
 
-    /// Seed known metadata (e.g. from web_search or web_read_page) without overwriting richer HTML values.
+    /// Seed known metadata without overwriting richer HTML values.
     public nonisolated func seed(url: URL, title: String?, siteName: String? = nil, publishedAt: String? = nil,
                                  description: String? = nil, image: URL? = nil, markCompleted: Bool = false,
                                  post: PostPreview? = nil) {
@@ -363,26 +363,6 @@ public actor ChatLinkService {
                 post: existing?.post ?? incoming.post
             )
             Self.storePreview(merged, for: url, in: &state, markCompleted: markCompleted)
-        }
-    }
-
-    /// Extract and seed link previews from completed web_search / web_read_page tool outputs.
-    public nonisolated func seed(fromTool tool: String, output: JSONValue?) {
-        guard let output else { return }
-        switch tool {
-        case "web_search":
-            for row in output["results"]?.arrayValue ?? [] {
-                guard let rawURL = row["url"]?.stringValue, let url = URL(string: rawURL) else { continue }
-                seed(url: url,
-                     title: row["title"]?.stringValue,
-                     siteName: row["siteName"]?.stringValue,
-                     publishedAt: row["publishedAt"]?.stringValue)
-            }
-        case "web_read_page":
-            guard let rawURL = output["url"]?.stringValue, let url = URL(string: rawURL) else { return }
-            seed(url: url, title: output["title"]?.stringValue)
-        default:
-            break
         }
     }
 
@@ -1036,7 +1016,7 @@ public actor ChatLinkService {
     static func isGenericPlatformPlaceholderImage(_ imageURL: URL, for pageURL: URL?) -> Bool {
         let imgHost = imageURL.host?.lowercased() ?? ""
         let imgPath = imageURL.path.lowercased()
-        if let host = pageURL?.host?.lowercased(), WebLocalPageFetcher.isXiaohongshuHost(host) {
+        if let host = pageURL?.host?.lowercased(), isXiaohongshuHost(host) {
             if imgHost.contains("fe-static.xhscdn.com")
                 || imgHost.contains("picasso-static.xiaohongshu.com")
                 || imgPath.contains("xy_logo")
@@ -1319,7 +1299,7 @@ public actor ChatLinkService {
 
         // 3. Xiaohongshu notes: photo notes keep their OG cover image (prefersOverCoverImage = false),
         // while text-only or coverless notes upgrade to the miniature content card.
-        if let host = url.host?.lowercased(), WebLocalPageFetcher.isXiaohongshuHost(host) {
+        if let host = url.host?.lowercased(), isXiaohongshuHost(host) {
             let author = cleanedAuthorName(metas["author"] ?? metas["og:author"] ?? jsonLD.authorName)
             let avatar = jsonLD.authorAvatar.flatMap { resolveAvatarOrBadgeURL($0, base: url) }
             return PostPreview(
@@ -1403,7 +1383,7 @@ public actor ChatLinkService {
         guard let resolved = URL(string: trimmed, relativeTo: base)?.absoluteURL,
               ChatImageService.supports(resolved),
               !["svg", "ico"].contains(resolved.pathExtension.lowercased()),
-              !WebPageImageService.isLikelyTrackerOrNoise(resolved) else { return nil }
+              !isLikelyTrackerOrNoise(resolved) else { return nil }
         return resolved
     }
 

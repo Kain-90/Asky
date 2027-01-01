@@ -90,20 +90,14 @@ final class ShortcutsProvider: SearchProvider, @unchecked Sendable {
 }
 
 enum LauncherFilter: String, CaseIterable, Identifiable {
-    case all, applications, files, contacts, quickLinks, shortcuts, calculator, conversion, currency, calculatorHistory, colorHistory, windows, windowManagement, snippets, systemActions, systemSettings, plugins, menuItems
+    case all, applications, files, contacts, quickLinks, shortcuts, calculator, conversion, currency, calculatorHistory, colorHistory, snippets, plugins, menuItems
     case scriptSearch = "script-search"
     case scriptHistory = "script-history"
-    case notepadSearch = "notepad-search"
     static let commands: [(String, String, String)] = [
-        ("windows", "搜索窗口", "sw"),
-        ("windowManagement", "窗口分屏与场景", "wm"),
         ("menuItems", "搜索应用菜单", "menu"),
         SnippetCommand.search.entry,
         ("script-search", "搜索快捷脚本", "scr"),
         ("script-history", "脚本运行历史", "scrh"),
-        NotepadCommand.search.entry,
-        ("systemActions", "系统动作", "sa"),
-        ("systemSettings", "系统设置", "ss"),
         ("plugins", "搜索插件", ""),
         ("calculator", "计算", "math"),
         ("conversion", "单位换算", "unit"),
@@ -127,15 +121,10 @@ enum LauncherFilter: String, CaseIterable, Identifiable {
     var displayLimit: Int { self == .all ? 40 : Self.categoryLimit }
     var title: String {
         switch self {
-        case .windows: "窗口"
-        case .windowManagement: "窗口分屏与场景"
         case .menuItems: "应用菜单"
         case .snippets: "文本片段"
         case .scriptSearch: "搜索快捷脚本"
         case .scriptHistory: "脚本运行历史"
-        case .notepadSearch: "搜索笔记"
-        case .systemActions: "系统动作"
-        case .systemSettings: "系统设置"
         case .plugins: "插件"
         case .calculator: "计算"
         case .conversion: "单位换算"
@@ -152,12 +141,8 @@ enum LauncherFilter: String, CaseIterable, Identifiable {
     }
     func includes(_ source: SearchSource) -> Bool {
         switch self {
-        case .windows: source == .app
-        case .windowManagement: source == .keyword
         case .menuItems: source == .keyword
-        case .snippets, .scriptSearch, .scriptHistory, .colorHistory, .notepadSearch: source == .keyword
-        case .systemActions: source == .keyword
-        case .systemSettings: source == .keyword
+        case .snippets, .scriptSearch, .scriptHistory, .colorHistory: source == .keyword
         case .plugins: source == .keyword
         case .calculator, .calculatorHistory: source == .calculator
         case .conversion: source == .conversion

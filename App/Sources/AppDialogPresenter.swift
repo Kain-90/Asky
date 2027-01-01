@@ -386,11 +386,6 @@ final class AppDialogWeakViewBox {
     weak var view: NSView?
 }
 
-@MainActor
-final class AppDialogWeakResponderBox {
-    weak var responder: NSResponder?
-}
-
 struct AppDialogViewReader: NSViewRepresentable {
     let box: AppDialogWeakViewBox
 

@@ -290,15 +290,7 @@ final class ChatLinkServiceTests: XCTestCase {
         let service = ChatLinkService(configuration: config, policy: PublicFetchFixture.allowing(shapeAllows: { _ in true }))
 
         let url = URL(string: "https://m.kr-fixture.test/p/4024942758268804")!
-        service.seed(fromTool: "web_search", output: [
-            "results": [
-                [
-                    "url": .string(url.absoluteString),
-                    "title": .string("刚刚，谷歌Gemini 4 Argon上线-36氪"),
-                    "publishedAt": .string("2026-11-19")
-                ]
-            ]
-        ])
+        service.seed(url: url, title: "刚刚，谷歌Gemini 4 Argon上线-36氪", publishedAt: "2026-11-19")
 
         // Synchronous snapshot is available immediately before any network call.
         let immediate = service.cachedPreview(for: url)

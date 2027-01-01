@@ -120,13 +120,6 @@ struct RaycastImport: Sendable {
             return installedApp(app).map(ShortcutBindingID.applicationHotKey)
         }
         let name = (parts.last ?? "").lowercased().filter(\.isLetter)
-        if group == "c:r:window-management" || group.isEmpty {
-            let corners = ["topleft": "topleftquarter", "topright": "toprightquarter",
-                           "bottomleft": "bottomleftquarter", "bottomright": "bottomrightquarter"]
-            if let command = WindowTilingCommandID.allCases.first(where: {
-                $0.rawValue.filter(\.isLetter) == (corners[name] ?? name)
-            }) { return .windowCommand(command) }
-        }
         let groups: [String: (String, ShortcutBindingID)] = [
             "clipboardhistory": ("clipboard-history", .global(.clipboard)),
             "searchclipboardhistory": ("clipboard-history", .global(.clipboard)),
@@ -136,10 +129,7 @@ struct RaycastImport: Sendable {
             "searchquicklinks": ("quicklinks", .panel(.quickLinks)),
             "searchfiles": ("file-search", .panel(.files)),
             "filesearch": ("file-search", .panel(.files)),
-            "calculator": ("calculator", .panel(.calculator)),
-            "notes": ("notes", .panel(.notepad)),
-            "opennotes": ("notes", .panel(.notepad)),
-            "raycastnotes": ("notes", .panel(.notepad))
+            "calculator": ("calculator", .panel(.calculator))
         ]
         guard let (expected, target) = groups[name], group.isEmpty || group == "c:r:" + expected else { return nil }
         return target

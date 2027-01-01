@@ -64,7 +64,7 @@ struct ShortcutsSettingsView: View {
         let groups: [LocalGroup] = [
             .init(title: L10n.text("通用"), actions: [.settings, .typeFilter]),
             .init(title: L10n.text("文件与应用"), actions: [.reveal, .copyPath, .copyFile, .copyName, .fileInfo, .launcherPreview]),
-            .init(title: L10n.text("启动器"), actions: [.launcherMore, .copyCommandLink, .windowPreviousDisplay, .windowNextDisplay]),
+            .init(title: L10n.text("启动器"), actions: [.launcherMore, .copyCommandLink]),
             .init(title: L10n.text("剪贴板历史"), actions: [.clipboardCopy, .clipboardPasteKeepingOpen, .delete, .clipboardPreview, .clipboardMore]),
             .init(title: L10n.text("快速预览"), actions: LocalShortcutAction.previewActions)
         ]
@@ -82,8 +82,7 @@ struct ShortcutsSettingsView: View {
         SettingsSection(group.title) { localRows(group.actions) }
     }
 
-    private static let panels = PanelCommand.calculations + [.systemSettings]
-        + PanelCommand.featurePanels + PanelCommand.calendarCommands
+    private static let panels = PanelCommand.calculations + PanelCommand.featurePanels + PanelCommand.calendarCommands
         + PanelCommand.standalone.filter { BuiltInSearchFeature.owner(of: $0.id) != nil }
 
     @ViewBuilder private func globalSections(_ search: SettingsCommandSearch) -> some View {
@@ -98,12 +97,9 @@ struct ShortcutsSettingsView: View {
         let commands = slots.filter { $0.commandID != nil }
         let menu = search.matchesCommand("menuItems", app: app)
         let panels = Self.panels.filter { search.matchesCommand($0.id, app: app) }
-        let settings = search.matchesTitle(SettingsTab.systemSettings.title)
-        let tilingTitle = L10n.text("分屏指令与快捷键")
-        let tiling = search.matchesTitle(tilingTitle)
         let hasCommands = !commands.isEmpty || menu || !panels.isEmpty
 
-        if standalone.isEmpty && !hasCommands && !settings && !tiling {
+        if standalone.isEmpty && !hasCommands {
             Section { SettingsCommandSearch.emptyMessage }
         }
         if !standalone.isEmpty {
@@ -121,28 +117,6 @@ struct ShortcutsSettingsView: View {
                     PanelShortcutRow(app: app, panel: panel)
                         .disabled(!active)
                         .opacity(active ? 1 : 0.5)
-                }
-            }
-        }
-        if settings || tiling {
-            Section {
-                if settings {
-                    SettingsNavigationRow(
-                        SettingsTab.systemSettings.title,
-                        value: app.preferences.systemSettingsEnabled
-                            ? String(format: NSLocalizedString("已设 %d 项", comment: ""), app.preferences.systemSettingHotKeys.count)
-                            : L10n.text("已停用"),
-                        statusTone: app.preferences.systemSettingsEnabled ? nil : .warning
-                    ) { app.settingsRouter.navigate(to: .tab(.systemSettings)) }
-                }
-                if tiling {
-                    SettingsNavigationRow(
-                        tilingTitle,
-                        value: app.preferences.windowManagementEnabled
-                            ? String(format: NSLocalizedString("已设 %d 项", comment: ""), app.preferences.windowCommandHotKeys.count)
-                            : L10n.text("已停用"),
-                        statusTone: app.preferences.windowManagementEnabled ? nil : .warning
-                    ) { app.settingsRouter.extensionPath.append(.windowTilingCommands) }
                 }
             }
         }
@@ -212,7 +186,6 @@ extension GlobalHotKeySlot {
     var commandID: String? {
         switch self {
         case .clipboard: "clipboard"
-        case .windowSearch: "windows"
         case .launcher: nil
         }
     }
@@ -245,7 +218,7 @@ struct CommandShortcut {
         apply = { coordinator.applyPanelHotKey(panel, code: $0, modifiers: $1, label: $2) }
         let clearShortcut = { coordinator.clearPanelHotKey(panel) }
         clear = clearShortcut
-        menuItem = .action(L10n.text("清除快捷键", table: .windowManagement), icon: "delete-3",
+        menuItem = .action(L10n.text("清除快捷键"), icon: "delete-3",
                            disabled: label.isEmpty, clearShortcut)
     }
 
@@ -288,7 +261,7 @@ struct CommandShortcut {
         apply = { coordinator.applyMenuSearchHotKey(code: $0, modifiers: $1, label: $2) }
         let clearShortcut = coordinator.clearMenuSearchHotKey
         clear = clearShortcut
-        menuItem = .action(L10n.text("清除快捷键", table: .windowManagement), icon: "delete-3",
+        menuItem = .action(L10n.text("清除快捷键"), icon: "delete-3",
                            disabled: label.isEmpty, clearShortcut)
     }
 }

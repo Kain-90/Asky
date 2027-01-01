@@ -114,7 +114,6 @@ struct SettingsCloudSyncTests {
 
         let prefs = CloudSyncPreferences(
             isEnabled: true,
-            syncNotepad: false,
             syncSnippets: false,
             syncSettings: true
         )
@@ -133,8 +132,6 @@ struct SettingsCloudSyncTests {
             clipboardExcludedApps: ["com.1password.1password", "com.apple.Passwords"],
             snippetsEnabled: true,
             snippetAutoExpandEnabled: true,
-            notepadEnabled: true,
-            showNotepadMenuBarIcon: false,
             updatedAt: t1
         )
         await bridgeA.updateWhitelisted(updatedA)

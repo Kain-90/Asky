@@ -3,32 +3,10 @@ import Contracts
 import LocalStore
 import os
 
-public enum ScriptTool: String, Sendable {
-    case list = "scripts_list"
-    case run = "scripts_run"
-    case create = "scripts_create"
-    case update = "scripts_update"
-
-    // Only the approved call inherits this value. Re-resolve the draft under the database lock.
-    @TaskLocal package static var approvedPreview: ConfirmationPreview?
-
-    public static func requiresApproval(_ name: String) -> Bool {
-        name == create.rawValue || name == update.rawValue || name == run.rawValue
-    }
-}
-
 /// What an adapter returns after a successful write or read.
 public struct AdapterOutput: Sendable, Hashable {
     public var output: JSONValue
     public var targets: [TargetRef]
-    package var routeOutcome: OpenRouteOutcome?
-    package init(route outcome: OpenRouteOutcome, url: String?) {
-        routeOutcome = outcome
-        output = outcome.receipt(url: url)
-        if let url, outcome.succeeded { targets = [TargetRef(kind: "asky-route", identifier: url)] }
-        else { targets = [] }
-    }
-
     public init(output: JSONValue, targets: [TargetRef] = []) {
         self.output = output
         self.targets = targets
@@ -84,7 +62,7 @@ extension ToolAdapter {
     public func readback(_ arguments: JSONValue, output: AdapterOutput?) async -> JSONValue? { output?.output }
 }
 
-/// Global approval mode for Asky's own AI conversations. Launcher and external MCP callers are never affected.
+/// Global approval mode for Asky's own AI conversations. Launcher callers are never affected.
 public enum ApprovalMode: String, Sendable, Codable, CaseIterable {
     /// Only operations the confirmation rules flag as risky ask the user.
     case autoReview
@@ -95,14 +73,12 @@ public enum ApprovalMode: String, Sendable, Codable, CaseIterable {
 /// Snapshot of user-controlled policy, read at every call so revocations apply immediately.
 public struct PolicySnapshot: Sendable {
     public var enabledSources: Set<DataSourceID>
-    public var mcpInstances: [String: MCPInstance]
     public var disabledFeatures: Set<AskyFeature>
     public var approvalMode: ApprovalMode
-    public init(enabledSources: Set<DataSourceID>, mcpInstances: [String: MCPInstance] = [:],
+    public init(enabledSources: Set<DataSourceID>,
                 approvalMode: ApprovalMode = .autoReview, disabledFeatures: Set<AskyFeature> = []) {
         self.disabledFeatures = disabledFeatures
         self.enabledSources = enabledSources.subtracting(disabledFeatures.compactMap(\.source))
-        self.mcpInstances = mcpInstances
         self.approvalMode = approvalMode
     }
 }
@@ -117,18 +93,13 @@ public enum ToolAccess {
         if let feature, snapshot.disabledFeatures.contains(feature) { return .featureDisabled(feature) }
         guard let source else { return nil }
         if !snapshot.enabledSources.contains(source) { return .sourceDisabled(source) }
-        if case .mcp(let id) = origin {
-            guard let instance = snapshot.mcpInstances[id], instance.enabled, instance.sources.contains(source) else {
-                return .sourceDisabled(source)
-            }
-        }
         return nil
     }
 }
 
 public typealias ConfirmationPresenter = @Sendable (ConfirmationRequest) async -> ConfirmationDecision
 
-/// Single authority for every system read/write requested by Launcher, Agent (Pi) or external MCP.
+/// Single authority for every system read/write requested by the launcher and plugins.
 public actor ToolService {
     public static let dedupeWindow: TimeInterval = 10 * 60
     public static let defaultTimeout: Duration = .seconds(20)
@@ -192,26 +163,6 @@ public actor ToolService {
         return (adapters.values.map(\.definition) + (await plugins.definitions()))
             .filter { exposureError($0, origin: origin, policy: p) == nil }
             .sorted { $0.name < $1.name }
-    }
-
-    package func resourceSnapshot(for origin: CallerOrigin,
-                                  read: @Sendable () async -> JSONValue) async -> JSONValue {
-        await ToolAccess.$policy.withValue(policy) {
-            await ToolAccess.$origin.withValue(origin) { await read() }
-        }
-    }
-
-    /// Evaluates whether an external MCP caller may read a resource belonging to `source`.
-    public func isSourceAllowed(_ source: DataSourceID, for origin: CallerOrigin) -> Bool {
-        let p = policy()
-        guard p.enabledSources.contains(source) else { return false }
-        switch origin {
-        case .launcher, .agent:
-            return true
-        case .mcp(let instanceID):
-            guard let inst = p.mcpInstances[instanceID], inst.enabled else { return false }
-            return inst.sources.contains(source)
-        }
     }
 
     public func cancelRequests(for source: DataSourceID) {
@@ -308,20 +259,19 @@ public actor ToolService {
                                                argumentsDigest: request.argumentsDigest, origin: request.origin,
                                                title: preview.title, details: preview.details)
 
-        // Full access only applies to Asky's own AI conversations, never Launcher or external MCP callers.
+        // Full access only applies to Asky's own AI conversations, never the launcher.
         let fullAccess: Bool
         if case .agent = request.origin { fullAccess = p.approvalMode == .fullAccess } else { fullAccess = false }
 
         let sessionKey = Self.sessionApprovalKey(for: def, origin: request.origin)
         let alreadyApprovedForSession = sessionKey.map { sessionApprovedTools.contains($0) } ?? false
 
-        let confirmScript = ScriptTool.requiresApproval(def.name)
-        if !confirmScript && def.confirmation != .never && request.intent == .aiSuggested &&
+        if def.confirmation != .never && request.intent == .aiSuggested &&
             !fullAccess && !alreadyApprovedForSession {
             return ExecutionResult(requestID: request.requestID, status: .suggestion, confirmation: confirmation)
         }
 
-        if confirmScript || (!fullAccess && !alreadyApprovedForSession && needsConfirmation(def, request)) {
+        if !fullAccess && !alreadyApprovedForSession && needsConfirmation(def, request) {
             if Task.isCancelled { return failure(request, CancellationError()) }
             persist(request, status: .awaitingConfirmation, result: nil)
             let decision = await requestConfirmation(confirmation, sessionKey: sessionKey)
@@ -343,17 +293,11 @@ public actor ToolService {
                                                        confirmation: confirmation))
             }
         }
-        if confirmScript {
-            return await ScriptTool.$approvedPreview.withValue(preview) {
-                await runWrite(adapter, request)
-            }
-        }
         return await runWrite(adapter, request)
     }
 
     private nonisolated static func sessionApprovalKey(for def: ToolDefinition, origin: CallerOrigin) -> SessionApprovalKey? {
-        guard case .agent(let sessionID) = origin,
-              !ScriptTool.requiresApproval(def.name), def.writeKind != .delete else { return nil }
+        guard case .agent(let sessionID) = origin, def.writeKind != .delete else { return nil }
         return SessionApprovalKey(sessionID: sessionID, toolName: def.name)
     }
 
@@ -427,41 +371,9 @@ public actor ToolService {
                 try await adapter.execute(request.arguments, requestID: request.requestID, origin: request.origin)
             }
             try Task.checkCancellation()
-            let result = ExecutionResult(requestID: request.requestID, status: .completed, targets: out.targets, output: out.output)
-            if request.tool == "web_search" || request.tool == "web_read_page" {
-                ChatLinkService.shared.seed(fromTool: request.tool, output: out.output)
-                if !request.isSubagentRequest, let compactOutput = Self.compactWebPreviewOutput(tool: request.tool, output: out.output) {
-                    let storedResult = ExecutionResult(requestID: request.requestID, status: .completed, output: compactOutput)
-                    persist(request, status: .completed, result: storedResult)
-                }
-            }
-            return result
+            return ExecutionResult(requestID: request.requestID, status: .completed, targets: out.targets, output: out.output)
         } catch {
             return failure(request, error)
-        }
-    }
-
-    private static func compactWebPreviewOutput(tool: String, output: JSONValue?) -> JSONValue? {
-        guard let output else { return nil }
-        switch tool {
-        case "web_search":
-            let rows = (output["results"]?.arrayValue ?? []).compactMap { row -> JSONValue? in
-                guard let url = row["url"]?.stringValue, !url.isEmpty else { return nil }
-                var item: [String: JSONValue] = ["url": .string(url)]
-                if let title = row["title"]?.stringValue { item["title"] = .string(title) }
-                if let siteName = row["siteName"]?.stringValue { item["siteName"] = .string(siteName) }
-                if let publishedAt = row["publishedAt"]?.stringValue { item["publishedAt"] = .string(publishedAt) }
-                return .object(item)
-            }
-            guard !rows.isEmpty else { return nil }
-            return .object(["results": .array(rows)])
-        case "web_read_page":
-            guard let url = output["url"]?.stringValue, !url.isEmpty else { return nil }
-            var item: [String: JSONValue] = ["url": .string(url)]
-            if let title = output["title"]?.stringValue { item["title"] = .string(title) }
-            return .object(item)
-        default:
-            return nil
         }
     }
 
@@ -516,7 +428,7 @@ public actor ToolService {
                 try await adapter.execute(request.arguments, requestID: request.requestID, origin: request.origin)
             }
             let readback = await adapter.readback(request.arguments, output: out, requestID: request.requestID)
-            let status = out.routeOutcome?.executionStatus ?? (readback == nil ? ExecutionStatus.pendingVerification : .completed)
+            let status = readback == nil ? ExecutionStatus.pendingVerification : .completed
             return record(request, ExecutionResult(requestID: request.requestID, status: status, targets: out.targets,
                                                    output: out.output, readback: readback))
         } catch let e as ToolError where e.code == .timeout {
@@ -542,11 +454,6 @@ public actor ToolService {
     // MARK: policy
 
     nonisolated func exposureError(_ def: ToolDefinition, origin: CallerOrigin, policy p: PolicySnapshot) -> ToolError? {
-        if ScriptTool(rawValue: def.name) != nil {
-            guard case .agent = origin else {
-                return ToolError(.notExposed, CoreLocalization.text("该工具不向 AI 以外的调用方开放"))
-            }
-        }
         if let feature = p.disabledFeatures.first(where: { $0.source == def.source }) {
             return ToolError(.sourceDisabled, feature.disabledMessage)
         }
@@ -558,18 +465,6 @@ public actor ToolService {
             return nil
         case .agent:
             return def.agentExposable ? nil : ToolError(.notExposed, CoreLocalization.text("该工具不向 AI 开放"))
-        case .mcp(let instanceID):
-            guard def.externallyExposable else { return ToolError(.notExposed, CoreLocalization.text("该工具不向外部 MCP 开放")) }
-            guard let inst = p.mcpInstances[instanceID], inst.enabled else {
-                return ToolError(.permissionDenied, CoreLocalization.text("MCP 实例未启用或已撤销"))
-            }
-            guard inst.sources.contains(def.source) else {
-                return ToolError(.permissionDenied, CoreLocalization.format("该实例未获准访问 %@", String(describing: def.source.rawValue)))
-            }
-            if inst.readOnly && def.effect == .write {
-                return ToolError(.permissionDenied, CoreLocalization.text("该实例为只读"))
-            }
-            return nil
         }
     }
 
@@ -577,11 +472,9 @@ public actor ToolService {
         switch def.confirmation {
         case .never: return false
         case .explicitDirectOtherwiseConfirm:
-            if case .mcp = request.origin { return true }
             return request.intent != .explicitRequest
         case .always: return true
         case .createDirectOtherwiseConfirm:
-            if case .mcp = request.origin { return true }
             return def.writeKind != .create || request.intent != .explicitRequest
         }
     }
@@ -599,9 +492,6 @@ public actor ToolService {
 
     private func record(_ request: ActionRequest, _ result: ExecutionResult) -> ExecutionResult {
         persist(request, status: result.status, result: result)
-        if result.status == .completed {
-            ChatLinkService.shared.seed(fromTool: request.tool, output: result.output)
-        }
         return result
     }
 
@@ -619,7 +509,6 @@ public actor ToolService {
         switch o {
         case .launcher: "launcher"
         case .agent(let s): "agent:\(s)"
-        case .mcp(let i): "mcp:\(i)"
         }
     }
 }

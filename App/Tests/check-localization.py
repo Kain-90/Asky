@@ -40,7 +40,6 @@ for language in languages:
     for table, heading, row in [
         ("Localizable", "iCloud 同步", "启用 iCloud 同步"),
         ("Localizable", "终端指令", "触发指令"),
-        ("WindowManagement", "分屏指令与快捷键", "配置分屏指令与快捷键"),
     ]:
         if catalogs[language][table].get(heading) == labels.get(row):
             errors.append(f"{language}: repeated Settings heading and first row for {heading!r}")
@@ -78,18 +77,13 @@ table_case_map = {
     "launcher": "Launcher",
     "clipboard": "Clipboard",
     "plugins": "Plugins",
-    "systemActions": "SystemActions",
-    "systemSettings": "SystemSettings",
-    "windowManagement": "WindowManagement",
     "snippets": "Snippets",
-    "notepad": "Notepad",
     "commands": "Commands",
     "onboarding": "Onboarding",
 }
 literal = re.compile(r'"((?:[^"\\]|\\.)*)"')
 sources = list((root / "App/Sources").rglob("*.swift"))
 sources += list((root / "Packages/KulaCore/Sources").rglob("*.swift"))
-sources += list((root / "MCPBridge/Sources").rglob("*.swift"))
 for path in sources:
     source = re.sub(r'(?m)^\s*//.*$', '', path.read_text())
     for match in re.finditer(r'\b(?:Text|Button|Label|Picker|Section|TextField|accessibilityLabel|accessibilityHint|help)\("((?:[^"\\]|\\.)*)"', source):

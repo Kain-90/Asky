@@ -2,7 +2,7 @@ import AppKit
 import Contracts
 import ToolService
 
-/// Native confirmation for every write that needs it, regardless of caller (Launcher, plugins, external MCP).
+/// Native confirmation for every write that needs it.
 /// Requests are shown one at a time using the system alert layout.
 @MainActor @Observable
 final class ConfirmationCenter {
@@ -22,17 +22,7 @@ final class ConfirmationCenter {
         let titles = [
             "calendar_create_event": "创建日程",
             "calendar_update_event": "修改日程",
-            "calendar_delete_event": "删除日程",
-            "reminders_create": "创建提醒事项",
-            "notes_create": "创建备忘录",
-            "notes_append": "追加备忘录内容",
-            "messages_prepare_draft": "准备信息草稿",
-            "shortcuts_run": "运行快捷指令",
-            "chrome_activate_tab": "切换浏览器标签页",
-            "snippets_delete": "删除文本片段",
-            "notepad_delete": "删除笔记",
-            "quicklinks_delete": "删除快速链接",
-            "system_actions_confirm_run": "执行系统操作"
+            "calendar_delete_event": "删除日程"
         ]
         return Self.normalizedTitle(request.title ?? NSLocalizedString(titles[request.tool] ?? "执行这项操作", comment: ""))
     }
@@ -128,24 +118,18 @@ final class ConfirmationCenter {
         func change(_ value: String) -> String {
             let value = text(value)
             guard let separator = value.firstIndex(of: "：") else {
-                if value == "无输入" { return NSLocalizedString("不传入任何内容", comment: "") }
                 if value.hasPrefix("删除 "), value.hasSuffix(" 的这次日程") {
                     return format("时间为%@", date(String(value.dropFirst(3).dropLast(6))))
                 }
                 let range = value.components(separatedBy: " – ")
                 if request.tool == "calendar_create_event", range.count == 2 { return format("时间为%@至%@", date(range[0]), date(range[1])) }
-                for (prefix, key) in [("新建提醒「", "新建提醒「%@」"), ("新建「", "新建「%@」"), ("切换到「", "切换到「%@」")] {
-                    if value.hasPrefix(prefix), value.hasSuffix("」") {
-                        return format(key, String(value.dropFirst(prefix.count).dropLast()))
-                    }
-                }
                 return clause(value)
             }
             let field = String(value[..<separator])
             let content = String(value[value.index(after: separator)...])
-            let names = ["开始": "开始时间", "结束": "结束时间", "到期": "到期时间"]
+            let names = ["开始": "开始时间", "结束": "结束时间"]
             let name = NSLocalizedString(names[field] ?? field, comment: "")
-            let fields = ["标题", "内容", "正文", "链接", "路径", "名称", "开始", "结束", "到期", "地点", "追加", "添加", "改为", "草稿", "输入"]
+            let fields = ["标题", "内容", "链接", "名称", "开始", "结束", "地点"]
             guard fields.contains(field) else { return clause(value) }
             if request.tool == "calendar_update_event", let arrow = content.range(of: " → ") {
                 var before = String(content[..<arrow.lowerBound])
@@ -156,28 +140,14 @@ final class ConfirmationCenter {
                 }
                 return format("%@将从「%@」改为「%@」", name, before, after)
             }
-            if field == "到期" { return format("到期时间为%@", date(content)) }
-            switch field {
-            case "追加": return format("追加内容「%@」", content)
-            case "添加": return format("添加内容「%@」", content)
-            case "改为": return format("改为「%@」", content)
-            case "草稿": return format("草稿内容为「%@」", content)
-            case "输入": return format("输入内容为「%@」", content)
-            default: return format("%@为「%@」", name, content)
-            }
+            return format("%@为「%@」", name, content)
         }
         var target = clause(request.target)
-        if request.tool == "messages_prepare_draft", target.hasPrefix("Messages：") {
-            target = String(target.dropFirst("Messages：".count))
-        } else if request.tool == "notes_create", target.hasPrefix("Notes「") {
-            target = "备忘录文件夹「" + target.dropFirst("Notes「".count)
-        } else if request.tool == "calendar_create_event", target.hasPrefix("苹果日历 ·") {
+        if request.tool == "calendar_create_event", target.hasPrefix("苹果日历 ·") {
             target = "苹果日历的" + target.dropFirst("苹果日历 ·".count)
         }
         if !isSimplifiedChinese {
-            for (prefix, key) in [("备忘录文件夹「", "备忘录文件夹"), ("备忘录「", "备忘录"),
-                                  ("苹果日历的", "日历"), ("日程「", "日程"), ("提醒列表「", "提醒列表"),
-                                  ("快捷指令「", "快捷指令")] {
+            for (prefix, key) in [("苹果日历的", "日历"), ("日程「", "日程")] {
                 if target.hasPrefix(prefix) {
                     let suffix = String(target.dropFirst(prefix.count))
                     let separator = (isJapanese || isTraditionalChinese) ? "" : " "
@@ -185,36 +155,21 @@ final class ConfirmationCenter {
                     break
                 }
             }
-            if target == "Chrome 标签页" { target = NSLocalizedString(target, comment: "") }
         }
         let operation: String
         switch request.tool {
-        case "calendar_create_event", "reminders_create", "notes_create", "notes_append":
-            operation = format("将在%@中", target)
+        case "calendar_create_event": operation = format("将在%@中", target)
         case "calendar_update_event": operation = format("将修改%@，", target)
         case "calendar_delete_event": operation = format("将删除%@，", target)
-        case "messages_prepare_draft": operation = format("将为%@准备信息草稿，", target)
-        case "shortcuts_run": operation = format("将运行%@，", target)
-        case "chrome_activate_tab": operation = NSLocalizedString("将在 Chrome 中", comment: "")
         default: operation = target + (request.changes.isEmpty ? "" : usesCJKPunctuation ? (isJapanese ? "、" : "，") : ", ")
         }
         let changes = request.changes.enumerated().map { index, value in
-            if request.tool == "notes_create" {
-                if index > 0 { return format("内容为「%@」", text(value)) }
-                if value.hasPrefix("新建「") { return format("新建备忘录「%@」", String(value.dropFirst("新建「".count).dropLast())) }
-            }
             if request.tool == "calendar_create_event", index == 0, value.hasPrefix("新建「") {
                 return format("新建日程「%@」", String(value.dropFirst("新建「".count).dropLast()))
             }
-            if request.tool == "chrome_activate_tab", index > 0 { return format("页面地址为「%@」", text(value)) }
             return change(value)
         }.joined(separator: usesCJKPunctuation ? (isJapanese ? "、" : "，") : "; ")
         var body = clause(operation + changes) + (usesCJKPunctuation ? "。" : ". ")
-        if case .mcp = request.origin {
-            let prefix = NSLocalizedString("外部应用请求执行这项操作。", comment: "")
-            let separator = usesCJKPunctuation ? (prefix.hasSuffix("。") ? "" : "。") : " "
-            body = prefix + separator + body
-        }
         if let note = request.note, !note.isEmpty {
             let notes = ["重复日程：仅修改本次": "此次只修改重复日程中的这一次",
                          "重复日程：仅删除本次": "此次只删除重复日程中的这一次"]

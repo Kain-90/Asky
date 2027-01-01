@@ -71,16 +71,13 @@ run_suite "ScreenshotAnnotationRegression" python3 App/Tests/run-launcher-window
 run_suite "WindowSnapRegression" python3 App/Tests/run-launcher-window-regression.py --window-snap
 run_suite "LauncherCommandArtworkRegression" python3 App/Tests/run-launcher-window-regression.py --command-artwork
 run_suite "LauncherEmptySearchRegression" python3 App/Tests/run-launcher-window-regression.py --empty-search
-run_suite "WindowSearchRegression" python3 App/Tests/run-launcher-window-regression.py --window-search
-run_suite "WindowSearchLiveRegression" python3 App/Tests/run-launcher-window-regression.py --window-search-live
 run_suite "CalendarLauncherRegression" python3 App/Tests/run-launcher-window-regression.py --calendar
 run_suite "LauncherFormRegression" python3 App/Tests/run-launcher-window-regression.py --forms
 run_suite "PluginUIRegression" python3 App/Tests/run-launcher-window-regression.py --plugin-ui
 run_suite "SnippetLauncherRegression" python3 App/Tests/run-launcher-window-regression.py --snippets
 run_suite "MenuSearchRegression" python3 App/Tests/run-launcher-window-regression.py --menu-search
 
-# 5. Core app workflows (Notepad, Clipboard, Quicklinks, Backup, Language, Quit, Energy, Plugins)
-run_suite "NotepadRegression" python3 App/Tests/run-notepad-regression.py
+# 5. Core app workflows (Clipboard, Quicklinks, Backup, Language, Quit, Energy, Plugins)
 run_suite "ClipboardRegression" python3 App/Tests/run-clipboard-regression.py
 run_suite "QuicklinksRegression" python3 App/Tests/run-quicklinks-regression.py
 run_suite "ConfigurationBackupRegression" python3 App/Tests/run-configuration-backup-regression.py

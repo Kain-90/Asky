@@ -25,7 +25,6 @@ enum LauncherForm {
     case snippet(SnippetForm)
     case script(ScriptForm)
     case quicklink(QuicklinkForm)
-    case capture(WindowRoomCaptureForm)
     case pluginItem(PluginItemForm)
 
     func handle(_ event: NSEvent, model: LauncherModel) -> Bool {
@@ -64,7 +63,6 @@ enum LauncherForm {
                 case .snippet(let form): form.submit(model)
                 case .script(let form): form.submit(model)
                 case .quicklink(let form): form.submit(model)
-                case .capture(let form): form.submit(model)
                 case .pluginItem(let form): form.submit(model)
                 }
             }
@@ -99,7 +97,6 @@ extension LauncherModel {
         case .snippet(let form) where !form.direct: return
         case .script(let form) where !form.direct: return
         case .quicklink(let form) where !form.direct: return
-        case .capture(let form) where !form.direct: return
         case .pluginItem(let form) where !form.direct: return
         default: break
         }

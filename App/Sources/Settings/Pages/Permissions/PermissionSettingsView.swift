@@ -247,14 +247,16 @@ extension LauncherSystemArtwork {
         switch permission {
         case .calendar:
             Self(request: .application(bundleID: "com.apple.iCal"), fallback: .permissionFallback("calendar"))
-        case .reminders:
-            Self(request: .application(bundleID: "com.apple.reminders"), fallback: .permissionFallback("checklist"))
         case .contacts:
             Self(request: .application(bundleID: "com.apple.AddressBook"), fallback: .permissionFallback("person.crop.circle"))
-        case .screenRecording: .systemSetting(SystemSettingCatalog.pane(for: .privacyScreenRecording))
-        case .accessibility: .systemSetting(SystemSettingCatalog.pane(for: .privacyAccessibility))
-        case .automation: .systemSetting(SystemSettingCatalog.pane(for: .privacyAutomation))
-        case .fullDiskAccess: .systemSetting(SystemSettingCatalog.pane(for: .privacyFullDiskAccess))
+        case .screenRecording:
+            Self(request: .systemIcon("com.apple.graphic-icon.screen-recording"), fallback: .permissionFallback("lock"))
+        case .accessibility:
+            Self(request: .systemIcon("com.apple.settings.PrivacySecurity.extension.privacy-accessibility"), fallback: .permissionFallback("lock"))
+        case .automation:
+            Self(request: .systemIcon("com.apple.graphic-icon.automation"), fallback: .permissionFallback("lock"))
+        case .fullDiskAccess:
+            Self(request: .systemIcon("com.apple.settings.PrivacySecurity.extension.privacy-allfiles"), fallback: .permissionFallback("lock"))
         }
     }
 }

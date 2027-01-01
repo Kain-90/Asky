@@ -11,9 +11,7 @@ enum UIBodyCounts {
     static var titles = 0
     static var previews = 0
     static var sidebar = 0
-    static var rows: [String: Int] = [:]
 
-    static func record(_ id: String) { rows[id, default: 0] += 1 }
 }
 
 /// Separate synchronous SwiftUI work from display/commit waits. The latency
@@ -61,14 +59,13 @@ extension StressRun {
 
     func interaction(_ app: AppModel) async throws {
         try await editorInteraction()
-        app.preferences.systemActionsEnabled = true
         let window = SettingsWindow.make(app: app)
         window.isReleasedWhenClosed = false
         defer { window.close() }
         _ = submit(window)
         try await Task.sleep(for: .milliseconds(100))
         for visit in ["first", "second"] {
-            for tab in [SettingsTab.chrome, .windows, .permissions, .systemActions] {
+            for tab in [SettingsTab.chrome, .snippets, .permissions, .commands] {
                 let probe = StressProbe(ping: true)
                 let startForms = UIBodyCounts.forms
                 let sample = submit(window) { app.settingsRouter.selectTab(tab) }
@@ -85,7 +82,7 @@ extension StressRun {
         let changes = StressProbe(ping: true)
         let sidebar = UIBodyCounts.sidebar
         let toggles = (0..<10).map { _ in
-            submit(window) { app.preferences.systemActionsNowPlayingEnabled.toggle() }
+            submit(window) { app.preferences.snippetPreviewEnabled.toggle() }
         }
         rows.append(try await changes.interactionRow("toggle", toggles,
             ["sidebarBodies": Double(UIBodyCounts.sidebar - sidebar)]))
@@ -105,13 +102,12 @@ extension StressRun {
             }
             return nil
         }
-        guard let scroll = detailScroll(window.contentView!), !UIBodyCounts.rows.isEmpty else {
-            throw StressFailure("No mounted system action rows")
+        guard let scroll = detailScroll(window.contentView!) else {
+            throw StressFailure("No scrollable command page")
         }
         let probe = StressProbe(ping: true)
         let forms = UIBodyCounts.forms
         let titles = UIBodyCounts.titles
-        let mounted = UIBodyCounts.rows
         var values: [InteractionSample] = []
         for index in 1...60 {
             values.append(submit(window) {
@@ -120,13 +116,11 @@ extension StressRun {
             })
             try await Task.sleep(for: .milliseconds(8))
         }
-        let rebuilt = mounted.reduce(0) { $0 + (UIBodyCounts.rows[$1.key] ?? 0) - $1.value }
         guard scroll.contentView.bounds.minY >= 119, UIBodyCounts.titles > titles else {
             throw StressFailure("Scroll did not drive the compact header")
         }
         rows.append(try await probe.interactionRow("scroll", values, [
-            "formBodies": Double(UIBodyCounts.forms - forms), "rowRebuilds": Double(rebuilt),
-            "mountedRows": Double(mounted.count), "titleBodies": Double(UIBodyCounts.titles - titles)
+            "formBodies": Double(UIBodyCounts.forms - forms), "titleBodies": Double(UIBodyCounts.titles - titles)
         ]))
     }
 

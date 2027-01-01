@@ -78,8 +78,7 @@ private enum SnippetLauncherRegression {
         model.execute(defaults[2], action: .open)
         precondition(opened && app.settingsRouter.selectedTab == .snippets)
 
-        let dispatcher = CommandLinkDispatcher(app: app, model: model, launcher: LauncherController(model: model),
-                                               performWindowCommand: { _ in preconditionFailure() })
+        let dispatcher = CommandLinkDispatcher(app: app, model: model, launcher: LauncherController(model: model))
         for id in ids {
             let command = await dispatcher.resolve(.init(.command, id))
             precondition(command != nil)

@@ -176,7 +176,7 @@ private enum LauncherFilterSearchRegression {
         try require(model.results.filter { $0.source == .file }.count == 8 && model.inputText == "report",
                     "returning to All must restore compact results and preserve query")
         for (id, name, trigger) in LauncherFilter.commands
-            where id != "windows" && !trigger.isEmpty && app.isCommandAvailable(id) {
+            where !trigger.isEmpty && app.isCommandAvailable(id) {
             let category = LauncherFilter(commandID: id)!
             model.setFilter(.all, query: "")
             model.inputText = trigger.uppercased()
@@ -254,47 +254,13 @@ private enum LauncherFilterSearchRegression {
         controller: LauncherController,
         panel: LauncherPanel
     ) async throws {
-        app.preferences.windowManagementEnabled = true
-        app.preferences.systemActionsEnabled = true
-        app.preferences.systemActionAliases["dark-mode"] = "dm"
-        // Dedicated Window Management panel works even when scattered root items are hidden.
-        app.preferences.windowManagementShowInLauncher = false
-        model.setFilter(.all, query: "")
-        model.inputText = "wm "
-        try require(model.filter == .windowManagement && model.showsBackButton && model.inputText.isEmpty,
-                    "wm + Space must enter Window Management panel")
-        try require(model.results.contains { $0.target.kind == "window-command" }
-                    && model.results.contains { $0.target.kind == "window-room-capture" },
-                    "empty Window Management panel must list tiling commands and scene capture")
-        model.inputText = "left"
-        try require(!model.results.isEmpty && model.results.allSatisfy { $0.target.identifier.contains("left") },
-                    "typing in Window Management panel must filter tiling commands")
-        panel.onEscape()
-        try require(controller.isVisible && model.filter == .all,
-                    "Escape from command-entered Window Management panel must return to root search")
-
-        // Dedicated System Actions panel lists enabled actions when empty and filters on query.
-        model.setFilter(.all, query: "")
-        model.inputText = "sa "
-        try require(model.filter == .systemActions && model.showsBackButton && model.inputText.isEmpty,
-                    "sa + Space must enter System Actions panel")
-        try require(model.results.count == SystemActionCatalog.all.count && model.results.allSatisfy { $0.target.kind == "system-action" },
-                    "empty System Actions panel must list all enabled system actions")
-        model.inputText = "dm"
-        try require(model.results.count == 1 && model.results.first?.target.identifier == "dark-mode",
-                    "typing in System Actions panel must filter system actions")
-        panel.onEscape()
-        try require(controller.isVisible && model.filter == .all,
-                    "Escape from command-entered System Actions panel must return to root search")
-
-        app.preferences.notepadEnabled = true
         app.preferences.snippetsEnabled = true
         app.preferences.colorPickerEnabled = true
         let escape = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
             windowNumber: panel.windowNumber, context: nil, characters: "\u{1b}",
             charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53)!
-        for launcherFilter in [LauncherFilter.scriptHistory, .scriptSearch, .snippets, .quickLinks, .notepadSearch,
-                               .calculatorHistory, .colorHistory, .windowManagement, .systemActions] {
+        for launcherFilter in [LauncherFilter.scriptHistory, .scriptSearch, .snippets, .quickLinks,
+                               .calculatorHistory, .colorHistory] {
             controller.showLauncherFilter(launcherFilter, query: "needle")
             try require(controller.isVisible && model.filter == launcherFilter && model.isDirectFilterSession,
                         "showLauncherFilter must mark direct session for \(launcherFilter)")

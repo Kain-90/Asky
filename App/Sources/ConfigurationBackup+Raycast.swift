@@ -57,11 +57,9 @@ extension ConfigurationBackupService {
         reserve(preferences.aliases.map(\.alias))
         reserve(app.uiPlugins.flatMap(\.availableCommands).compactMap(\.command.keyword))
         reserve(preferences.quicklinks.compactMap(\.normalizedKeyword))
-        reserve(preferences.windowRooms.compactMap(\.keyword))
         reserve(AppModel.searchCommands.map { app.commandKeyword($0.0) })
         reserve(app.keywords.commands.map(\.keyword) + [app.settings.terminalCommandKeyword])
-        for map in [preferences.windowCommandAliases, preferences.settingsPageAliases, preferences.systemActionAliases,
-                    preferences.systemSettingAliases, preferences.scriptAliases, preferences.commandKeywords] {
+        for map in [preferences.settingsPageAliases, preferences.scriptAliases, preferences.commandKeywords] {
             reserve(Array(map.values))
         }
         func claim(_ raw: String?, occupied: Bool = false) -> String? {
@@ -103,9 +101,6 @@ extension ConfigurationBackupService {
                 if let key = command.shortcut {
                     // Include disabled features so re-enabling them cannot create a conflict later.
                     var all = preferences
-                    all.windowManagementEnabled = true
-                    all.notepadEnabled = true
-                    all.systemSettingsEnabled = true
                     all.pluginsEnabled = true
                     if (replace || current.shortcut == nil || current.shortcut == .unassignedGlobal),
                        ShortcutCoordinator.conflictingTitle(in: all, for: command.target, code: key.code, modifiers: key.modifiers) == nil,
@@ -143,7 +138,6 @@ private extension RaycastImport.Command {
         switch target {
         case .applicationHotKey(let path):
             (prefs.hasApplicationAlias(forPath: path) ? path : nil, prefs.applicationHotKey(forPath: path))
-        case .windowCommand(let id): (prefs.windowCommandAliases[id.rawValue], prefs.windowHotKey(for: id))
         case .global(let slot): (prefs.commandKeywords[slot.rawValue], slot.shortcut(in: prefs))
         case .panel(let panel): (prefs.commandKeywords[panel.id], panel.hotKey(in: prefs))
         default: (nil, nil)
@@ -159,9 +153,6 @@ private extension RaycastImport.Command {
                 prefs.aliases.append(LauncherAlias(alias: alias, kind: "app", target: path))
             }
             if let shortcut { prefs.setApplicationHotKey(shortcut, forPath: path) }
-        case .windowCommand(let id):
-            if let alias { prefs.windowCommandAliases[id.rawValue] = alias }
-            if let shortcut { prefs.windowCommandHotKeys[id.rawValue] = shortcut }
         case .global(let slot):
             if let alias { prefs.commandKeywords[slot.rawValue] = alias }
             if let shortcut { slot.write(shortcut, into: &prefs) }

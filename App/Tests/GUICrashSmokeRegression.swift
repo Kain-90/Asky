@@ -413,12 +413,9 @@ enum GUICrashSmokeRegression {
                 $0.title == enableSync && $0.destination == .tab(.iCloudSync, highlightID: "icloud-sync")
             })
         }
-        precondition(SettingsSearchIndex.search(L10n.text("配置分屏指令与快捷键"), app: app).contains {
-            $0.id == "windows-commands" && $0.destination == .extensionPath([.module(.windows), .windowTilingCommands])
-        })
         let cliMatches = SettingsSearchIndex.search("cli", app: app)
         precondition(cliMatches.contains { $0.destination == .extensionModule(.terminal) })
-        precondition(SettingsTab.allCases.count == 29 && SettingsSidebarGroup.launcher.tabs.contains(.scriptCommands))
+        precondition(SettingsTab.allCases.count == 24 && SettingsSidebarGroup.launcher.tabs.contains(.scriptCommands))
         precondition(SettingsSearchIndex.search("Raycast", app: app).contains { $0.destination == .tab(.scriptCommands) })
         precondition(!SettingsTab.allCases.contains(.builtIn) && !SettingsPageCommands.allTabs.contains(.builtIn))
         app.settingsRouter.navigate(legacyTabID: "builtIn")
@@ -438,28 +435,6 @@ enum GUICrashSmokeRegression {
         precondition(mathImg.size.width > 0 && mathImg.size.width <= 4096,
                      "ChatMathRenderer.sourceImage size out of bounds: \(mathImg.size)")
 
-        // Safe systemIdleSeconds (no CGEventType(rawValue: ~0)!)
-        let idle = AppUpdater.systemIdleSeconds
-        precondition(idle.isFinite && idle >= 0, "Invalid systemIdleSeconds: \(idle)")
-
-        // Notepad empty-storage & emoji rendering smoke
-        let (noteWin, noteHost) = makeHostWindow(
-            rootView: NotepadEditorView(
-                text: "# 标题 🚀\n\n- 第一项\n- [x] 已完成\n\n> 引用块\n\n```swift\nlet x = 1\n```\n",
-                documentNonce: 1,
-                focusNonce: 0,
-                allowsAutoFocus: false,
-                formatRequest: nil,
-                images: NotepadImages(root: tempRoot),
-                onReady: { _ in },
-                placeholder: "写点什么…",
-                onTextChange: { _ in }
-            )
-        )
-        noteHost.layoutSubtreeIfNeeded()
-        noteWin.displayIfNeeded()
-        pumpRunLoop(0.08)
-        noteWin.close()
 
         // SettingsMultilineTextEditor empty placeholder draw smoke
         let (promptWin, promptHost) = makeHostWindow(
@@ -476,7 +451,7 @@ enum GUICrashSmokeRegression {
         pumpRunLoop(0.08)
         promptWin.close()
 
-        print("  [PASS] SettingsView all \(SettingsTab.allCases.count) tabs + ChatMath + AppUpdater + Notepad + SettingsMultilineTextEditor")
+        print("  [PASS] SettingsView all \(SettingsTab.allCases.count) tabs + ChatMath + SettingsMultilineTextEditor")
     }
 
     private static func checkHiddenRecorder() {
@@ -530,12 +505,9 @@ enum GUICrashSmokeRegression {
         defer { try? FileManager.default.removeItem(at: root) }
         let app = try AppModel(root: root)
         precondition(app.keychain.isIsolated)
-        app.preferences.notepadEnabled = true
-        app.preferences.systemActionsEnabled = true
         let presentation = WindowPresentation()
         let launcher = LauncherController(model: LauncherModel(app: app, searchProviders: [], chromeBookmarkAccessAllowed: false))
         launcher.toggle()
-        launcher.toggleWindowSearch()
         launcher.showSearch(query: "query")
         launcher.toggleClipboard()
         launcher.clipboard.show()
@@ -546,8 +518,6 @@ enum GUICrashSmokeRegression {
         settings.onOpenChange = { _ in preconditionFailure("Must not promote a prohibited process to regular") }
         let window = settings.show(presentation: presentation)
         precondition(!window.isVisible)
-        NotepadWindowController(app: app).showNewNote()
-        SystemActionsMenuBarController(app: app, statusItemProvider: { nil }, onOpenLauncherSystemActions: {}).toggle()
         assertOffscreen()
 
         let frame = CapturedDisplayFrame(displayID: 1, screenFrame: CGRect(x: -320, y: 0, width: 320, height: 240),

@@ -67,21 +67,6 @@ enum SettingsInteractionRegression {
         let app = try AppModel(root: store.root)
         guard app.keychain.isIsolated, !app.cloudSync.preferences.isEnabled else { throw Failure("iCloud must stay disabled") }
         let router = app.settingsRouter
-        let disabled = SettingsSearchIndex.search("菜单栏开关项", app: app)
-        guard disabled.contains(where: { $0.id == "system-actions-menubar-items" &&
-            $0.destination == .extensionModule(.systemActions, highlightID: "system-actions-enabled") })
-            else { throw Failure("Disabled system actions target") }
-        app.preferences.systemActionsEnabled = true
-        app.preferences.showSystemActionsMenuBarIcon = false
-        let hidden = SettingsSearchIndex.search("菜单栏开关项", app: app)
-        guard hidden.contains(where: { $0.id == "system-actions-menubar-items" && $0.destination == .extensionModule(.systemActions, highlightID: "system-actions-menubar-icon") })
-            else { throw Failure("Hidden menu target") }
-        app.preferences.showSystemActionsMenuBarIcon = true
-        app.preferences.windowManagementEnabled = true
-        app.preferences.windowRooms = (1...3).map { WindowRoom(name: "QA Room \($0)") }
-        app.settings.mcpEnabled = false
-        let client = MCPInstance(name: "Test client", appPath: "/tmp/Example.app", bundleIdentifier: "test.client")
-        try MCPInstanceStore(app.store).save(client, credentialHash: "unpaired-fixture")
         let script = ScriptCommand(title: "QA Script", script: "exit 0")
         try app.scriptStore.upsert(script)
         app.reloadScriptCommands()
@@ -104,7 +89,6 @@ enum SettingsInteractionRegression {
             print("PASS system credential operations = 0")
             return
         }
-        try await coldWindowSearch(app)
         var searchFrame = CGRect.zero
         SettingsSidebar.onSearchFrame = { searchFrame = $0 }
         defer { SettingsSidebar.onSearchFrame = nil }
@@ -259,8 +243,7 @@ enum SettingsInteractionRegression {
         func persisted() -> CloudSyncPreferences? {
             store.codableSetting(CloudSyncPreferences.storageKey, as: CloudSyncPreferences.self)
         }
-        for (set, key) in [(actions.setSyncNotepad, \CloudSyncPreferences.syncNotepad),
-                           (actions.setSyncSnippets, \.syncSnippets),
+        for (set, key) in [(actions.setSyncSnippets, \CloudSyncPreferences.syncSnippets),
                            (actions.setSyncSettings, \.syncSettings)] {
             let before = toast.presentationCount
             set(false)
@@ -457,35 +440,6 @@ enum SettingsInteractionRegression {
         }
     }
 
-    /// Jump before the first preparation task can run, including a row below the viewport.
-    static func coldWindowSearch(_ app: AppModel) async throws {
-        let router = app.settingsRouter
-        let items = SettingsSearchIndex.buildItems(app: app)
-        guard let options = items.first(where: { $0.id == "windows-options" }),
-              let command = items.last(where: { $0.id.hasPrefix("win-cmd-") }) else {
-            throw Failure("Missing window search fixtures")
-        }
-        for item in [options, command] {
-            let window = SettingsWindow.make(app: app)
-            window.isReleasedWhenClosed = false
-            defer {
-                router.didMountHighlight = nil
-                window.close()
-                router.selectTab(.general)
-            }
-            window.contentView?.layoutSubtreeIfNeeded()
-            var mounted: [UInt64: String] = [:]
-            router.didMountHighlight = { id, nonce in mounted[nonce] = id }
-            router.navigate(to: item.destination)
-            window.contentView?.layoutSubtreeIfNeeded()
-            guard router.selectedTab == .windows, let anchor = router.highlightTargetID else {
-                throw Failure("Incorrect window search route " + item.id)
-            }
-            try await wait("cold " + anchor) { mounted[router.highlightNonce] == anchor }
-            print("COLD " + anchor)
-        }
-    }
-
     static func pause(_ ms: Int = 60) async throws {
         try await Task.sleep(for: .milliseconds(ms))
         guard !NSApp.isActive, !NSApp.windows.contains(where: \.isVisible) else { throw Failure("Visible test window") }
@@ -654,7 +608,7 @@ enum SettingsInteractionRegression {
     }
 
     static func pages(_ app: AppModel, _ root: NSView) async throws {
-        guard Set(SettingsTab.allCases).count == 35, SettingsMetrics.singleLineRowHeight == 56 else { throw Failure("Page or row contract") }
+        guard Set(SettingsTab.allCases).count == 24, SettingsMetrics.singleLineRowHeight == 56 else { throw Failure("Page or row contract") }
         var states: [SettingsTab: SettingsPageScrollState] = [:]
         SettingsPageScrollState.didMount = { tab, state in states[tab ?? app.settingsRouter.selectedTab] = state }
         defer { SettingsPageScrollState.didMount = nil }
@@ -665,8 +619,7 @@ enum SettingsInteractionRegression {
             .apps: "command-search-open", .commands: "command-search-open",
             .quicklinks: "command-search-open", .shortcutAliases: "command-search-open",
             .extensions: "plugin-search-open", .snippets: "snippets-search-open",
-            .settingsPages: "settings-page-search-open", .systemSettings: "system-setting-search-open",
-            .systemActions: "system-action-search-open", .permissions: "permissions-refresh",
+            .settingsPages: "settings-page-search-open", .permissions: "permissions-refresh",
             .usage: "settings-usage-share"
         ]
         for page in SettingsTab.allCases {
@@ -692,7 +645,7 @@ enum SettingsInteractionRegression {
             let scroll = views(NSScrollView.self, root)
                 .filter { $0.bounds.width > 400 && isDisplayed($0) }
                 .max { $0.bounds.height < $1.bounds.height }
-            if page == .permissions || page == .windows {
+            if page == .permissions {
                 guard scroll != nil else { throw Failure("Missing visible scroll view for " + page.id) }
             }
             var travel: CGFloat = 0
@@ -943,7 +896,7 @@ enum SettingsInteractionRegression {
                 router.searchQuery.isEmpty && router.selectedTab == expected.selectedTab &&
                     router.selectedPlugin?.id == expected.selectedPlugin?.id &&
                     (expected.selectedTab != .shortcuts || anchor == nil || router.shortcutScope == expected.shortcutScope) &&
-                    router.extensionPath == expected.extensionPath && router.mcpPath == expected.mcpPath
+                    router.extensionPath == expected.extensionPath
             }
             let selected = SettingsTab.allCases.filter { router.isSidebarTabSelected($0) }
             guard selected == (expected.selectedPlugin == nil ? [expected.selectedTab] : []) else {
@@ -954,8 +907,7 @@ enum SettingsInteractionRegression {
                 do { try await wait("mounted " + anchor) { mounted[nonce] == anchor } }
                 catch { failures.append(item.id + " -> " + anchor); print("MISS \(item.id) \(anchor)") }
             }
-            if item.id == "system-actions-menubar-items" ||
-                (item.id.hasPrefix("plugin-field/") && !item.id.contains("/cmd-")) {
+            if item.id.hasPrefix("plugin-field/") && !item.id.contains("/cmd-") {
                 try await closeDialog(root)
             }
             if expected.selectedPlugin != nil {
@@ -990,12 +942,9 @@ enum SettingsInteractionRegression {
             (.search, "settings-searchIncludedFolders", .searchIncludedFolders),
             (.search, "settings-searchExcludedDirectories", .searchExcludedDirectories),
             (.clipboard, "settings-clipboardExcludedApps", .clipboardExcludedApps),
-            (.windows, "window-management-rooms-entry", .windowRooms),
-            (.windows, "window-management-commands-entry", .windowTilingCommands),
             (.chrome, "built-in-web-search-entry", .builtInWebSearch)
         ]
         let controls: [SettingsExtensionRoute: String] = [
-            .windowRooms: "window-rooms-search-open", .windowTilingCommands: "window-command-search-open",
             .builtInWebSearch: "command-search-open"
         ]
         for (page, id, route) in routes {
@@ -1022,38 +971,9 @@ enum SettingsInteractionRegression {
             try await wait("pop " + id) { router.extensionPath.isEmpty }
             print("SUBPAGE \(id)")
         }
-        try await tab(.systemActions, app, root)
-        try await click("system-actions-menubar-customize-button", root)
-        try await closeDialog(root)
         try await tab(.permissions, app, root)
-        let permissionsRefresh = try await checkHeader("permissions-refresh", root)
+        _ = try await checkHeader("permissions-refresh", root)
         try await click("permissions-refresh", root)
-        try await tab(.mcp, app, root)
-        let savedFolders = app.settings.notesFolders
-        let sources = app.settings.enabledSources
-        app.settings.enabledSources.remove(.notes)
-        app.settings.notesFolders = [
-            NotesFolder(account: "iCloud", folder: "Notes"),
-            NotesFolder(account: "iCloud", folder: "Recently Deleted"),
-            NotesFolder(account: "On My Mac", folder: "Notes")
-        ]
-        try await click("settings-notes-folders", root)
-        try await checkSubpageHeader(root)
-        let notesRefresh = try await checkHeader("notes-folders-refresh", root)
-        guard notesRefresh == permissionsRefresh, element("notes-folders-search-open", root) == nil
-        else { throw Failure("Notes header must show only refresh at the permissions button position") }
-        try await wait("All Notes folders visible") {
-            views(NSSwitch.self, root).filter { isDisplayed($0) }.count == 3
-        }
-        try await click("settings-subpage-back", root)
-        app.settings.notesFolders = savedFolders
-        app.settings.enabledSources = sources
-        try await click("mcp-connect", root)
-        try await closeDialog(root)
-        try await click("settings-more-menu-trigger", root)
-        try await click("settings-more-menu-item-0", root)
-        try await closeDialog(root)
-        print("MCP connect and details")
         try await tab(.backup, app, root)
         let url = app.store.root.appending(path: "backup.json")
         SettingsFileSelectionFixture.url = url

@@ -37,7 +37,7 @@ DIRECT_ACTIONS_PROCESS_ALLOWLIST = {
 
 
 def check_toolservice_boundary(root: Path) -> list[str]:
-    """Rule E1: App and MCPBridge must not bypass ToolService to call system APIs directly."""
+    """Rule E1: App must not bypass ToolService to call system APIs directly."""
     errors: list[str] = []
     forbidden = [
         (re.compile(r'\bEKEventStore\s*\('), 'direct EKEventStore instantiation'),
@@ -46,19 +46,12 @@ def check_toolservice_boundary(root: Path) -> list[str]:
         (re.compile(r'\bOSAScript\s*\('), 'direct OSAScript instantiation'),
         (re.compile(r'\bProcess\s*\('), 'direct Foundation.Process instantiation'),
     ]
-    roots = [
-        root / 'App/Sources',
-        root / 'MCPBridge/Sources',
-    ]
-    for base in roots:
-        if not base.exists():
-            continue
-        for path in sorted(base.rglob('*.swift')):
-            source = strip_swift_line_comments(path.read_text(encoding='utf-8'))
-            for pattern, label in forbidden:
-                for match in pattern.finditer(source):
-                    line = source.count('\n', 0, match.start()) + 1
-                    errors.append(f'{path.relative_to(root)}:{line}: {label} bypasses ToolService')
+    for path in sorted((root / 'App/Sources').rglob('*.swift')):
+        source = strip_swift_line_comments(path.read_text(encoding='utf-8'))
+        for pattern, label in forbidden:
+            for match in pattern.finditer(source):
+                line = source.count('\n', 0, match.start()) + 1
+                errors.append(f'{path.relative_to(root)}:{line}: {label} bypasses ToolService')
 
     direct_actions = root / 'Packages/KulaCore/Sources/DirectActions'
     if direct_actions.exists():
@@ -240,32 +233,6 @@ def check_launcher_icon_invariants(root: Path) -> list[str]:
                 if symbol not in swift_symbols or symbol not in manifest_symbols:
                     line = text.count('\n', 0, match.start(1)) + 1
                     errors.append(f'{source.relative_to(root)}:{line}: unregistered settings MingCute icon {symbol!r}')
-        plugin_symbol_sources: list[tuple[str, list[str]]] = []
-        wt_path = root / 'Packages/KulaCore/Sources/ToolService/WindowTilingCommand.swift'
-        if wt_path.exists():
-            wt_syms = sorted(set(re.findall(r'case\s+\.\w+:\s*\([^,]+,\s*[^,]+,\s*"([^"]+)"\)', wt_path.read_text(encoding='utf-8'))))
-            plugin_symbol_sources.append(('WindowTilingCommand.swift', wt_syms))
-        sa_path = root / 'Packages/KulaCore/Sources/ToolService/SystemActionCatalog.swift'
-        if sa_path.exists():
-            sa_syms = sorted(set(re.findall(r'sfSymbol:\s*"([^"]+)"', sa_path.read_text(encoding='utf-8'))))
-            plugin_symbol_sources.append(('SystemActionCatalog.swift', sa_syms))
-        ss_path = root / 'Packages/KulaCore/Sources/ToolService/SystemSettingCatalog.swift'
-        if ss_path.exists():
-            ss_syms = sorted(set(re.findall(r'iconSymbol:\s*"([^"]+)"', ss_path.read_text(encoding='utf-8'))))
-            plugin_symbol_sources.append(('SystemSettingCatalog.swift', ss_syms))
-        wr_path = root / 'Packages/KulaCore/Sources/ToolService/WindowRoom.swift'
-        if wr_path.exists():
-            wr_src = wr_path.read_text(encoding='utf-8')
-            wr_match = re.search(r'curatedSymbols\s*:\s*\[String\]\s*=\s*\[(.*?)\]', wr_src, re.S)
-            if wr_match:
-                wr_syms = sorted(set(re.findall(r'"([^"]+)"', wr_match.group(1))))
-                plugin_symbol_sources.append(('WindowRoom.swift', wr_syms))
-        for source_name, symbols in plugin_symbol_sources:
-            for sym in symbols:
-                if sym not in manifest_symbols:
-                    errors.append(f'{source_name}: plugin icon key {sym!r} is missing from scripts/mingcute-icons.json')
-                if sym not in swift_symbols:
-                    errors.append(f'{source_name}: plugin icon key {sym!r} is missing from App/Sources/MingCute.swift')
     return errors
 
 
@@ -675,11 +642,7 @@ APP_STRINGS_TABLE_MAP = {
     'launcher': 'Launcher',
     'clipboard': 'Clipboard',
     'plugins': 'Plugins',
-    'systemActions': 'SystemActions',
-    'systemSettings': 'SystemSettings',
-    'windowManagement': 'WindowManagement',
     'snippets': 'Snippets',
-    'notepad': 'Notepad',
     'commands': 'Commands',
     'onboarding': 'Onboarding',
 }
@@ -1196,8 +1159,8 @@ def check_window_and_dialog_invariants(root: Path) -> list[str]:
 def check_concurrency_and_plist_safety(root: Path) -> list[str]:
     """Rule E19: EventKit fetchReminders callbacks must be @Sendable; project.yml must preserve critical Info.plist guards.
 
-    Prevents Swift 6 EventKit background-queue isolation crash (e5c48e3e), launcher cold-start autofill
-    flash (61409872), and Bluetooth permission crash (7b55d4ee).
+    Prevents Swift 6 EventKit background-queue isolation crash (e5c48e3e) and launcher cold-start autofill
+    flash (61409872).
     """
     errors: list[str] = []
 
@@ -1221,10 +1184,6 @@ def check_concurrency_and_plist_safety(root: Path) -> list[str]:
         if not re.search(r'^\s*NSAutoFillRequiresTextContentTypeForOneTimeCodeOnMac\s*:\s*true\b', text, re.M):
             errors.append(
                 'project.yml: [E19] must keep NSAutoFillRequiresTextContentTypeForOneTimeCodeOnMac: true to prevent launcher cold-start flash'
-            )
-        if not re.search(r'^\s*NSBluetoothAlwaysUsageDescription\s*:\s*\S+', text, re.M):
-            errors.append(
-                'project.yml: [E19] must keep non-empty NSBluetoothAlwaysUsageDescription to prevent Bluetooth permission crash'
             )
     return errors
 
@@ -1254,7 +1213,7 @@ def check_unlocalized_errors_and_core_keys(root: Path) -> list[str]:
         core_keys = {k for k, _ in STRINGS_ENTRY.findall(core_strings.read_text(encoding='utf-8'))}
 
     core_call_re = re.compile(r'\bCoreLocalization\.(?:text|format)\(\s*"((?:[^"\\]|\\.)*)"')
-    for base in (root / 'App/Sources', root / 'Packages/KulaCore/Sources', root / 'MCPBridge/Sources'):
+    for base in (root / 'App/Sources', root / 'Packages/KulaCore/Sources'):
         if not base.exists():
             continue
         for path in sorted(base.rglob('*.swift')):
@@ -1312,15 +1271,6 @@ def _ime_errors(root: Path, rel: Path, source: str) -> list[str]:
         for method, code, _ in _find_type_body(body, override):
             if re.search(r'\b(?:if|guard)\b[^{};]*\b(?:hasMarkedText\s*\(\s*\)|composing\b)', code):
                 continue
-            # The existing Notepad override delegates the guard to the Markdown renderer.
-            if (rel.as_posix() == 'App/Sources/Notepad/NotepadEditorView.swift'
-                    and name == 'NotepadTextView' and method.group(1) == 'didChangeText'
-                    and re.sub(r'\s+', '', code) == '{super.didChangeText()applyTypographyToStorage()}'
-                    and 'markdown.render(in: self)' in body):
-                renderer = root / rel.parent / 'NotepadMarkdown.swift'
-                if renderer.exists() and re.search(r'func\s+render\(in editor: NotepadTextView\)\s*\{\s*guard\s+!editor\.hasMarkedText\(\)',
-                                                   _swift_code(renderer.read_text(encoding='utf-8'))):
-                    continue
             line = source.count('\n', 0, start + method.start()) + 1
             errors.append(f'{rel}:{line}: [E21] {name}.{method.group(1)} must guard hasMarkedText() or composing')
     return errors
@@ -1437,7 +1387,7 @@ def _hover_scroll_errors(rel: Path, source: str) -> list[str]:
     return errors
 
 
-_RUNTIME_SOURCES = ('App/Sources', 'Packages/KulaCore/Sources', 'MCPBridge/Sources')
+_RUNTIME_SOURCES = ('App/Sources', 'Packages/KulaCore/Sources')
 
 
 def check_swift_safety(root: Path) -> list[str]:
@@ -1796,7 +1746,6 @@ WAIT_UNTIL_EXIT_ALLOWLIST = {
     'Packages/KulaCore/Sources/ToolService/LocalAIProcess.swift',
     'Packages/KulaCore/Sources/ToolService/PluginProcess.swift',
     'Packages/KulaCore/Sources/ToolService/PluginWorker.swift',
-    'Packages/KulaCore/Sources/ToolService/SystemActionSupport.swift',
 }
 
 
@@ -2187,7 +2136,7 @@ def check_launcher_deep_links(root: Path) -> list[str]:
     exhaustive(_LINK_FILES[0], generation, targets)
     exhaustive(_LINK_FILES[0], block(links, r'static func classify\('), sources)
     exhaustive(_LINK_FILES[0], block(links, r'func commandLinkURL\('), [])
-    allowed_nil = {'settings', 'note', 'terminal', 'clipboard', 'window', 'chromeTab', 'menuItem',
+    allowed_nil = {'settings', 'terminal', 'clipboard', 'chromeTab', 'menuItem',
                    'menuPermission', 'contactPermission', 'calc', 'unit', 'tz', 'fx', 'calculatorHistory', 'colorHistory'}
     for group in re.findall(r'\bcase\s+((?:\.\w+\s*,\s*)*\.\w+)\s*:\s*(?:return\s+)?nil\b', generation):
         for name in set(re.findall(r'\.(\w+)', group)) - allowed_nil:
@@ -2252,18 +2201,17 @@ def check_launcher_deep_links(root: Path) -> list[str]:
         if url != r'asky://settings/\(tab.rawValue)':
             fail(_LINK_FILES[0], f'Use typed, round-tripped routes for {url}.')
     contracts = (
-        (0, links, ('asky://settings/\\(tab.rawValue)', 'AskyURLRoute.noteURL(id:', 'commandLink(for: result)?.url')),
+        (0, links, ('asky://settings/\\(tab.rawValue)', 'commandLink(for: result)?.url')),
         (2, actions, ('matches(.copyCommandLink)', 'matches(.launcherMore)', 'kind: .copyCommandLink(url)',
                       'if selectedCommandLinkURL != nil { return .menu }', 'guard selectedCommandLinkURL == url')),
         (3, kinds, ('components.host = kind.rawValue', 'AskyURLRoute.parse(url) == .success(.command(self))')),
         (4, parser, ('AskyCommandLink.Kind(rawValue: host)', '.command(AskyCommandLink(kind, id, query:',
-                     'case "settings":', 'case "note":')),
+                     'case "settings":')),
         (5, tests, ('@Test(arguments: AskyCommandLink.Kind.allCases)', 'AskyURLRoute.parse(url.absoluteString)',
-                    '@Test(arguments: AskyURLSettingsTab.allCases)', 'asky://settings/\\(tab.rawValue)', 'AskyURLRoute.noteURL(id: id)', '.success(.note(id: id))')),
+                    '@Test(arguments: AskyURLSettingsTab.allCases)', 'asky://settings/\\(tab.rawValue)')),
         (7, handler, ('case .command(let link):', 'commandDispatcher.open(link)', 'case .settings(let tab):',
-                      'tab.settingsTab', 'case .note(let id):', 'showNote(id: id)')),
+                      'tab.settingsTab')),
         (8, native, ('AppModel.searchCommands', 'KeywordCommand.builtIn', 'SettingsPageCommands.allTabs',
-                     'SystemActionCatalog.all', 'SystemSettingCatalog.all', 'WindowTilingCatalog.all',
                      'AskyURLRoute.parse(', 'dispatcher.resolve(', 'launcher-action-', 'Set(AskyCommandLink.Kind.allCases)')),
     )
     for index, code, tokens in contracts:
@@ -2331,14 +2279,12 @@ _MENU_MOVES = {
     'Launcher/QuicklinkApplicationPicker.swift': ('handleKey', 'next != highlighted'),
     'Settings/Components/SettingsChoiceMenu.swift': ('moveHighlight', 'nextPosition != currentPos'),
     'Settings/Components/SettingsMoreMenu.swift': ('moveHighlight', 'nextPosition != currentPos'),
-    'Notepad/NotepadModel.swift': ('moveListSelection', 'target != listSelectionIndex'),
 }
 _SCROLLING_MENU_ROWS = {
     'Launcher/LauncherTypeMenu.swift': 'LauncherTypeMenuOverlay',
     'Launcher/SnippetTagMenu.swift': 'LauncherTagMenuOverlay',
     'Launcher/QuicklinkApplicationPicker.swift': 'QuicklinkApplicationList',
     'Settings/Components/SettingsChoiceMenu.swift': 'SettingsChoiceMenuContent',
-    'Notepad/NotepadView.swift': 'NotepadPicker',
 }
 _MENU_FILES = set(_SCROLLING_MENU_ROWS) | set(_MORE_TYPES) | set(_MORE_KEYS) | set(_MENU_MOVES) | {'MenuSelectionNavigation.swift'}
 
@@ -2815,15 +2761,11 @@ _RULE_TARGETS = {
     'E39': _LAUNCHER_FORM,
     'E40': 'App/Tests/MoreActionsScrollRegression.swift ' + ' '.join(
         'App/Sources/' + name for name in sorted(_MENU_FILES)),
-    'E1': 'App/Sources Packages/KulaCore/Sources/DirectActions MCPBridge/Sources',
+    'E1': 'App/Sources Packages/KulaCore/Sources/DirectActions',
     'E3': 'App/Sources/Settings/Pages/Extensions',
     'E4': 'App/Sources/SurfaceWindow.swift App/Sources/Launcher',
     'E5': ('App/Sources/LauncherIconTile.swift App/Sources/LauncherFunctionIcon.swift '
-           'scripts/mingcute-icons.json App/Sources/MingCute.swift '
-           'Packages/KulaCore/Sources/ToolService/WindowTilingCommand.swift '
-           'Packages/KulaCore/Sources/ToolService/SystemActionCatalog.swift '
-           'Packages/KulaCore/Sources/ToolService/SystemSettingCatalog.swift '
-           'Packages/KulaCore/Sources/ToolService/WindowRoom.swift'),
+           'scripts/mingcute-icons.json App/Sources/MingCute.swift'),
     'E6': 'Casks/asky.rb',
     'E7': 'AGENTS.md README.md docs/development.md',
     'E8': 'Packages/KulaCore/Sources/Contracts/Resources',

@@ -2,7 +2,7 @@ import Foundation
 import LocalStore
 import ToolService
 
-/// Coordinates debounced bidirectional iCloud sync across Notepad, Snippets, Memory, and Whitelisted Settings.
+/// Coordinates debounced bidirectional iCloud sync across Snippets and Whitelisted Settings.
 /// Silently remains in local-only mode when disabled or when CloudKit entitlements are unavailable.
 public actor CloudSyncCoordinator {
     public let store: LocalStore
@@ -14,7 +14,6 @@ public actor CloudSyncCoordinator {
     private let entitlementChecker: any CloudSyncEntitlementChecking
     private let transport: any CloudSyncTransport
 
-    private let notepadAdapter: NotepadSyncAdapter
     private let snippetAdapter: SnippetSyncAdapter
     private let settingsAdapter: SettingsSyncAdapter
 
@@ -72,7 +71,6 @@ public actor CloudSyncCoordinator {
         self.containerID = containerID
         self.debounceNanoseconds = debounceNanoseconds
 
-        self.notepadAdapter = NotepadSyncAdapter(store: store, metadata: resolvedMetadata)
         self.snippetAdapter = SnippetSyncAdapter(store: store, metadata: resolvedMetadata)
         self.settingsAdapter = SettingsSyncAdapter(metadata: resolvedMetadata, bridge: settingsBridge)
 
@@ -329,14 +327,6 @@ public actor CloudSyncCoordinator {
         for _ in 0..<20 {
             let fetched = try await transport.fetchChanges(since: token)
 
-            if enabledDomains.contains(.notepad) {
-                let res = try notepadAdapter.applyRemoteChanges(
-                    changed: fetched.changedRecords,
-                    deleted: fetched.deletedRecords
-                )
-                let preservedConflicts = try notepadAdapter.preserveExternalConflictCopies(fetched.conflictRecords)
-                if res.applied || preservedConflicts { appliedDomains.insert(.notepad) }
-            }
             if enabledDomains.contains(.snippets) {
                 let res = try snippetAdapter.applyRemoteChanges(
                     changed: fetched.changedRecords,
@@ -366,11 +356,6 @@ public actor CloudSyncCoordinator {
         var saves: [CloudSyncRecord] = []
         var deletions: [CloudSyncRecordDeletion] = []
 
-        if enabledDomains.contains(.notepad) {
-            let part = try notepadAdapter.collectOutboundChanges()
-            saves.append(contentsOf: part.saves)
-            deletions.append(contentsOf: part.deletions)
-        }
         if enabledDomains.contains(.snippets) {
             let part = try snippetAdapter.collectOutboundChanges()
             saves.append(contentsOf: part.saves)
@@ -392,11 +377,6 @@ public actor CloudSyncCoordinator {
         var appliedDomains: Set<CloudSyncDomain> = []
         var needsFollowUp = false
 
-        if enabledDomains.contains(.notepad) {
-            let res = try notepadAdapter.handlePushResult(result)
-            if res.applied { appliedDomains.insert(.notepad) }
-            needsFollowUp = needsFollowUp || res.needsFollowUpPush
-        }
         if enabledDomains.contains(.snippets) {
             let res = try snippetAdapter.handlePushResult(result)
             if res.applied { appliedDomains.insert(.snippets) }

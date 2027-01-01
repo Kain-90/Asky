@@ -43,7 +43,7 @@ extension ScriptCommandsRegression {
             (.search, L10n.text("无匹配结果")), (.scripts, L10n.text("暂无快捷脚本")),
             (.scriptHistory, L10n.text("暂无脚本运行历史")), (.snippets, L10n.text("暂无文本片段", table: .launcher)),
             (.quicklinks, L10n.text("暂无快速链接", table: .launcher)), (.clipboard, L10n.text("暂无剪贴板历史")),
-            (.notepad, L10n.text("暂无笔记", table: .notepad)), (.calendar, L10n.text("暂无日程")),
+            (.calendar, L10n.text("暂无日程")),
             (.plugin, L10n.text("尚未安装插件", table: .plugins))
         ]
         precondition(samples.map { $0.0 } == LauncherIllustration.Symbol.allCases)
@@ -51,9 +51,12 @@ extension ScriptCommandsRegression {
             ForEach(0..<3) { row in
                 GridRow {
                     ForEach(0..<3) { column in
-                        let sample = samples[row * 3 + column]
-                        SearchEmptyState(title: sample.1, symbol: sample.0)
-                            .frame(width: 192, height: 160)
+                        Group {
+                            if row * 3 + column < samples.count {
+                                let sample = samples[row * 3 + column]
+                                SearchEmptyState(title: sample.1, symbol: sample.0)
+                            } else { Color.clear }
+                        }.frame(width: 192, height: 160)
                     }
                 }
             }

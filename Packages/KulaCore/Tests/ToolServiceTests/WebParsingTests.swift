@@ -3,35 +3,10 @@ import Testing
 @testable import ToolService
 
 @Suite struct WebParsingTests {
-    @Test func deepFallbackScoresParagraphsOnceAndKeepsDocumentOrder() {
-        let paragraph = String(repeating: "Visible paragraph with inline text. ", count: 8)
-        let body = String(repeating: "<div>", count: 100)
-            + "<section><p>\(paragraph)</p><p hidden>Hidden text</p></section>"
-            + String(repeating: "</div>", count: 100)
-        let links = String(repeating: "Other links ", count: 200)
-        let html = "<body><div><a href='/other'>\(links)</a></div>\(body)<div><p>Short</p></div></body>"
-        let page = WebHTMLMarkdownExtractor.extract(html: html, baseURL: "https://example.com")
-        #expect(page.markdown == paragraph.trimmingCharacters(in: .whitespaces))
-    }
-
-    @Test func mainSelectorsRankByPriorityThenNormalizedLengthThenDocumentOrder() {
-        let text = String(repeating: "a", count: 220)
-        let html = """
-        <body><main>\(text)\(text)</main><article>\(text)</article>
-        <div id="js_content">WeChat \(text)</div>
-        <div class="ltx_document">First<span> </span>\(text)</div>
-        <div class="ltx_page_main">Other     \(text)<span hidden>\(text)</span></div></body>
-        """
-        let page = WebHTMLMarkdownExtractor.extract(html: html, baseURL: "https://example.com")
-        #expect(page.markdown.contains("First"))
-        #expect(!page.markdown.contains("Other"))
-        #expect(!page.markdown.contains("WeChat"))
-    }
-
     @Test func charsetPrefersBOMThenStrongHeaderThenMetaOverDefaultLatin1() {
         let html = "<meta charset = 'utf-8'><title>文章</title>"
         let utf8 = Data(html.utf8)
-        #expect(WebLocalPageFetcher.decodeText(utf8, headerCharset: "iso-8859-1") == html)
+        #expect(WebHTMLCharset.decode(utf8, headerCharset: "iso-8859-1") == html)
         #expect(WebHTMLCharset.decode(Data([0xef, 0xbb, 0xbf]) + utf8, headerCharset: "gbk") == html)
         let utf16 = Data([0xff, 0xfe]) + Data([65, 0])
         #expect(WebHTMLCharset.decode(utf16, headerCharset: "utf-8") == "A")
@@ -40,7 +15,7 @@ import Testing
         #expect(WebHTMLCharset.decode(Data([0xd6, 0xd0, 0xce, 0xc4])) == "中文")
     }
 
-    @Test func graphAndMainEntitySupplyBothPreviewAndFullPageMetadata() {
+    @Test func graphAndMainEntitySupplyPreviewMetadata() {
         let body = String(repeating: "Longer text for a public article. ", count: 8)
         let html = """
         <html><head><script type="application/ld+json"><![CDATA[
@@ -51,38 +26,23 @@ import Testing
         ]]></script></head><body>Short</body></html>
         """
         let preview = ChatLinkService.metadata(in: html)
-        let page = WebHTMLMarkdownExtractor.extract(html: html, baseURL: "https://example.com")
         #expect(preview.title == "A & B")
-        #expect(preview.title == page.title)
         #expect(preview.publishedAt == "2026-01-02")
-        #expect(preview.publishedAt == page.publishedAt)
         #expect(preview.siteName == "Publisher")
         #expect(preview.description == "Summary")
         #expect(preview.image?.absoluteString == "https://example.com/cover.jpg")
-        #expect(page.coverImage == preview.image?.absoluteString)
-        #expect(page.author == "Ada, Lin")
         #expect(WebJSONLDMetadata.extract(in: html).authorAvatar == "https://example.com/ada.jpg")
-        #expect(page.markdown.contains("Longer text"))
     }
 
-    @Test func sharedChallengeMarkersAndLoginRedirects() async throws {
+    @Test func sharedChallengeMarkersAndLoginRedirects() {
         let content = String(repeating: "Unrelated content ", count: 100)
         for title in ["Log in to X", "Sina Visitor System", "当前环境异常，请稍候", "Checking your browser before accessing example.com"] {
             let preview = ChatLinkService.parseHTML("<title>\(title)</title>", base: nil, fallbackURL: nil)
             #expect(preview.isBlockedInterstitial)
-            #expect(WebHTMLMarkdownExtractor.looksBlockedOrThin(title: title, content: content))
         }
         let login = "https://passport.weibo.cn/login"
         let original = "https://weibo.com/12345/abc123"
         let html = "<title>Sign in</title><article>\(content)</article>"
-        let fetcher = WebLocalPageFetcher { _, _ in
-            LocalHTTPDownload(finalURL: login, status: 200, body: Data(html.utf8))
-        }
-        let result = try await fetcher.fetch(url: original)
-        guard case .fallbackNeeded(nil, _) = result else {
-            Issue.record("Login redirect supplied article content")
-            return
-        }
         #expect(ChatLinkService.parseHTML(html, base: URL(string: login), fallbackURL: URL(string: original)).isBlockedInterstitial)
         #expect(!WebInterstitial.isInterstitialURL(URL(string: login), original: URL(string: login)))
     }
@@ -110,9 +70,5 @@ import Testing
                      "2018-10-10T22:19:24.000+02:00"] {
             #expect(WebXClient.parseDate(date) == "2018-10-10T20:19:24Z")
         }
-    }
-
-    @Test func tokenizerPreservesWordBoundariesAndCJKOrder() {
-        #expect(WebObjectiveExtractor.tokenize("A Hi-Fi中文abc_d!😊GO") == ["hi-fi", "中", "文", "中文", "abc_d", "go"])
     }
 }

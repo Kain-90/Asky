@@ -4,8 +4,8 @@ import Router
 import ToolService
 
 enum KeywordOwner: Equatable {
-    case launcher(String), terminal, alias(UUID), quicklink(UUID), room(UUID)
-    case windowCommand(String), systemAction(String), systemSetting(String), settingsPage(String)
+    case launcher(String), terminal, alias(UUID), quicklink(UUID)
+    case settingsPage(String)
     case script(String), plugin(String), snippet(String?)
 }
 
@@ -39,26 +39,9 @@ struct CommandCoordinator {
         let alias = value.isEmpty ? nil : value
         switch owner {
         case .script(let id): app.preferences.scriptAliases[id] = alias
-        case .windowCommand(let id): app.preferences.windowCommandAliases[id] = alias
-        case .systemAction(let id): app.preferences.systemActionAliases[id] = alias
-        case .systemSetting(let id): app.preferences.systemSettingAliases[id] = alias
         case .settingsPage(let id): app.preferences.settingsPageAliases[id] = alias
         default: preconditionFailure("Expected a command alias")
         }
-        return .success(value)
-    }
-
-    func systemSettingAliasProblem(_ value: String, excluding id: SystemSettingID) -> String? {
-        validateKeyword(value, for: .systemSetting(id.rawValue))
-    }
-
-    func saveWindowRoomKeyword(_ raw: String, for roomID: UUID) -> Result<String, CommandValidationError> {
-        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let index = app.preferences.windowRooms.firstIndex(where: { $0.id == roomID }) else {
-            return .success("")
-        }
-        if let error = validateKeyword(value, for: .room(roomID)) { return .failure(.invalid(error)) }
-        app.preferences.windowRooms[index].keyword = value.isEmpty ? nil : value
         return .success(value)
     }
 

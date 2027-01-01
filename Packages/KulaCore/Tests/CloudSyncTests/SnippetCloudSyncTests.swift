@@ -35,7 +35,6 @@ struct SnippetCloudSyncTests {
 
         let prefs = CloudSyncPreferences(
             isEnabled: true,
-            syncNotepad: false,
             syncSnippets: true,
             syncSettings: false
         )

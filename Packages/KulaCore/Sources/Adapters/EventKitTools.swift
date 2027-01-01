@@ -8,9 +8,9 @@ import ToolService
 public final class EventKitBridge: @unchecked Sendable {
     private let eventStore = EKEventStore()
     private let accessLock = NSLock()
-    private var access = EventStoreAccessState()
+    private var wasAuthorized: Bool
     public init() {
-        _ = access.observe(calendar: calendarAuthorized, reminders: remindersAuthorized)
+        wasAuthorized = EKEventStore.authorizationStatus(for: .event) == .fullAccess
     }
 
     /// Settings may grant access using another store. Refresh this store before using any objects
@@ -18,7 +18,9 @@ public final class EventKitBridge: @unchecked Sendable {
     public var store: EKEventStore {
         accessLock.lock()
         defer { accessLock.unlock() }
-        if access.observe(calendar: calendarAuthorized, reminders: remindersAuthorized) {
+        let authorized = calendarAuthorized
+        if authorized != wasAuthorized {
+            wasAuthorized = authorized
             eventStore.reset()
         }
         return eventStore
@@ -41,14 +43,9 @@ public final class EventKitBridge: @unchecked Sendable {
     }
 
     public var calendarAuthorized: Bool { EKEventStore.authorizationStatus(for: .event) == .fullAccess }
-    public var remindersAuthorized: Bool { EKEventStore.authorizationStatus(for: .reminder) == .fullAccess }
 
     func requireCalendar() throws {
         guard calendarAuthorized else { throw ToolError(.permissionDenied, CoreLocalization.text("未获得日历完全访问权限")) }
-    }
-
-    func requireReminders() throws {
-        guard remindersAuthorized else { throw ToolError(.permissionDenied, CoreLocalization.text("未获得提醒事项访问权限")) }
     }
 
     /// Inclusive local calendar days (`yyyy-MM-dd`) covered by an event.
@@ -201,7 +198,7 @@ public struct CalendarListTool: ToolAdapter {
     public var definition: ToolDefinition {
         ToolDefinition(name: "calendar_list_calendars", summary: CoreLocalization.text("列出苹果日历中的实际日历名称、ID、账户、是否可写和系统默认日历；名称不代表其他应用"),
                        inputSchema: Args.schema([:], required: []), source: .calendar, effect: .read,
-                       confirmation: .never, externallyExposable: true)
+                       confirmation: .never)
     }
 
     public func execute(_ a: JSONValue) async throws -> AdapterOutput {
@@ -265,14 +262,14 @@ public struct CalendarSearchTool: ToolAdapter {
                                                  "query": Args.stringProp, "limit": Args.intProp,
                                                  "calendarIDs": ["type": "array", "items": Args.stringProp],
                                                  "includeNotes": ["type": "boolean"]], required: ["start", "end"]),
-                       source: .calendar, effect: .read, confirmation: .never, externallyExposable: true)
+                       source: .calendar, effect: .read, confirmation: .never)
     }
 
     public func execute(_ a: JSONValue) async throws -> AdapterOutput {
         try search(a, includeNotes: false, page: nil)
     }
 
-    // Keep event notes out of agent and external MCP results, even if explicitly requested.
+    // Only the launcher may read event notes.
     public func execute(_ a: JSONValue, requestID: String, origin: CallerOrigin) async throws -> AdapterOutput {
         let page = origin == .launcher ? a["descending"]?.boolValue.map {
             CalendarSearchPage(descending: $0, cursor: a["cursor"]?.stringValue)
@@ -330,8 +327,7 @@ public struct CalendarCreateTool: ToolAdapter {
                                                  "calendar": ["type": "string", "description": .string(CoreLocalization.text("日历 ID 或准确名称；先用 calendar_list_calendars 查询。缺省优先默认日历，否则仅在一个可写日历时自动选择"))],
                                                  "allowConflict": ["type": "boolean"]],
                                                 required: ["title", "start", "end"]),
-                       source: .calendar, effect: .write, writeKind: .create, confirmation: .createDirectOtherwiseConfirm,
-                       externallyExposable: true)
+                       source: .calendar, effect: .write, writeKind: .create, confirmation: .createDirectOtherwiseConfirm)
     }
 
     func calendar(_ a: JSONValue) throws -> EKCalendar {
@@ -396,7 +392,7 @@ public struct CalendarUpdateTool: ToolAdapter {
         ToolDefinition(name: "calendar_update_event", summary: CoreLocalization.text("修改已有日程（明确请求直接执行；重复日程须传 occurrence 指定场次，仅修改本次）"),
                        inputSchema: Args.schema(["id": Args.stringProp, "occurrence": occurrenceProp, "title": Args.stringProp,
                                                  "start": Args.isoDateProp, "end": Args.isoDateProp, "location": Args.stringProp], required: ["id"]),
-                       source: .calendar, effect: .write, writeKind: .modify, confirmation: .explicitDirectOtherwiseConfirm, externallyExposable: true)
+                       source: .calendar, effect: .write, writeKind: .modify, confirmation: .explicitDirectOtherwiseConfirm)
     }
 
     public func preview(_ a: JSONValue) async throws -> ConfirmationPreview {
@@ -463,7 +459,7 @@ public struct CalendarDeleteTool: ToolAdapter {
     public var definition: ToolDefinition {
         ToolDefinition(name: "calendar_delete_event", summary: CoreLocalization.text("删除日程（需用户确认；重复日程须传 occurrence 指定场次，仅删除本次）"),
                        inputSchema: Args.schema(["id": Args.stringProp, "occurrence": occurrenceProp], required: ["id"]),
-                       source: .calendar, effect: .write, writeKind: .delete, confirmation: .always, externallyExposable: true)
+                       source: .calendar, effect: .write, writeKind: .delete, confirmation: .always)
     }
 
     public func preview(_ a: JSONValue) async throws -> ConfirmationPreview {
@@ -490,100 +486,5 @@ public struct CalendarDeleteTool: ToolAdapter {
         // Deleting one occurrence leaves the series in place, so only that occurrence proves the delete.
         guard ek.occurrenceIsGone(id: id, occurrence: try? occurrenceArgument(a)) else { return nil }
         return ["deleted": .string(id), "verified": true]
-    }
-}
-
-// MARK: Reminders
-
-public struct RemindersListTool: ToolAdapter {
-    let ek: EventKitBridge
-    public init(_ ek: EventKitBridge) { self.ek = ek }
-
-    public var definition: ToolDefinition {
-        ToolDefinition(name: "reminders_list", summary: CoreLocalization.text("列出未完成的提醒事项"),
-                       inputSchema: Args.schema(["limit": Args.intProp], required: []),
-                       source: .reminders, effect: .read, confirmation: .never, externallyExposable: true)
-    }
-
-    public func execute(_ a: JSONValue) async throws -> AdapterOutput {
-        try ek.requireReminders()
-        let limit = Args.int(a["limit"], default: 50, max: 200)
-        _ = try ek.calendars(for: .reminder)
-        let pred = ek.store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: nil)
-        let items: [JSONValue] = try await withCheckedThrowingContinuation { cont in
-            // EventKit invokes this completion handler on a background queue; @Sendable keeps it nonisolated.
-            ek.store.fetchReminders(matching: pred) { @Sendable rs in
-                guard let rs else {
-                    cont.resume(throwing: ToolError(.adapterFailure, CoreLocalization.text("系统提醒事项读取失败，不能据此判断没有提醒事项。请重新打开 Asky 后重试。")))
-                    return
-                }
-                cont.resume(returning: rs.prefix(limit).map { r in
-                    var o: [String: JSONValue] = ["id": .string(r.calendarItemIdentifier), "title": .string(r.title ?? ""),
-                                                  "list": .string(r.calendar?.title ?? "")]
-                    if let d = r.dueDateComponents?.date { o["due"] = .string(Args.iso(d)) }
-                    return .object(o)
-                })
-            }
-        }
-        return AdapterOutput(output: .array(items))
-    }
-}
-
-public struct RemindersCreateTool: ToolAdapter {
-    let ek: EventKitBridge
-    public init(_ ek: EventKitBridge) { self.ek = ek }
-
-    public var definition: ToolDefinition {
-        ToolDefinition(name: "reminders_create", summary: CoreLocalization.text("新建提醒事项"),
-                       inputSchema: Args.schema(["title": Args.stringProp, "due": Args.isoDateProp, "notes": Args.stringProp],
-                                                required: ["title"]),
-                       source: .reminders, effect: .write, writeKind: .create, confirmation: .createDirectOtherwiseConfirm,
-                       externallyExposable: true)
-    }
-
-    public func preview(_ a: JSONValue) async throws -> ConfirmationPreview {
-        try ek.requireReminders()
-        _ = try ek.calendars(for: .reminder)
-        guard let cal = ek.store.defaultCalendarForNewReminders(), cal.allowsContentModifications else {
-            throw ToolError(.targetReadOnly, CoreLocalization.text("默认提醒列表不可写"))
-        }
-        var changes = ["新建提醒「\(try Args.requiredString(a, "title"))」"]
-        if let d = Args.date(a["due"]) { changes.append("到期：\(Args.iso(d))") }
-        return ConfirmationPreview(target: "提醒列表「\(cal.title)」", changes: changes)
-    }
-
-    public func execute(_ a: JSONValue) async throws -> AdapterOutput {
-        _ = try await preview(a)
-        let r = EKReminder(eventStore: ek.store)
-        r.title = try Args.requiredString(a, "title")
-        r.notes = a["notes"]?.stringValue
-        r.calendar = ek.store.defaultCalendarForNewReminders()
-        if let d = Args.date(a["due"]) {
-            r.dueDateComponents = Calendar.current.dateComponents(in: .current, from: d)
-            r.addAlarm(EKAlarm(absoluteDate: d))
-        }
-        do { try ek.store.save(r, commit: true) } catch {
-            throw ToolError(.adapterFailure, CoreLocalization.format("保存提醒失败：%@", String(describing: error.localizedDescription)))
-        }
-        var out: [String: JSONValue] = [
-            "id": .string(r.calendarItemIdentifier),
-            "title": .string(r.title ?? ""),
-            "list": .string(r.calendar?.title ?? ""),
-        ]
-        if let d = r.dueDateComponents?.date { out["due"] = .string(Args.iso(d)) }
-        return AdapterOutput(output: .object(out),
-                             targets: [TargetRef(kind: "reminder", identifier: r.calendarItemIdentifier)])
-    }
-
-    public func readback(_ a: JSONValue, output: AdapterOutput?) async -> JSONValue? {
-        guard let id = output?.targets.first?.identifier, let item = ek.store.calendarItem(withIdentifier: id) as? EKReminder else { return nil }
-        var out: [String: JSONValue] = [
-            "id": .string(id),
-            "title": .string(item.title ?? ""),
-            "completed": .bool(item.isCompleted),
-            "list": .string(item.calendar?.title ?? ""),
-        ]
-        if let d = item.dueDateComponents?.date { out["due"] = .string(Args.iso(d)) }
-        return .object(out)
     }
 }

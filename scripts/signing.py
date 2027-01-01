@@ -27,10 +27,9 @@ def sign_bundle(app, identity=DEFAULT_IDENTITY):
     timestamp = '--timestamp' if name.startswith('Developer ID Application:') else '--timestamp=none'
     repo = Path(__file__).resolve().parent.parent
     sign = ['codesign', '--force', '--sign', identity, timestamp, '--options', 'runtime']
-    for executable_name in ('asky-mcp', 'kulahere-mcp', 'asky-ocr'):
-        executable = app / 'Contents/MacOS' / executable_name
-        if executable.exists() and not executable.is_symlink():
-            subprocess.run([*sign, str(executable)], check=True)
+    executable = app / 'Contents/MacOS/asky-ocr'
+    if executable.exists() and not executable.is_symlink():
+        subprocess.run([*sign, str(executable)], check=True)
     # Xcode can add get-task-allow even to Release builds. Seal the sandboxed service first.
     runtime = app / PLUGIN_RUNTIME
     if runtime.is_symlink():

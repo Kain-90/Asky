@@ -4,7 +4,7 @@ import Theme
 /// A tilted miniature and a raised detail, drawn in the launcher's 120 × 84 pt space.
 struct LauncherIllustration: View {
     enum Symbol: CaseIterable {
-        case search, scripts, scriptHistory, snippets, quicklinks, clipboard, notepad, calendar, plugin
+        case search, scripts, scriptHistory, snippets, quicklinks, clipboard, calendar, plugin
     }
 
     let symbol: Symbol
@@ -142,20 +142,6 @@ struct LauncherIllustration: View {
             .overlay(alignment: .top) {
                 bar(24, 10, opacity: 0.48).overlay(bar(12, 2, opacity: 0.42)).offset(y: -4)
             }.offset(x: -6)
-        case .notepad:
-            sheet(56, 60, radius: 7).overlay {
-                VStack(alignment: .leading, spacing: 6) {
-                    bar(22, 4, opacity: 0.45)
-                    ForEach(0..<4) { _ in bar(35, 1.5) }
-                }.offset(x: 2)
-            }
-            .overlay(alignment: .leading) {
-                VStack(spacing: 7) {
-                    ForEach(0..<5) { _ in
-                        bar(10, 3.5, opacity: 0.53).overlay(bar(8, 1, opacity: 0.13))
-                    }
-                }.offset(x: -4)
-            }
         case .calendar:
             sheet(66, 54).overlay {
                 VStack(spacing: 6) {
@@ -262,20 +248,6 @@ struct LauncherIllustration: View {
                     }.fill(outline)
                 }
                 .rotationEffect(.degrees(12)).offset(x: -7)
-        case .notepad:
-            let ribbon = Path { path in
-                path.move(to: .init(x: 0, y: 3))
-                path.addQuadCurve(to: .init(x: 3, y: 0), control: .zero)
-                path.addLine(to: .init(x: 21, y: 0))
-                path.addQuadCurve(to: .init(x: 24, y: 3), control: .init(x: 24, y: 0))
-                path.addLine(to: .init(x: 24, y: 36))
-                path.addLine(to: .init(x: 12, y: 27))
-                path.addLine(to: .init(x: 0, y: 36))
-                path.closeSubpath()
-            }
-            raised(ribbon).frame(width: 24, height: 37)
-                .overlay(bar(10, 3, opacity: 0.42).offset(y: -10))
-                .rotationEffect(.degrees(11)).offset(x: -5)
         case .calendar:
             raised(Circle()).frame(width: 33, height: 33)
                 .overlay {

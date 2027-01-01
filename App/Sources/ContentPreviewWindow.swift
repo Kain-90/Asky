@@ -920,8 +920,7 @@ struct PreviewActionBar: View {
         Button { perform(.previewExpand) } label: {
             LauncherActionLabel(
                 title: state.isExpanded ? "还原窗口" : "全屏",
-                shortcut: shortcut,
-                tableName: state.isExpanded ? "Localizable" : "WindowManagement"
+                shortcut: shortcut
             )
         }
         .buttonStyle(LauncherActionButtonStyle())
