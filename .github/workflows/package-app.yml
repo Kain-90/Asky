@@ -1,0 +1,93 @@
+name: Package app
+
+# Builds an installable Asky.app for Macs that cannot run Xcode 27. Apart from build.yml, so an
+# installer never waits for the test suites. Install it with scripts/install-cloud-build.sh.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
+  workflow_dispatch:
+  pull_request:
+    paths: [.github/workflows/package-app.yml, scripts/install-cloud-build.sh, project.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      - name: Release build
+        run: |
+          xcodegen generate
+          xcodebuild -project Asky.xcodeproj -scheme Asky -configuration Release -derivedDataPath "$RUNNER_TEMP/dd" \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/build.log" 2>&1 \
+            || { grep -E 'error:' "$RUNNER_TEMP/build.log" | sort -u | head -60; tail -40 "$RUNNER_TEMP/build.log"; exit 1; }
+      - name: Bundle
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/Asky.app"; plist="$app/Contents/Info.plist"
+          ditto "$RUNNER_TEMP/dd/Build/Products/Release/Asky.app" "$app"
+          cp LICENSE "$app/Contents/Resources/LICENSE"
+          plutil -replace CFBundleShortVersionString -string "$(sed -n 's/^  version "\(.*\)"/\1/p' Casks/asky.rb)" "$plist"
+          plutil -replace CFBundleVersion -string "$GITHUB_RUN_NUMBER" "$plist"
+          plutil -replace KHReleaseCommit -string "$(git rev-parse HEAD)" "$plist"
+          # Its presence, even empty, turns off the updater, which would install upstream's release over this one.
+          plutil -replace KHSourceRoot -string "" "$plist"
+          # Ad-hoc: no certificate belongs in a public repository. The install script signs again on the Mac
+          # and keeps the entitlements set here.
+          sign() { codesign --force --sign - --timestamp=none --options runtime "$@"; }
+          sign "$app/Contents/MacOS/asky-ocr"
+          sign --entitlements PluginService/Runtime.entitlements "$app/Contents/XPCServices/AskyPluginRuntime.xpc"
+          sign --entitlements App/Asky.entitlements "$app"
+          codesign --verify --deep --strict "$app"
+          [ "$(plutil -extract LSMinimumSystemVersion raw "$plist")" = 14.0 ]
+          for file in "$app"/Contents/MacOS/{Asky,asky-ocr} "$app"/Contents/XPCServices/*/Contents/MacOS/*; do
+            vtool -show-build "$file" | grep -q 'minos 14.0' || { echo "::error::$file does not support macOS 14"; exit 1; }
+          done
+          mkdir out
+          ditto -c -k --sequesterRsrc --keepParent "$app" out/Asky.zip
+          (cd out && shasum -a 256 Asky.zip | tee Asky.zip.sha256)
+      - uses: actions/upload-artifact@v4
+        with: { name: asky-app, path: out, retention-days: 30 }
+      # Two different builds must end up with the same signing requirement, or macOS drops the app's permissions.
+      - name: Try the install script
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          printf '[req]\ndistinguished_name=dn\nx509_extensions=ext\nprompt=no\n[dn]\nCN=Asky Local Signing\n[ext]\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=codeSigning\n' > cert.cnf
+          /usr/bin/openssl req -new -x509 -newkey rsa:2048 -nodes -days 2 -config cert.cnf -keyout key.pem -out cert.pem
+          /usr/bin/openssl pkcs12 -export -inkey key.pem -in cert.pem -out id.p12 -passout pass:test \
+            -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1
+          security create-keychain -p test test.keychain
+          security unlock-keychain -p test test.keychain
+          security list-keychains -d user -s test.keychain login.keychain
+          security import id.p12 -k test.keychain -P test -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k test test.keychain > /dev/null
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain cert.pem
+          requirement() { codesign -d -r- /Applications/Asky.app 2>/dev/null; }
+          install="$GITHUB_WORKSPACE/scripts/install-cloud-build.sh"
+          "$install" "$GITHUB_WORKSPACE/out/Asky.zip"
+          first="$(requirement)"
+          plutil -replace CFBundleVersion -string 999999 Asky.app/Contents/Info.plist
+          codesign --force --sign - --options runtime --preserve-metadata=entitlements Asky.app
+          ditto -c -k --sequesterRsrc --keepParent Asky.app second.zip
+          "$install" second.zip | tee second.log
+          [ "$(plutil -extract CFBundleVersion raw /Applications/Asky.app/Contents/Info.plist)" = 999999 ]
+          echo "$first"; [ -n "$first" ] && [ "$first" = "$(requirement)" ]
+          ! grep -q tccutil second.log
+          codesign -d --entitlements - /Applications/Asky.app 2>/dev/null | grep -q automation.apple-events
+          codesign -d --entitlements - /Applications/Asky.app/Contents/XPCServices/AskyPluginRuntime.xpc 2>/dev/null | grep -q app-sandbox
+          sleep 10; pgrep -f '^/Applications/Asky.app/Contents/MacOS/Asky'

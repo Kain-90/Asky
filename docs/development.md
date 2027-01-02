@@ -5,6 +5,16 @@
 <a id="中文"></a>
 ## 中文
 
+### 不用 Xcode 27 安装
+
+合并到 `main` 后，GitHub 会编译一份支持 macOS 14 的 Asky（`Package app`）。在 Mac 上装好并登录 GitHub 命令行工具后，运行：
+
+```sh
+gh api repos/Kain-90/Asky/contents/scripts/install-cloud-build.sh -H "Accept: application/vnd.github.raw" | bash
+```
+
+脚本会下载最新的编译结果，用你钥匙串里的签名证书重新签名，再替换并打开 `/Applications/Asky.app`。每次都用同一张证书，系统权限才会保留；换证书后要重新授权一次。要试某个分支，在 Actions 页面手动运行 `Package app`，再把运行编号作为参数传给脚本。
+
 ### 回归检查
 
 以下命令均从仓库根目录运行。日常变更可先执行一键检查脚本：
@@ -180,6 +190,16 @@ Release 和 Debug 均在全新安装首次启动时展示五步引导。创建 `
 
 <a id="english"></a>
 ## English
+
+### Install without Xcode 27
+
+After a merge to `main`, GitHub builds an Asky that supports macOS 14 (`Package app`). With the GitHub CLI installed and signed in, run:
+
+```sh
+gh api repos/Kain-90/Asky/contents/scripts/install-cloud-build.sh -H "Accept: application/vnd.github.raw" | bash
+```
+
+The script downloads the latest build, signs it with the certificate in your keychain, then replaces and opens `/Applications/Asky.app`. Keep using the same certificate so macOS keeps the app's permissions. To try a branch, run `Package app` by hand from the Actions page and pass its run number to the script.
 
 ### Regression Checks
 
