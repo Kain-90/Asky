@@ -91,6 +91,22 @@ private enum LauncherNumberKeysRegression {
         return view.subviews.lazy.compactMap { scrollView(in: $0) }.first
     }
 
+    /// A new selection brings its row into view on the next update, so let that settle before scrolling by hand.
+    static func scrollList(in view: NSView, to offset: CGFloat, _ keys: RowNumberKeys, line: Int = #line) async throws {
+        try await Task.sleep(for: .milliseconds(400))
+        view.layoutSubtreeIfNeeded()
+        guard let scroll = scrollView(in: view) else { throw CocoaError(.coderValueNotFound) }
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: offset))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        for _ in 0..<40 where abs(keys.viewport.offset - offset) >= 1 {
+            try await Task.sleep(for: .milliseconds(50))
+            view.layoutSubtreeIfNeeded()
+        }
+        try require(abs(keys.viewport.offset - offset) < 1,
+                    "the list must report its scroll to \(offset): \(keys.viewport), clip \(scroll.contentView.bounds), "
+                    + "document \(scroll.documentView?.frame ?? .zero)", line: line)
+    }
+
     static func picture(_ view: NSView, _ name: String) throws -> Data {
         view.layoutSubtreeIfNeeded()
         guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { throw CocoaError(.fileWriteUnknown) }
@@ -169,11 +185,7 @@ private enum LauncherNumberKeysRegression {
                     "only ⌘ with a digit is a row number")
         panel.sendEvent(flags([]))
 
-        // Selecting a visible row above leaves the list at rest; scroll it by hand.
-        guard let scroll = scrollView(in: view) else { throw CocoaError(.coderValueNotFound) }
-        scroll.contentView.scroll(to: NSPoint(x: 0, y: 100))
-        scroll.reflectScrolledClipView(scroll.contentView)
-        try await wait("scroll") { abs(keys.viewport.offset - 100) < 1 }
+        try await scrollList(in: view, to: 100, keys)
         panel.sendEvent(flags(.command))
         try await wait("labels after scrolling") { !keys.numbers.isEmpty }
         guard let first = keys.numbers.first(where: { $0.value == 1 })?.key, let position = drawn.firstIndex(of: first)
@@ -203,9 +215,7 @@ private enum LauncherNumberKeysRegression {
         }
         model.inputText = command.2
         try await wait("command") { model.results.first?.target == TargetRef(kind: "search-command", identifier: command.0) }
-        scroll.contentView.scroll(to: .zero)
-        scroll.reflectScrolledClipView(scroll.contentView)
-        try await wait("top") { keys.viewport.offset < 1 }
+        try await scrollList(in: view, to: 0, keys)
         try require(model.handleActionKey(key(18)) && model.hasScope, "⌘1 must run the first result")
         try require(!panel.isVisible && !NSApp.isActive, "the suite must stay offscreen")
     }
