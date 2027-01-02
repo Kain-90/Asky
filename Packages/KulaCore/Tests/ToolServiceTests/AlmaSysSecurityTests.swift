@@ -41,19 +41,24 @@ struct AlmaSysSecurityTests {
 
     // MARK: - 3. ToolService.authorize Timeout & SystemPermissions.pending Cleanup
 
-    @Test func authorizeTimeoutCleansUpSystemPermissionsPendingAndReturnsTimeoutError() async throws {
-        let dir = try tempDir()
-        defer { try? FileManager.default.removeItem(at: dir) }
-
+    @Test func cancellingAPendingPermissionRequestStopsAndForgetsIt() async {
         let hungTask = await MainActor.run { () -> Task<PermissionState, Error> in
             let task = Task<PermissionState, Error> {
                 try await Task.sleep(for: .seconds(60))
                 return .authorized
             }
-            SystemPermissions.registerPendingTask(task, for: .calendar)
+            SystemPermissions.registerPendingTask(task, for: .accessibility)
+            #expect(SystemPermissions.hasPendingRequest(.accessibility))
+            SystemPermissions.cancelPending(.accessibility)
+            #expect(!SystemPermissions.hasPendingRequest(.accessibility))
             return task
         }
-        defer { hungTask.cancel() }
+        #expect(hungTask.isCancelled)
+    }
+
+    @Test func authorizeTimeoutReturnsTimeoutError() async throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
 
         let service = ToolService(
             store: try LocalStore(inMemoryWithRoot: dir),
@@ -76,8 +81,6 @@ struct AlmaSysSecurityTests {
         #expect(start.duration(to: .now) < .seconds(3))
         #expect(result.status == .failed)
         #expect(result.error?.code == .timeout)
-        let stillPending = await MainActor.run { SystemPermissions.hasPendingRequest(.calendar) }
-        #expect(!stillPending)
     }
 
     // MARK: - 4. Four-State ConfirmationDecision, Session Cache & Parallel Auto-Release

@@ -24,9 +24,7 @@ extension LauncherModel {
         }
 
         let revision = inputRevision
-        func stillCurrent() -> Bool {
-            isCurrentAction(revision) && (result.map { isPermitted($0) && results.contains($0) } ?? true)
-        }
+        func stillCurrent() -> Bool { isCurrentAction(revision) }
         Task {
             let application = await resolveWebBrowser(id)
             guard stillCurrent() else { return }

@@ -7,6 +7,7 @@ enum LauncherQuickPreview {
     case file(PreviewFile, label: String)
     case markdown(text: String, directory: URL, title: String, copyText: String)
     case text(text: String, title: String, copyText: String, transient: Bool = false)
+    case color(ScreenColor, title: String, copyText: String)
     case calculation(expression: String, answer: String, title: String)
 
     static func plugin(page: PluginPage, item: PluginPage.Item?) -> Self? {

@@ -162,6 +162,9 @@ final class ContentPreviewWindow: NSWindowController, NSWindowDelegate {
             chromeState.configure(title: title, text: copy)
             chromeState.transientCopy = transient
             install(PreviewWrappedText(text: text, transientCopy: transient), title: title, in: panel)
+        case .color(let color, let title, let copy):
+            chromeState.configure(title: title, text: copy)
+            install(PreviewColorCardView(color: color), title: title, in: panel)
         case .calculation(let expression, let answer, let title):
             chromeState.configure(title: title, text: answer)
             install(PreviewCalculationCardView(expression: expression, answer: answer), title: title, in: panel)
