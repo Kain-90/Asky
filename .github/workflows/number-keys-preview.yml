@@ -1,6 +1,6 @@
-name: Number keys preview
+name: Build
 
-# Scratch branch only: builds the app, runs the related suites and keeps the pictures they draw.
+# Scratch branch only, named like build.yml so that the retry workflow also asks again for it: builds the app, runs the related suites and keeps the pictures they draw.
 on:
   push:
     branches: [number-keys-preview]
