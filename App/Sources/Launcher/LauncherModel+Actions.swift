@@ -7,7 +7,6 @@ enum LauncherQuickPreview {
     case file(PreviewFile, label: String)
     case markdown(text: String, directory: URL, title: String, copyText: String)
     case text(text: String, title: String, copyText: String, transient: Bool = false)
-    case color(ScreenColor, title: String, copyText: String)
     case calculation(expression: String, answer: String, title: String)
 
     static func plugin(page: PluginPage, item: PluginPage.Item?) -> Self? {
@@ -90,43 +89,9 @@ extension LauncherModel {
                 return false
             }
         }
-        if Self.createContactShortcut.matches(event), let action = createContactAction {
-            if !event.isARepeat { performLauncherAction(action) }
-            return true
-        }
-        if let result = selectedActionResult, result.contact != nil {
-            if Self.editContactShortcut.matches(event) {
-                if !event.isARepeat { editContact(result) }
-                return true
-            }
-            if Self.deleteContactShortcut.matches(event) {
-                if !event.isARepeat { deleteContact(result) }
-                return true
-            }
-        }
-        if filter == .scriptHistory, let operation = ScriptRunOperation.allCases.first(where: { $0.shortcut?.matches(event) == true }) {
-            if operation == .copy, ((NSApp.keyWindow?.firstResponder as? NSTextView)?.selectedRange().length ?? 0) > 0 { return false }
-            if !event.isARepeat { performScriptRunOperation(operation) }
-            return true
-        }
-        if selectedActionResult?.target.kind == "script" || filter == .scriptSearch,
-           let operation = scriptOperations.first(where: { $0.shortcut.matches(event) }),
-           operation == .create || operation == .history || selectedScript != nil {
-            if !event.isARepeat { performLauncherAction(operation.action) }
-            return true
-        }
-        if let operation = snippetOperations.first(where: { $0.shortcut.matches(event) }),
-           selectedActionResult?.target.kind == "snippet" || filter == .snippets {
-            if !event.isARepeat { performSnippetOperation(operation) }
-            return true
-        }
         if handleApplicationActionShortcut(event) { return true }
         if matches(.copyFile),
            ((NSApp.keyWindow?.firstResponder as? NSTextView)?.selectedRange().length ?? 0) == 0 {
-            if let result = selectedActionResult, let action = historyCopyAction(for: result) {
-                if !event.isARepeat { performLauncherAction(action) }
-                return true
-            }
             if copySelectedFile() { return true }
         }
         if matches(.copyName), copySelectedFileName() { return true }
@@ -167,7 +132,7 @@ extension LauncherModel {
     var hasStaleResults: Bool { publishedRevision != inputRevision }
 
     var selectedActionResult: SearchResult? {
-        guard calendarBrowser == nil, !hasStaleResults, terminal == nil, results.indices.contains(selection) else { return nil }
+        guard !hasStaleResults, results.indices.contains(selection) else { return nil }
         return results[selection]
     }
 
@@ -181,38 +146,22 @@ extension LauncherModel {
     /// Only offer a prefilled draft for a settled, empty browser search.
     var emptyCreationQuery: String? {
         guard results.isEmpty, !isSearching, !hasStaleResults, status == nil, activeForm == nil,
-              scriptScope == nil, quicklinkScope == nil,
-              [.scriptSearch, .snippets, .quickLinks].contains(filter) else { return nil }
+              quicklinkScope == nil, filter == .quickLinks else { return nil }
         let query = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
         return query.isEmpty ? nil : query
     }
 
     var emptyCreationAction: LauncherAction? {
         guard emptyCreationQuery != nil else { return nil }
-        let action: LauncherAction
-        switch filter {
-        case .scriptSearch where scriptOperations.contains(.create): action = ScriptOperation.create.action
-        case .snippets where app.preferences.snippetsEnabled: action = SnippetOperation.create.action
-        case .quickLinks: action = createQuicklinkAction(primary: true)
-        default: return nil
-        }
+        let action = createQuicklinkAction(primary: true)
         return LauncherAction(title: "新建", icon: "plus", actionIcon: action.actionIcon,
                               shortcut: actionPreferences.shortcut(.execute).label, kind: action.kind)
     }
 
     var primaryLauncherAction: LauncherAction? {
-        if calendarBrowser != nil { return openCalendarAction }
         if let pluginUI { return pluginUI.launcherAction(0) }
         if let emptyCreationAction { return emptyCreationAction }
         if filter == .quickLinks && results.isEmpty { return createQuicklinkAction(primary: true) }
-        if filter == .scriptHistory {
-            guard selectedRunScript != nil else { return nil }
-            return ScriptRunOperation.rerun.action(primary: actionPreferences.shortcut(.execute).label)
-        }
-        if filter == .scriptSearch && results.isEmpty && scriptOperations.contains(.create) {
-            return ScriptOperation.create.action
-        }
-        if filter == .snippets && results.isEmpty { return SnippetOperation.create.action }
         guard let result = selectedActionResult, let action = result.primaryAction else { return nil }
         if QuitAskyCommand.isResult(result) {
             return LauncherAction(title: "退出 Asky", icon: "power", actionIcon: .command(.quit),
@@ -238,24 +187,10 @@ extension LauncherModel {
             return LauncherAction(title: "搜索文件", icon: "folder", actionIcon: .command(.files),
                                   shortcut: actionPreferences.shortcut(.execute).label, kind: .result(action))
         }
-        if result.target.kind == "tab-search" {
-            return LauncherAction(title: "搜索开启的标签页", icon: "globe", actionIcon: .command(.tabs),
-                                  shortcut: actionPreferences.shortcut(.execute).label, kind: .result(action))
-        }
-        if result.target.kind == Self.browserHistorySearchKind {
-            return LauncherAction(title: "搜索浏览器历史记录", icon: "arrow.counterclockwise", actionIcon: .command(.browserHistory),
-                                  shortcut: actionPreferences.shortcut(.execute).label, kind: .result(action))
-        }
-        if result.target.kind == Self.bookmarkSearchKind {
-            return LauncherAction(title: "搜索书签", icon: "bookmark", actionIcon: .command(.bookmark),
-                                  shortcut: actionPreferences.shortcut(.execute).label, kind: .result(action))
-        }
         return LauncherAction(
             action: action,
             source: result.source,
             targetIdentifier: result.target.identifier,
-            browser: SearchBrowser.source(for: result),
-            terminalBundleID: terminalApplication.rawValue,
             shortcut: actionPreferences.shortcut(.execute).label
         )
     }
@@ -280,7 +215,7 @@ extension LauncherModel {
     }
 
     var quickPreviewPayload: LauncherQuickPreview? {
-        guard activeForm == nil, terminal == nil, calendarBrowser == nil else { return nil }
+        guard activeForm == nil else { return nil }
         if let session = pluginUI {
             guard let page = session.page else { return nil }
             let item = session.rows.indices.contains(selection) ? session.rows[selection] : nil
@@ -294,17 +229,11 @@ extension LauncherModel {
             let target = result.subtitle.isEmpty ? link.template : result.subtitle
             return .text(text: target, title: result.title.isEmpty ? link.name : result.title, copyText: target)
         }
-        if result.source == .bookmark || result.source == .browserHistory || result.source == .link {
+        if result.source == .link {
             let target = result.target.identifier
             guard isPermitted(result), let url = URL(string: target), url.scheme != nil else { return nil }
             return .text(text: target, title: result.title.isEmpty ? (url.host ?? target) : result.title,
-                         copyText: target, transient: result.source == .browserHistory)
-        }
-        if let snippet = selectedSnippet {
-            return .text(text: snippet.content, title: snippet.name, copyText: snippet.content)
-        }
-        if let entry = colorEntry(for: result) {
-            return .color(entry.color, title: L10n.text("颜色", table: .clipboard), copyText: result.title)
+                         copyText: target)
         }
         if result.target.kind == "calculator-history", case .copy(let value) = result.primaryAction {
             return .calculation(expression: result.title, answer: value, title: L10n.text("计算结果"))
@@ -328,39 +257,24 @@ extension LauncherModel {
     /// Determine the footer without resolving files, running apps, or menu icons.
     /// A single action is shown directly, so only those rows need its full label.
     var secondaryActionPresentation: SecondaryActionPresentation {
-        if let calendarBrowser {
-            return app.isSearchCommandEnabled(CalendarCommand.create.rawValue)
-                || (app.isSearchCommandEnabled(calendarBrowser.command.rawValue) && calendarBrowser.selectedEvent != nil)
-                ? .menu : .none
-        }
         if let pluginUI {
             if selectedCommandLinkURL != nil { return .menu }
             if pluginUI.actions.count > 2 { return .menu }
             return pluginUI.launcherAction(1).map(SecondaryActionPresentation.direct) ?? .none
         }
-        guard let result = selectedActionResult, result.primaryAction != nil else {
-            return emptySelectionAction.map(SecondaryActionPresentation.direct) ?? .none
-        }
+        guard let result = selectedActionResult, result.primaryAction != nil else { return .none }
         let kind = result.target.kind
-        if ApplicationsLauncherDomain.isApplicationResult(result) || result.contact != nil ||
-            Self.isQuicklinkKind(kind) || kind == "calculator-history" || kind == "snippet" ||
+        if ApplicationsLauncherDomain.isApplicationResult(result) ||
+            Self.isQuicklinkKind(kind) || kind == "calculator-history" ||
             builtInCommandIDs[result.id] != nil ||
-            selectedCalculationAnswer != nil || kind == "color-history" ||
+            selectedCalculationAnswer != nil ||
             (result.source == .file && result.actions.contains(.revealInFinder)) {
             return .menu
-        }
-        if result.source == .browserHistory && kind != Self.browserHistorySearchKind {
-            return historyCopyAction(for: result).map(SecondaryActionPresentation.direct) ?? .none
         }
         if result.actions.count > 2 || selectedCommandLinkURL != nil { return .menu }
         let actions = additionalActions(for: result, startingWith: standardResultActions(for: result))
         guard let first = actions.first else { return .none }
         return actions.count == 1 ? .direct(first) : .menu
-    }
-
-    private var emptySelectionAction: LauncherAction? {
-        if filter == .scriptSearch, scriptOperations.contains(.history) { return ScriptOperation.history.action }
-        return createContactAction
     }
 
     var selectedCommandLinkURL: URL? {
@@ -376,26 +290,17 @@ extension LauncherModel {
     }
 
     var secondaryActions: [LauncherAction] {
-        if let calendarBrowser { return calendarActions(calendarBrowser) }
         if let pluginUI {
             var actions = pluginUI.actions.indices.dropFirst().compactMap { pluginUI.launcherAction($0) }
             if let url = selectedCommandLinkURL { actions.append(linkAction(url)) }
             return actions
         }
-        guard let result = selectedActionResult, result.primaryAction != nil else {
-            return emptySelectionAction.map { [$0] } ?? []
-        }
+        guard let result = selectedActionResult, result.primaryAction != nil else { return [] }
         return additionalActions(for: result, startingWith: secondaryActions(for: result))
     }
 
     private func additionalActions(for result: SearchResult, startingWith initial: [LauncherAction]) -> [LauncherAction] {
         var actions = initial
-        if result.contact == nil, let createContactAction { actions.append(createContactAction) }
-        if result.target.kind == "search-command", result.target.identifier == ContactsCommand.manage.rawValue {
-            actions.insert(LauncherAction(title: "打开「通讯录」", icon: "arrow.up.right",
-                                          actionIcon: .application(bundleID: "com.apple.AddressBook"),
-                                          shortcut: nil, kind: .openAddressBook, table: .localizable), at: 0)
-        }
         if Self.isQuicklinkKind(result.target.kind) || builtInCommandIDs[result.id] == "quickLinks" {
             actions.append(createQuicklinkAction(primary: false))
         }
@@ -423,13 +328,6 @@ extension LauncherModel {
         return all.filter { search.matches([$0.localizedTitle, $0.title] + $0.searchKeywords) }
     }
 
-    private func historyCopyAction(for result: SearchResult) -> LauncherAction? {
-        guard result.source == .browserHistory, isPermitted(result),
-              result.actions.contains(.copy(result.target.identifier)) else { return nil }
-        return LauncherAction(title: "复制链接", icon: "copy", shortcut: actionPreferences.shortcut(.copyFile).label,
-                              kind: .result(.copy(result.target.identifier)))
-    }
-
     private func secondaryActions(for result: SearchResult) -> [LauncherAction] {
         for handler in Self.domainHandlers {
             if let actions = handler.secondaryActions(for: result, in: self) {
@@ -442,20 +340,9 @@ extension LauncherModel {
                     LauncherAction(title: "拷贝计算", icon: "copy",
                                    shortcut: Self.copyCalculationShortcut.label, kind: .copyCalculation(answer.expression))]
         }
-        if let entry = colorEntry(for: result) {
-            let formats = ScreenColorFormat.allCases.filter { $0 != app.preferences.screenColorFormat }
-            return formats.map { format in
-                LauncherAction(title: L10n.format("复制为 %@", format.rawValue), icon: "copy", shortcut: nil,
-                               kind: .result(.copy(entry.color.formatted(format))), group: .copy)
-            } + [LauncherAction(title: "删除记录", icon: "trash", shortcut: nil, kind: .deleteColor)]
-        }
         if result.target.kind == "calculator-history" {
             return [LauncherAction(title: "基于此继续计算", icon: "equal.square", shortcut: nil, kind: .continueCalculation),
                     LauncherAction(title: "删除记录", icon: "trash", shortcut: nil, kind: .deleteCalculation)]
-        }
-        if result.source == .browserHistory {
-            guard let copy = historyCopyAction(for: result) else { return [] }
-            return [copy]
         }
         return standardResultActions(for: result, includeFileActions: true)
     }
@@ -468,7 +355,6 @@ extension LauncherModel {
                 action: $0,
                 source: result.source,
                 targetIdentifier: result.target.identifier,
-                terminalBundleID: terminalApplication.rawValue,
                 shortcut: $0 == .revealInFinder ? actionPreferences.revealInFinderHotKey.label : nil
             )
         }
@@ -496,9 +382,9 @@ extension LauncherModel {
             actions.append(LauncherAction(title: "展示文件信息", icon: "info.circle",
                                           shortcut: actionPreferences.shortcut(.fileInfo).label, kind: .showFileInfo, group: .finder))
         }
-        let link = result.source == .chromeTab ? result.subtitle : result.target.identifier
-        if [.link, .bookmark, .chromeTab].contains(result.source), LauncherWebURL.parse(link) != nil {
-            actions.append(LauncherAction(title: "复制链接", icon: "copy", shortcut: nil, kind: .result(.copy(link))))
+        if result.source == .link, LauncherWebURL.parse(result.target.identifier) != nil {
+            actions.append(LauncherAction(title: "复制链接", icon: "copy", shortcut: nil,
+                                          kind: .result(.copy(result.target.identifier))))
         }
         if let id = builtInCommandIDs[result.id] {
             actions.append(LauncherAction(title: "编辑快捷指令", icon: "edit-3", shortcut: nil, kind: .editCommand(id)))
@@ -511,7 +397,6 @@ extension LauncherModel {
     func toggleActionsMenu() -> Bool {
         if isActionsMenuPresented { closeActionsMenu(); return true }
         closeAppMenu()
-        calendarBrowser?.filter.close()
         applicationStateRevision &+= 1
         guard case .menu = secondaryActionPresentation else { return false }
         actionSearchQuery = ""
@@ -527,7 +412,7 @@ extension LauncherModel {
         actionMenuTarget = nil
         actionSearchQuery = ""
         actionSelection = 0
-        if wasPresented, let mainField = calendarBrowser?.filter.mainField ?? typeMenu.mainField, let window = mainField.window {
+        if wasPresented, let mainField = typeMenu.mainField, let window = mainField.window {
             window.makeFirstResponder(mainField)
             if let editor = mainField.currentEditor() as? NSTextView, !editor.hasMarkedText() {
                 editor.setSelectedRange(NSRange(location: (editor.string as NSString).length, length: 0))
@@ -551,23 +436,6 @@ extension LauncherModel {
             }
         }
         switch action.kind {
-        case .scriptRun(let operation):
-            performScriptRunOperation(operation)
-        case .script(let operation):
-            performScriptOperation(operation)
-        case .calendar(let operation):
-            performCalendarOperation(operation)
-        case .createContact:
-            guard createContactAction != nil else { return }
-            createContact(direct: false)
-        case .editContact(let id):
-            if let result, result.target.identifier == id { editContact(result) }
-        case .deleteContact(let id):
-            if let result, result.target.identifier == id { deleteContact(result) }
-        case .openAddressBook:
-            guard app.isSearchCommandEnabled(ContactsCommand.manage.rawValue) else { return }
-            if ContactsCommand.openAddressBook() { onHide() }
-            else { showToast(L10n.text("无法打开「通讯录」"), kind: .error) }
         case .createQuicklink:
             let form = QuicklinkForm(direct: false)
             if let query = emptyCreationQuery {
@@ -591,20 +459,12 @@ extension LauncherModel {
         case .disableCommand(let id):
             guard let result, builtInCommandIDs[result.id] == id else { return }
             app.preferences.disabledBuiltInCommands.insert(id)
-            inputState.replaceRawQuery(inputState.rawQuery, keywords: app.keywords, bookmarksEnabled: canSearchBookmarks)
+            inputState.replaceRawQuery(inputState.rawQuery, keywords: app.keywords)
             update()
         case .continueCalculation:
             guard let result, result.target.kind == "calculator-history",
                   let record = calculatorHistoryRecord(for: result) else { return }
             setFilter(.all, query: record.expression)
-        case .deleteColor:
-            guard let result, isPermitted(result), let entry = colorEntry(for: result) else { return }
-            let previousSelection = selection
-            do {
-                try app.colorHistory.delete(entry)
-                update()
-                selection = min(previousSelection, max(0, results.count - 1))
-            } catch { status = L10n.text("无法更新取色历史") }
         case .deleteCalculation:
             guard let result, result.target.kind == "calculator-history" else { return }
             let previousSelection = selection
@@ -630,7 +490,7 @@ extension LauncherModel {
             performResetRanking(kind: kind, targetID: targetID)
         case .result(let value):
             if let result { execute(result, action: value) }
-        case .snippet, .openQuicklink, .copyQuicklinkTarget, .revealQuicklinkInFinder, .editQuicklink,
+        case .openQuicklink, .copyQuicklinkTarget, .revealQuicklinkInFinder, .editQuicklink,
              .showPackageContents, .copyBundleID, .configureAppAlias, .configureAppHotKey,
              .hideApplication, .quitApplication, .forceQuitApplication, .restartApplication, .hideApplicationFromSearch:
             break

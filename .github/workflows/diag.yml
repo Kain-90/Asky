@@ -1,0 +1,40 @@
+# Throwaway branch: type-checks and tests the slimmed branch on the common macOS 26 machines. Publishes nothing.
+name: Try on macOS 26
+on:
+  push:
+    branches: [diag/slim-more]
+permissions:
+  contents: read
+concurrency:
+  group: diag-slim-more
+  cancel-in-progress: true
+jobs:
+  core:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Core tests
+        run: |
+          python3 .github/diag/sdk26.py
+          defaults write -g AppleLanguages -array zh-Hans; defaults write -g AppleLocale zh_CN
+          cd Packages/KulaCore
+          swift build --build-tests > "$RUNNER_TEMP/b.log" 2>&1 || { grep -E 'error:' "$RUNNER_TEMP/b.log" | sort -u | head -200; tail -5 "$RUNNER_TEMP/b.log"; exit 1; }
+          grep -E 'warning:' "$RUNNER_TEMP/b.log" | sort -u | head -40 || true
+          swift test --skip-build --no-parallel > "$RUNNER_TEMP/t.log" 2>&1 || { grep -E 'error:|recorded an issue|failed after|Fatal error' "$RUNNER_TEMP/t.log" | sort -u | head -80; exit 1; }
+          tail -5 "$RUNNER_TEMP/t.log"
+  app:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: App
+        run: |
+          python3 .github/diag/sdk26.py
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"; "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
+          xcodebuild -project Asky.xcodeproj -scheme Asky -configuration Debug -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO -IDEBuildingContinueBuildingAfterErrors=YES build > "$RUNNER_TEMP/build.log" 2>&1 \
+            || { grep -E 'error:' "$RUNNER_TEMP/build.log" | sed "s#$PWD/##" | sort -u | head -300; tail -5 "$RUNNER_TEMP/build.log"; exit 1; }
+          grep -E 'warning:' "$RUNNER_TEMP/build.log" | sed "s#$PWD/##" | sort -u | head -60 || true
+          tail -2 "$RUNNER_TEMP/build.log"

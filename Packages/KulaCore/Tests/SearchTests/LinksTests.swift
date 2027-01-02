@@ -19,15 +19,9 @@ struct LinksTests {
         #expect(await provider.search("example.com", limit: 0).isEmpty)
     }
 
-    @Test func bareWordCompletesOnlyKnownSites() async {
-        let sites = ["https://www.happyoyster.com/world?x=1", "https://happy.example.org/a", "https://kimi.moonshot.cn/chat",
-                     "https://www.kimi.com/"].compactMap(URL.init(string:))
-        let provider = LinksProvider(knownSites: { sites })
-        #expect(await provider.search(" Happy ", limit: 8).first?.primaryAction == .openURL(URL(string: "https://www.happyoyster.com")!))
-        #expect(await provider.search("kimi", limit: 8).first?.primaryAction == .openURL(URL(string: "https://www.kimi.com")!))
-        for input in ["kidfasl", "oyster", "foo_bar"] {
-            #expect(await provider.search(input, limit: 8).isEmpty)
+    @Test func bareWordsAreNotAddresses() async {
+        for input in ["kimi", " Happy ", "oyster"] {
+            #expect(await LinksProvider().search(input, limit: 8).isEmpty)
         }
-        #expect(await LinksProvider().search("kimi", limit: 8).isEmpty)
     }
 }

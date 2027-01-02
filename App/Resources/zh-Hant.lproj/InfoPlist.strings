@@ -1,3 +1,1 @@
-"NSCalendarsFullAccessUsageDescription" = "Asky 會在你明確要求時讀取或建立行事曆事件，並用於衝突檢查";
-"NSContactsUsageDescription" = "Asky 在本機搜尋聯絡人，並在你發起的任務中確認聯絡人";
-"NSAppleEventsUsageDescription" = "Asky 用於列出與切換瀏覽器分頁";
+"NSAppleEventsUsageDescription" = "Asky 用於在 Finder 中打開檔案的簡介視窗";

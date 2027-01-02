@@ -84,10 +84,10 @@ func req(_ tool: String, _ args: JSONValue = ["title": "x"], origin: CallerOrigi
         }
         let presenter = Presenter(.approved)
         let store = try LocalStore(inMemoryWithRoot: FileManager.default.temporaryDirectory)
-        let authorizations = OSAllocatedUnfairLock(initialState: [Bool]())
+        let authorizations = OSAllocatedUnfairLock(initialState: 0)
         let service = ToolService(store: store, policy: { PolicySnapshot(enabledSources: [.calendar], approvalMode: mode) },
             presenter: presenter.fn, authorize: { _, _ in
-                authorizations.withLock { $0.append(SystemPermissions.allowPrompts) }
+                authorizations.withLock { $0 += 1 }
             })
         let origin = CallerOrigin.agent(sessionID: "test")
         await service.register(GatedRead())
@@ -99,11 +99,11 @@ func req(_ tool: String, _ args: JSONValue = ["title": "x"], origin: CallerOrigi
             #expect(tool.count == 0)
         }
         #expect(await service.submit(req("gated", origin: origin, id: "p:sub1_4")).status == .rejected)
-        #expect(authorizations.withLock { $0.isEmpty })
+        #expect(authorizations.withLock { $0 } == 0)
         await service.register(FakeAdapter("read", effect: .read))
         #expect(await service.submit(req("read", origin: origin, id: "p:sub1_5")).status == .completed)
         #expect(await service.submit(req("read", origin: origin, id: "p:2")).status == .completed)
-        #expect(authorizations.withLock { $0 } == [false, true])
+        #expect(authorizations.withLock { $0 } == 2)
         #expect(presenter.count == 0)
     }
 

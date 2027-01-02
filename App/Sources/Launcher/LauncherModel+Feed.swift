@@ -23,16 +23,8 @@ extension LauncherModel {
             return (.searchCommand, result.target.identifier, result.title)
         case Self.fileSearchKind:
             return (.searchCommand, "files", L10n.text("搜索文件"))
-        case "tab-search":
-            return (.searchCommand, "tabs", L10n.text("搜索开启的标签页"))
-        case Self.bookmarkSearchKind:
-            return (.searchCommand, "bookmark", L10n.text("搜索书签"))
-        case Self.browserHistorySearchKind:
-            return (.searchCommand, "browserHistory", L10n.text("搜索浏览器历史记录"))
         case "quicklink", "quicklink-keyword-match":
             return (.quicklink, result.target.identifier, result.title)
-        case "shortcut":
-            return (.shortcut, result.target.identifier, result.title)
         case "plugin-command":
             return (.pluginCommand, result.target.identifier, result.title)
         default:
@@ -78,16 +70,6 @@ extension LauncherModel {
         )
     }
 
-    func recordShortcutUsage(_ name: String) {
-        guard searchProviders == nil else { return }
-        app.launcherUsage.recordUse(
-            kind: .shortcut,
-            targetID: name,
-            title: name,
-            query: currentUsageQuery
-        )
-    }
-
     /// Builds the expanded empty-state feed using only O(1) in-memory caches (zero main-thread SQLite or Spotlight I/O).
     func buildDefaultExpandedFeed(loadedApps: [SearchResult]?) -> (results: [SearchResult], sectionOverrides: [String: String]) {
         let commands = defaultBuiltInSearchCommands()
@@ -123,7 +105,7 @@ extension LauncherModel {
             }
         }
 
-        // 2. Suggested / frequently used items (mixed apps, files, commands, quicklinks, shortcuts).
+        // 2. Suggested / frequently used items (mixed apps, files, commands, quicklinks).
         let suggestedRecords = app.launcherUsage.suggestedItems(
             limit: Self.defaultExpandedSuggestedLimit * 2,
             excludingPinned: true
@@ -233,23 +215,13 @@ extension LauncherModel {
                 actions: [.open],
                 score: 1.0
             )
-        case .shortcut:
-            guard !app.preferences.hiddenShortcutNames.contains(record.targetID) else { return nil }
-            return SearchResult(
-                source: .shortcut,
-                target: TargetRef(kind: "shortcut", identifier: record.targetID),
-                title: record.targetID,
-                subtitle: L10n.text("快捷指令"),
-                actions: [.runShortcut(name: record.targetID)],
-                score: 1.0
-            )
         case .pluginCommand:
             guard app.preferences.pluginsEnabled,
                   let prepared = preparedPluginCommands.first(where: {
                       pluginEntry($0.entry, kind: "plugin-command").target.identifier == record.targetID
                   }) else { return nil }
             return pluginEntry(prepared.entry, kind: "plugin-command")
-        case .systemAction, .systemSetting, .settingsPage:
+        case .shortcut, .systemAction, .systemSetting, .settingsPage:
             return nil
         }
     }
@@ -302,7 +274,7 @@ extension LauncherModel {
         showToast(L10n.text("已重置排序权重", table: .launcher), kind: .success)
     }
 
-    /// Re-orders same-bucket root results (commands, quicklinks, shortcuts) using persistent frecency & query affinity.
+    /// Re-orders same-bucket root results (commands, quicklinks) using persistent frecency & query affinity.
     func rankWithPersistentUsage(_ items: [SearchResult], query: String) -> [SearchResult] {
         guard searchProviders == nil, items.count > 1 else { return items }
         let now = Date()

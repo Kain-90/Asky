@@ -4,7 +4,7 @@ import Theme
 /// A tilted miniature and a raised detail, drawn in the launcher's 120 × 84 pt space.
 struct LauncherIllustration: View {
     enum Symbol: CaseIterable {
-        case search, scripts, scriptHistory, snippets, quicklinks, clipboard, calendar, plugin
+        case search, quicklinks, clipboard, plugin
     }
 
     let symbol: Symbol
@@ -74,45 +74,6 @@ struct LauncherIllustration: View {
                     .frame(width: 32, height: 32)
                     .offset(x: -9)
             }
-        case .scripts:
-            sheet(78, 52).overlay(alignment: .topLeading) {
-                VStack(alignment: .leading, spacing: 5) {
-                    windowDots.padding(.bottom, 3)
-                    HStack(spacing: 4) { bar(10, opacity: 0.4); bar(23) }
-                    bar(20).padding(.leading, 9)
-                    HStack(spacing: 4) { bar(7); bar(14, opacity: 0.36) }
-                }
-                .padding(9)
-            }
-        case .scriptHistory:
-            ZStack {
-                sheet(62, 44).rotationEffect(.degrees(18)).offset(x: 5, y: -6)
-                sheet(70, 46).overlay(alignment: .leading) {
-                    VStack(alignment: .leading, spacing: 5) {
-                        bar(23)
-                        Path { path in
-                            path.addLines([.init(x: 0, y: 9), .init(x: 9, y: 9), .init(x: 13, y: 1),
-                                           .init(x: 19, y: 17), .init(x: 24, y: 6), .init(x: 27, y: 9), .init(x: 35, y: 9)])
-                        }
-                        .stroke(outline, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
-                        .frame(width: 35, height: 18)
-                        bar(30)
-                    }.padding(.leading, 9)
-                }.offset(x: -5, y: 4)
-            }
-        case .snippets:
-            ZStack {
-                sheet(52, 56, radius: 7).rotationEffect(.degrees(21)).offset(x: 9, y: -1)
-                sheet(52, 56, radius: 7).overlay {
-                    VStack(alignment: .leading, spacing: 5) {
-                        bar(20, 4, opacity: 0.42)
-                        bar(35, 2)
-                        bar(27, 2).padding(3).background(ink.opacity(0.14), in: RoundedRectangle(cornerRadius: 2))
-                        bar(33, 2)
-                        bar(19, 2)
-                    }
-                }.offset(x: -9, y: 1)
-            }
         case .quicklinks:
             sheet(80, 52).overlay {
                 VStack(alignment: .leading, spacing: 6) {
@@ -142,25 +103,6 @@ struct LauncherIllustration: View {
             .overlay(alignment: .top) {
                 bar(24, 10, opacity: 0.48).overlay(bar(12, 2, opacity: 0.42)).offset(y: -4)
             }.offset(x: -6)
-        case .calendar:
-            sheet(66, 54).overlay {
-                VStack(spacing: 6) {
-                    ForEach(0..<3) { _ in
-                        HStack(spacing: 7) {
-                            ForEach(0..<5) { _ in bar(4, 4, opacity: 0.32) }
-                        }
-                    }
-                }.offset(y: 7)
-            }
-            .overlay(alignment: .top) {
-                UnevenRoundedRectangle(topLeadingRadius: 9, topTrailingRadius: 9)
-                    .fill(ink.opacity(0.22)).frame(height: 14)
-                    .overlay {
-                        HStack(spacing: 28) {
-                            ForEach(0..<2) { _ in bar(4, 12, opacity: 0.55) }
-                        }.offset(y: -5)
-                    }
-            }
         }
     }
 
@@ -188,40 +130,6 @@ struct LauncherIllustration: View {
                         .offset(x: -3.25, y: -3.25)
                 }
                 .rotationEffect(.degrees(8)).offset(x: 5, y: 1)
-        case .scripts:
-            raised(RoundedRectangle(cornerRadius: 9)).frame(width: 43, height: 35)
-                .overlay {
-                    Path { path in
-                        path.addLines([.init(x: 10, y: 11), .init(x: 17, y: 17), .init(x: 10, y: 23)])
-                        path.move(to: .init(x: 22, y: 23))
-                        path.addLine(to: .init(x: 32, y: 23))
-                    }
-                    .stroke(outline, style: StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round))
-                }
-                .overlay(RoundedRectangle(cornerRadius: 7).inset(by: 2).strokeBorder(reflection))
-                .rotationEffect(.degrees(10))
-        case .scriptHistory:
-            ZStack {
-                raised(Circle(), line: 0).frame(width: 36, height: 36)
-                Circle().trim(from: 0, to: 0.88)
-                    .stroke(outline, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
-                    .rotationEffect(.degrees(-158)).frame(width: 36, height: 36)
-                Path { path in
-                    path.addLines([.init(x: 1, y: 6), .init(x: 5.5, y: 15), .init(x: 14.5, y: 11)])
-                    path.move(to: .init(x: 22, y: 12))
-                    path.addLine(to: .init(x: 22, y: 22))
-                    path.addLine(to: .init(x: 29, y: 26))
-                }
-                .stroke(outline, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-                .frame(width: 44, height: 44)
-            }
-        case .snippets:
-            HStack(spacing: 5) {
-                ForEach(0..<2) { _ in
-                    raised(quote).frame(width: 15, height: 25)
-                }
-            }
-            .rotationEffect(.degrees(9)).offset(x: -4, y: 3)
         case .quicklinks:
             ZStack {
                 ForEach([-1, 1], id: \.self) { sign in
@@ -248,13 +156,6 @@ struct LauncherIllustration: View {
                     }.fill(outline)
                 }
                 .rotationEffect(.degrees(12)).offset(x: -7)
-        case .calendar:
-            raised(Circle()).frame(width: 33, height: 33)
-                .overlay {
-                    Circle().strokeBorder(outline, lineWidth: 2).frame(width: 21, height: 21)
-                    Circle().fill(outline).frame(width: 11, height: 11)
-                }
-                .offset(x: -3, y: 2)
         case .plugin:
             raised(puzzlePiece, line: 3.5).frame(width: 42, height: 42)
                 .rotationEffect(.degrees(12)).offset(x: 5, y: -1)

@@ -264,7 +264,6 @@ final class WindowPresentation: NSObject {
         return window is SettingsEditingWindow // Settings and onboarding
             || window is ScreenshotEditorWindow
             || window.windowController is ContentPreviewWindow
-            || window.windowController is ChatShareWindowController
     }
 
     /// orderedWindows is front to back but can omit panels and minimized windows.

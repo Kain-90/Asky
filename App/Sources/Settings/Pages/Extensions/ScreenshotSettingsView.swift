@@ -29,6 +29,14 @@ struct ScreenshotExtensionDescriptor: SettingsExtensionDescriptor {
                 destination: .extensionModule(id, highlightID: "screenshot-folder")
             ),
             SettingsSearchItem(
+                id: "color-format",
+                title: L10n.text("默认色值格式"),
+                breadcrumb: title,
+                iconAsset: iconAsset,
+                keywords: ScreenColorFormat.allCases.map(\.rawValue),
+                destination: .extensionModule(id, highlightID: "color-format")
+            ),
+            SettingsSearchItem(
                 id: "screenshot-preview",
                 title: L10n.text("预览浮窗位置"),
                 breadcrumb: title,
@@ -117,6 +125,16 @@ struct ScreenshotSettingsView: View {
                         }
                     }
                     .settingsHighlightTarget("screenshot-folder", router: app.settingsRouter)
+
+                    // The selection magnifier copies the colour under the pointer in this format.
+                    LabeledContent(L10n.text("默认色值格式")) {
+                        SettingsChoice(
+                            selection: $app.preferences.screenColorFormat,
+                            options: ScreenColorFormat.allCases.map { ($0, $0.rawValue) }
+                        )
+                        .fixedSize()
+                    }
+                    .settingsHighlightTarget("color-format", router: app.settingsRouter)
                 }
 
                 SettingsSection(L10n.text("捕获与浮窗"), rowsEnabled: active) {

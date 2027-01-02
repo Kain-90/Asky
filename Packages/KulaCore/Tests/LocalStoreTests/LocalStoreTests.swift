@@ -195,15 +195,6 @@ func tempRoot() -> URL {
         #expect(Array((pagedClip.sourceApp ?? "").utf8) == expectedBytes)
         let textClip = try #require(clipboard.textClip(at: 0))
         #expect(Array(textClip.utf8) == expectedBytes)
-
-        // 3. snippets (SnippetStore)
-        let snippets = SnippetStore(store)
-        let snippet = Snippet(name: payload, content: payload, keyword: "kw\0nul")
-        snippets.upsert(snippet)
-        let readSnippet = try #require(snippets.snippet(id: snippet.id))
-        #expect(Array(readSnippet.name.utf8) == expectedBytes)
-        #expect(Array(readSnippet.content.utf8) == expectedBytes)
-        #expect(Array(readSnippet.keyword.utf8) == Array("kw\0nul".utf8))
     }
 
     @Test func adaptiveIncrementalVacuumReclaimsFreelistPagesAfterCleanupAndMigratesLegacyDB() throws {
@@ -291,8 +282,9 @@ func tempRoot() -> URL {
         // Fresh rebuilt database is immediately usable across stores.
         recovered.store.setSetting("after.recover", "healthy")
         #expect(recovered.store.setting("after.recover") == "healthy")
-        let snippets = SnippetStore(recovered.store)
-        snippets.upsert(Snippet(id: "recovered", name: "Recovered", content: "Recovered snippet"))
-        #expect(snippets.all().map(\.id) == ["recovered"])
+        let clipboard = ClipboardStore(recovered.store)
+        _ = try clipboard.insert(ClipboardItem(id: "recovered", kind: .text, text: "Recovered clip",
+                                               byteSize: 14, contentHash: "recovered"))
+        #expect(try clipboard.page(limit: 10).map(\.id) == ["recovered"])
     }
 }

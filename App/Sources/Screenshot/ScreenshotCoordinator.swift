@@ -355,11 +355,11 @@ final class ScreenshotCoordinator {
         case .copyColor(let sampled):
             let color = ScreenColor(red: sampled.red, green: sampled.green, blue: sampled.blue)
             let formatted = color.formatted(app.preferences.screenColorFormat)
-            guard clipboard.copyScreenshotColor(formatted) else {
+            if clipboard.copyScreenshotColor(formatted) {
+                WindowRoomHUD.shared.show("\(L10n.text("已复制")) \(formatted)", kind: .success)
+            } else {
                 WindowRoomHUD.shared.show(L10n.text("无法复制所选颜色，请重试。"), kind: .error)
-                return
             }
-            app.colorHistory.recordCopiedColor(color, formatted: formatted)
         }
     }
 

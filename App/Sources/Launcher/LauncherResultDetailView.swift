@@ -1,5 +1,4 @@
 import AppKit
-import Contacts
 import Contracts
 import DirectActions
 import SwiftUI
@@ -29,14 +28,6 @@ struct LauncherResultDetailView: View {
     }
 
     var body: some View {
-        if let contact = result.contact {
-            ContactPreview(title: result.title, contact: contact)
-        } else {
-            standardPreview
-        }
-    }
-
-    private var standardPreview: some View {
         PreviewDetailPane {
             previewStage
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -72,9 +63,6 @@ struct LauncherResultDetailView: View {
             }
         } else if result.target.kind == "calculator-history" {
             calculatorHistoryPreviewStage
-        } else if let entry = model.colorEntry(for: result) {
-            ColorPreviewCard(color: entry.color.previewColor, text: result.title)
-                .padding(.horizontal, GlassWindowLayout.contentInset)
         }
     }
 
@@ -149,16 +137,6 @@ struct LauncherResultDetailView: View {
             quicklinkMetadata(link)
         } else if result.target.kind == "calculator-history" {
             calculatorHistoryMetadata
-        } else if let entry = model.colorEntry(for: result) {
-            let preferred = model.app.preferences.screenColorFormat
-            let formats = [preferred] + ScreenColorFormat.allCases.filter { $0 != preferred }
-            PreviewInformation(rows: formats.map { format in
-                .init(format.rawValue) {
-                    Text(entry.color.formatted(format)).monospacedDigit().textSelection(.enabled)
-                }
-            } + [.init(L10n.text("记录时间", table: .launcher)) {
-                Text(entry.date, format: .dateTime.year().month().day().hour().minute())
-            }])
         }
     }
 
@@ -283,48 +261,5 @@ struct LauncherResultDetailView: View {
             return (result.title, copied, nil, nil, .calculator)
         }
         return (result.title, "", nil, nil, .calculator)
-    }
-}
-
-private struct ContactPreview: View {
-    let title: String
-    let contact: SearchResult.ContactDetails
-
-    private var rows: [PreviewInformation.Row] {
-        func row(_ label: String, _ value: String) -> PreviewInformation.Row {
-            .init(label) {
-                Text(value)
-                    .foregroundStyle(ThemeColor.kText)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
-            }
-        }
-        func label(_ field: SearchResult.ContactDetails.Field, fallback: String) -> String {
-            guard let label = field.label, !label.isEmpty else { return fallback }
-            return CNLabeledValue<NSString>.localizedString(forLabel: label)
-        }
-        var rows = contact.phoneFields.map { row(label($0, fallback: L10n.text("电话")), $0.value) }
-        rows += contact.emailFields.map { row(label($0, fallback: L10n.text("邮箱")), $0.value) }
-        rows += contact.otherFields(title: title).map { row($0.label ?? "", $0.value) }
-        return rows
-    }
-
-    var body: some View {
-        let rows = self.rows
-        PreviewDetailPane(showsMetadata: !rows.isEmpty) {
-            VStack(spacing: 10) {
-                ContactAvatar(title: title, thumbnail: contact.thumbnailImageData, size: 112)
-                Text(title)
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(ThemeColor.kText)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .textSelection(.enabled)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(.horizontal, GlassWindowLayout.contentInset)
-        } metadata: {
-            PreviewInformation(rows: rows, labelWidth: 100)
-        }
     }
 }

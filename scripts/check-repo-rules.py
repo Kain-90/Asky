@@ -1965,7 +1965,6 @@ def check_resource_and_timer_leak_guards(root: Path) -> list[str]:
             required_purges = (
                 'ScreenshotBackdropStore.shared.purge()',
                 'PreviewGradients.purge()',
-                'ShareCardBackdropCache.shared.purge()',
             )
             for _, body, start in pressure_fns:
                 for call in required_purges:
@@ -2136,14 +2135,13 @@ def check_launcher_deep_links(root: Path) -> list[str]:
     exhaustive(_LINK_FILES[0], generation, targets)
     exhaustive(_LINK_FILES[0], block(links, r'static func classify\('), sources)
     exhaustive(_LINK_FILES[0], block(links, r'func commandLinkURL\('), [])
-    allowed_nil = {'settings', 'terminal', 'clipboard', 'chromeTab', 'menuItem',
-                   'menuPermission', 'contactPermission', 'calc', 'unit', 'tz', 'fx', 'calculatorHistory', 'colorHistory'}
+    allowed_nil = {'clipboard', 'calc', 'unit', 'tz', 'fx', 'calculatorHistory'}
     for group in re.findall(r'\bcase\s+((?:\.\w+\s*,\s*)*\.\w+)\s*:\s*(?:return\s+)?nil\b', generation):
         for name in set(re.findall(r'\.(\w+)', group)) - allowed_nil:
             fail(_LINK_FILES[0], f'Unexpected nil link for .{name}.')
     builtins = block(dispatch, r'func resolveBuiltIn\(')
     commands = set(re.findall(r'\.init\(\.command,\s*"([^"]+)"', generation))
-    for source, start, end in ((app, 'static let standaloneCommands', 'static let scriptCreate'),
+    for source, start, end in ((app, 'static let standaloneCommands', 'static let quicklinkCreate'),
                                (app, 'static let searchCommands', 'func commandKeyword'),
                                (filters, 'static let commands:', 'init?(commandID:')):
         catalog = source.partition(start)[2].partition(end)[0]
@@ -2180,9 +2178,9 @@ def check_launcher_deep_links(root: Path) -> list[str]:
     # Scan providers as well as the app. Constants cover Self.*Kind and domain-owned names.
     core = root / 'Packages/KulaCore/Sources'
     paths = list((root / 'App/Sources').rglob('*.swift'))
-    for folder in ('Search', 'Router', 'Adapters', 'ToolService'):
+    for folder in ('Search', 'Router', 'ToolService'):
         paths.extend((core / folder).rglob('*.swift'))
-    registered = set(targets.values()) | {'bookmark.', 'history.'}
+    registered = set(targets.values())
     for path in paths:
         source = path.read_text(encoding='utf-8')
         if 'SearchResult' not in source and 'TargetRef' not in source:
@@ -2198,10 +2196,9 @@ def check_launcher_deep_links(root: Path) -> list[str]:
             fail(path.relative_to(root), f'Classify Launcher target "{value}" in LauncherLinkTarget.')
 
     for url in re.findall(r'asky://[^"]+', links):
-        if url != r'asky://settings/\(tab.rawValue)':
-            fail(_LINK_FILES[0], f'Use typed, round-tripped routes for {url}.')
+        fail(_LINK_FILES[0], f'Use typed, round-tripped routes for {url}.')
     contracts = (
-        (0, links, ('asky://settings/\\(tab.rawValue)', 'commandLink(for: result)?.url')),
+        (0, links, ('commandLink(for: result)?.url',)),
         (2, actions, ('matches(.copyCommandLink)', 'matches(.launcherMore)', 'kind: .copyCommandLink(url)',
                       'if selectedCommandLinkURL != nil { return .menu }', 'guard selectedCommandLinkURL == url')),
         (3, kinds, ('components.host = kind.rawValue', 'AskyURLRoute.parse(url) == .success(.command(self))')),
@@ -2211,7 +2208,7 @@ def check_launcher_deep_links(root: Path) -> list[str]:
                     '@Test(arguments: AskyURLSettingsTab.allCases)', 'asky://settings/\\(tab.rawValue)')),
         (7, handler, ('case .command(let link):', 'commandDispatcher.open(link)', 'case .settings(let tab):',
                       'tab.settingsTab')),
-        (8, native, ('AppModel.searchCommands', 'KeywordCommand.builtIn', 'SettingsPageCommands.allTabs',
+        (8, native, ('AppModel.searchCommands', 'KeywordCommand.builtIn',
                      'AskyURLRoute.parse(', 'dispatcher.resolve(', 'launcher-action-', 'Set(AskyCommandLink.Kind.allCases)')),
     )
     for index, code, tokens in contracts:
@@ -2275,14 +2272,14 @@ _MORE_KEYS = {
 }
 _MENU_MOVES = {
     'Launcher/LauncherTypeMenu.swift': ('move', 'next != highlighted'),
-    'Launcher/SnippetTagMenu.swift': ('move', 'next != highlighted'),
+    'Launcher/LauncherTagMenu.swift': ('move', 'next != highlighted'),
     'Launcher/QuicklinkApplicationPicker.swift': ('handleKey', 'next != highlighted'),
     'Settings/Components/SettingsChoiceMenu.swift': ('moveHighlight', 'nextPosition != currentPos'),
     'Settings/Components/SettingsMoreMenu.swift': ('moveHighlight', 'nextPosition != currentPos'),
 }
 _SCROLLING_MENU_ROWS = {
     'Launcher/LauncherTypeMenu.swift': 'LauncherTypeMenuOverlay',
-    'Launcher/SnippetTagMenu.swift': 'LauncherTagMenuOverlay',
+    'Launcher/LauncherTagMenu.swift': 'LauncherTagMenuOverlay',
     'Launcher/QuicklinkApplicationPicker.swift': 'QuicklinkApplicationList',
     'Settings/Components/SettingsChoiceMenu.swift': 'SettingsChoiceMenuContent',
 }
@@ -2416,7 +2413,6 @@ _FADE_WRAPPERS = {
 }
 
 _FADE_CONTRACTS = {
-    'Launcher/ScriptForm.swift': {'ScriptFormView': ('LauncherEditorColumns{',)},
     'Launcher/PluginFields.swift': {'PluginFields': ('LauncherEditorColumns{',)},
     'Launcher/QuicklinkForm.swift': {'QuicklinkEditor': ('LauncherEditorColumns{',)},
     'Settings/Components/SettingsForm.swift': {
@@ -2555,21 +2551,11 @@ _FORM_CONTRACTS = {
     'App/Sources/Settings/Components/SettingsDialog.swift': ('FormKeyLoop.controls(in: card',),
     'App/Sources/Settings/Chrome/SettingsEditingWindow.swift': ('FormKeyLoop.handle(event, in: self)',),
     'App/Sources/Launcher/LauncherPanelController.swift': ('FormKeyLoop.handle(event, in: self)',),
-    'App/Sources/Launcher/ScriptForm.swift': (
-        'scriptAlias(for:', 'saveAlias(alias, for: .script(id))', 'text: $form.alias', 'L10n.text("别名")'),
-    'App/Sources/Settings/Pages/Extensions/ScriptCommandsSettingsView.swift': (
-        'scriptAlias(for:', 'saveAlias($0, for: .script(id))', 'L10n.text("别名")'),
-    'App/Sources/Launcher/ScriptCommandBrowser.swift': ('scriptAlias(for:', 'L10n.text("别名")'),
-    'App/Sources/Launcher/LauncherModel+Scripts.swift': ('scriptAlias(for:',),
-    'App/Sources/Settings/Architecture/SettingsSearchIndex.swift': ('scriptAlias(for:',),
-    'App/Sources/Settings/Architecture/SettingsPreferences.swift': ('scriptAliases[id]?.trimmingCharacters',),
-    'App/Sources/Settings/Architecture/CommandCoordinator.swift': ('case .script(let id): app.preferences.scriptAliases[id] = alias',),
-    'Packages/KulaCore/Sources/LocalStore/ScriptCommandStore.swift': (),
 }
 
 
 def check_form_choices_and_aliases(root: Path) -> list[str]:
-    """E42: gate the shared focus path and the single persisted script alias."""
+    """E42: gate the shared focus path and the shared alias label."""
     errors = []
     for rel, required in _FORM_CONTRACTS.items():
         path = root / rel
@@ -2580,12 +2566,6 @@ def check_form_choices_and_aliases(root: Path) -> list[str]:
         for token in required:
             if re.sub(r'\s+', '', token) not in compact:
                 errors.append(f'{rel}:1: [E42] Restore the shared form contract: {token}')
-        if path.name in ('ScriptCommandStore.swift', 'ScriptForm.swift', 'SettingsPreferences.swift'):
-            forbidden = r'\b(?:var|let)\s+(?:keyword|scriptKeywords?|scriptCommandAliases)\b'
-            if path.name == 'ScriptCommandStore.swift':
-                forbidden += r'|\b(?:var|let)\s+alias\b'
-            for match in re.finditer(forbidden, _swift_code(text), re.I):
-                errors.append(_runtime_error(Path(rel), text, match.start(), '[E42] Store script aliases only in scriptAliases.'))
     for area in ('Launcher', 'Settings'):
         for path in (root / 'App/Sources' / area).rglob('*.swift'):
             text = _swift_strip_comments(path.read_text(encoding='utf-8'))
@@ -2601,11 +2581,6 @@ def check_form_choices_and_aliases(root: Path) -> list[str]:
             if not path.exists():
                 continue
             values = dict(STRINGS_ENTRY.findall(path.read_text(encoding='utf-8')))
-            if name == 'Localizable':
-                alias = values.get('别名', '').casefold()
-                subtitle = values.get('通过别名或快捷键运行本机脚本', '').casefold()
-                if not alias or alias not in subtitle:
-                    errors.append(f'{path.relative_to(root)}:1: [E42] Script description must use the shared alias term.')
             for key, value in values.items():
                 if key in ('关键词', '关键词（可选）') or re.fullmatch(
                         r'关键词(?:（可选）)?|關鍵[詞字](?:（選填）)?|Keyword(?: \(Optional\))?', value, re.I):

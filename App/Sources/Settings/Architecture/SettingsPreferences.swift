@@ -41,7 +41,6 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
     var launcherWindowMode: LauncherWindowMode = .compact
     var launcherPopToRootBehavior: LauncherPopToRootBehavior = .fiveMinutes
     var launcherInputSourceID: String?
-    var colorPickerEnabled = true
     var screenshotBeautifySettings = ScreenshotBeautifySettings()
     var screenshotEnabled = true
     var screenshotExportFormat: ScreenshotExportFormat = .png
@@ -67,14 +66,12 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
         }
     }
     var screenshotPreviewAutoDismissSeconds: Double = 6.0
-    var browserSearchEnabled = true
     var screenColorFormat: ScreenColorFormat = .hex
     var defaultCurrencyCode = CurrencyPresentation.defaultCode
     var defaultTimeZoneIdentifier = TimeZonePresentation.defaultIdentifier
     var useNumberGroupingSeparator = false
     // Absent in older selective backups and until the first search shortcut is assigned.
     var searchCommandHotKeys: [String: LauncherActionShortcut]?
-    var terminalHotKey: LauncherActionShortcut?
     var quicklinkHotKeys: [String: LauncherActionShortcut]?
     var calculationHotKeys: [String: LauncherActionShortcut] = [:]
     var brandColor = BrandColor.purple.rawValue
@@ -96,7 +93,6 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
     var aliases: [LauncherAlias] = []
     var applicationHotKeys: [String: LauncherActionShortcut] = [:]
     var hiddenApplicationPaths: Set<String> = []
-    var hiddenShortcutNames: Set<String> = []
     var quicklinks: [Quicklink] = []
     var commandKeywords: [String: String] = [:]
     static let defaultDisabledBuiltInCommands: Set<String> = ["yt", "bd", "hb", "zh", "xhs", "wb"]
@@ -109,44 +105,17 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
     var pluginHotKeys: [String: LauncherActionShortcut] = [:]
     /// Optional global hotkey for the launcher plugin search panel.
     var pluginsHotKey: LauncherActionShortcut? = nil
-    var contactsEnabled = true
-    var snippetsEnabled = true
-    var snippetPreviewEnabled: Bool {
-        get { snippetLayoutSettings["show_preview"] != "false" }
-        set { snippetLayoutSettings["show_preview"] = String(newValue) }
-    }
-    var snippetLayoutSettings: [String: String] = [:]
-    var snippetHotKeys: [String: LauncherActionShortcut] = [:]
-    /// Global keyword auto-expansion for Snippets (default OFF; never installs CGEventTap while OFF).
-    var snippetAutoExpandEnabled = false
-    var scriptAliases: [String: String] = [:]
 
-    func scriptAlias(for id: String) -> String? {
-        guard let alias = scriptAliases[id]?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !alias.isEmpty else { return nil }
-        return alias
-    }
-
-    var scriptHotKeys: [String: LauncherActionShortcut] = [:]
-    /// Launcher aliases, global hotkeys and launcher visibility for opening individual Settings pages, keyed by `SettingsTab.rawValue`.
-    var settingsPageAliases: [String: String] = [:]
-    var settingsPageHotKeys: [String: LauncherActionShortcut] = [:]
-    var disabledSettingsPageCommands: Set<String> = []
-    /// Optional global hotkey for foreground Application Menu Search (defaults to unset).
-    var menuSearchHotKey: LauncherActionShortcut? = nil
-    /// Optional global hotkeys for opening the snippet panels directly (default to unset).
-    var snippetsHotKey: LauncherActionShortcut? = nil
-    var snippetCreateHotKey: LauncherActionShortcut?
-    var snippetManageHotKey: LauncherActionShortcut?
     static let key = "app.preferences.v1"
 
     /// Removed commands and pages can still appear in saved settings and older backups.
     private static let retiredCommandIDs = [
         "quickActions", "newChat", "ai", "screenshotAskAI", "notepad", "notepad-create", "notepad-search", "windows",
         "windowManagement", "windowPreviousDisplay", "windowNextDisplay", "systemActions", "systemSettings",
+        "snippets", "snippet-create", "snippet-manage", "contacts", "contacts-create", "contacts-manage",
+        "calendar", "calendar-create", "calendar-search", "tabs", "bookmark", "browserHistory",
+        "script-search", "script-history", "script-create", "menuItems", "shortcuts", "colorPicker", "colorHistory",
     ]
-    private static let retiredSettingsPageIDs = ["model", "quickActions", "voiceInput", "aiCapabilities", "data", "sources", "mcp",
-                                                 "notepad", "windows", "systemActions", "systemSettings"]
 
     /// Run before the first settings write and before PluginManager takes its snapshot.
     static func migrateBuiltInFeatures(in store: LocalStore) throws {
@@ -156,20 +125,10 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
         let installedKey = "plugins.installed"
         let decoder = JSONDecoder()
         let encoder = JSONEncoder()
-        let existing = store.setting(key)
         let installed = store.setting(installedKey)
         var updates: [(key: String, value: String?)] = [(marker, "1"), (previous, "1")]
-        if existing != nil || installed != nil || store.setting(AppSettings.key) != nil {
-            var prefs = try existing.map { try decoder.decode(Self.self, from: Data($0.utf8)) } ?? Self()
-            var records = try installed.map { try decoder.decode([InstalledPlugin].self, from: Data($0.utf8)) } ?? []
-            let enabled = Set(records.filter(\.enabled).map(\.id))
-            // Direct upgrades from the plugin era also need the first migration.
-            if store.setting(previous) == nil {
-                prefs.snippetsEnabled = enabled.contains("asky-snippets")
-            }
-            prefs.colorPickerEnabled = enabled.contains("asky-color-picker")
-            prefs.browserSearchEnabled = enabled.contains("asky-chrome")
-            updates.append((key, String(decoding: try encoder.encode(prefs), as: UTF8.self)))
+        if let installed {
+            var records = try decoder.decode([InstalledPlugin].self, from: Data(installed.utf8))
             if records.contains(where: { PluginManifest.retiredIDs.contains($0.id) }) {
                 records.removeAll { PluginManifest.retiredIDs.contains($0.id) }
                 updates.append((installedKey, String(decoding: try encoder.encode(records), as: UTF8.self)))
@@ -202,25 +161,20 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case folderBackspaceBehavior, showFilesInRootSearch, launcherWindowMode, launcherPopToRootBehavior, launcherInputSourceID
-        case colorPickerEnabled, browserSearchEnabled, screenColorFormat
+        case screenColorFormat
         case screenshotBeautifySettings, screenshotEnabled, screenshotExportFormat, screenshotSaveDirectoryPath
         case screenshotDefaultAction, screenshotIncludeWindowShadow, screenshotIncludeCursor
         case screenshotShowPreviewOverlay, screenshotPreviewPosition, screenshotPreviewAutoDismissSeconds
         case defaultCurrencyCode, defaultTimeZoneIdentifier, useNumberGroupingSeparator
-        case searchCommandHotKeys, terminalHotKey, quicklinkHotKeys, calculationHotKeys
+        case searchCommandHotKeys, quicklinkHotKeys, calculationHotKeys
         case brandColor, appearance, showMenuBarIcon, showDockIcon
         case hasInitializedLoginItem, liquidGlass, language
         case hotKeyCode, hotKeyModifiers, hotKeyLabel
         case clipboardHotKeyCode, clipboardHotKeyModifiers, clipboardHotKeyLabel
         case revealInFinderHotKey, copyPathHotKey, localShortcuts, aliases, applicationHotKeys
-        case hiddenApplicationPaths, hiddenShortcutNames, quicklinks, commandKeywords
+        case hiddenApplicationPaths, quicklinks, commandKeywords
         case disabledBuiltInCommands, disabledSearchCommands
         case pluginsEnabled, pluginHotKeys, pluginsHotKey
-        case contactsEnabled, snippetsEnabled
-        case snippetLayoutSettings, snippetHotKeys, snippetAutoExpandEnabled
-        case scriptAliases, scriptHotKeys
-        case settingsPageAliases, settingsPageHotKeys, disabledSettingsPageCommands
-        case menuSearchHotKey, snippetsHotKey, snippetCreateHotKey, snippetManageHotKey
     }
 
     init() {}
@@ -234,7 +188,6 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
         launcherWindowMode = try c.decodeIfPresent(LauncherWindowMode.self, forKey: .launcherWindowMode) ?? d.launcherWindowMode
         launcherPopToRootBehavior = try c.decodeIfPresent(LauncherPopToRootBehavior.self, forKey: .launcherPopToRootBehavior) ?? d.launcherPopToRootBehavior
         launcherInputSourceID = try c.decodeIfPresent(String.self, forKey: .launcherInputSourceID)
-        colorPickerEnabled = try c.decodeIfPresent(Bool.self, forKey: .colorPickerEnabled) ?? d.colorPickerEnabled
         let beautify = try c.decodeIfPresent(ScreenshotBeautifySettings.self, forKey: .screenshotBeautifySettings)
         screenshotBeautifySettings = beautify?.preferredStyle ?? d.screenshotBeautifySettings
         screenshotEnabled = try c.decodeIfPresent(Bool.self, forKey: .screenshotEnabled) ?? d.screenshotEnabled
@@ -248,7 +201,6 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
             ?? (showPreview ? .bottomLeft : .off)
         screenshotShowPreviewOverlay = screenshotPreviewPosition.isEnabled
         screenshotPreviewAutoDismissSeconds = try c.decodeIfPresent(Double.self, forKey: .screenshotPreviewAutoDismissSeconds) ?? d.screenshotPreviewAutoDismissSeconds
-        browserSearchEnabled = try c.decodeIfPresent(Bool.self, forKey: .browserSearchEnabled) ?? d.browserSearchEnabled
         let savedFormat = try c.decodeIfPresent(String.self, forKey: .screenColorFormat)
         screenColorFormat = savedFormat.flatMap(ScreenColorFormat.init(rawValue:)) ?? d.screenColorFormat
         let savedCurrency = try c.decodeIfPresent(String.self, forKey: .defaultCurrencyCode)
@@ -256,7 +208,6 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
         let savedTimeZone = try c.decodeIfPresent(String.self, forKey: .defaultTimeZoneIdentifier)
         defaultTimeZoneIdentifier = savedTimeZone.map(TimeZonePresentation.normalizedIdentifier) ?? d.defaultTimeZoneIdentifier
         searchCommandHotKeys = try c.decodeIfPresent([String: LauncherActionShortcut].self, forKey: .searchCommandHotKeys)
-        terminalHotKey = try c.decodeIfPresent(LauncherActionShortcut.self, forKey: .terminalHotKey)
         quicklinkHotKeys = try c.decodeIfPresent([String: LauncherActionShortcut].self, forKey: .quicklinkHotKeys)
         calculationHotKeys = try c.decodeIfPresent([String: LauncherActionShortcut].self, forKey: .calculationHotKeys) ?? [:]
         useNumberGroupingSeparator = try c.decodeIfPresent(Bool.self, forKey: .useNumberGroupingSeparator) ?? d.useNumberGroupingSeparator
@@ -279,8 +230,9 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
         copyPathHotKey = try c.decodeIfPresent(LauncherActionShortcut.self, forKey: .copyPathHotKey) ?? d.copyPathHotKey
         localShortcuts = try c.decodeIfPresent([String: LauncherActionShortcut].self, forKey: .localShortcuts) ?? [:]
         aliases = try c.decodeIfPresent([LauncherAlias].self, forKey: .aliases) ?? d.aliases
+        // Aliases of Apple shortcuts are no longer searchable.
+        aliases.removeAll { $0.kind == "shortcut" }
         applicationHotKeys = try c.decodeIfPresent([String: LauncherActionShortcut].self, forKey: .applicationHotKeys) ?? [:]
-        hiddenShortcutNames = try c.decodeIfPresent(Set<String>.self, forKey: .hiddenShortcutNames) ?? []
         hiddenApplicationPaths = try c.decodeIfPresent(Set<String>.self, forKey: .hiddenApplicationPaths) ?? []
         quicklinks = try c.decodeIfPresent([Quicklink].self, forKey: .quicklinks) ?? d.quicklinks
         commandKeywords = try c.decodeIfPresent([String: String].self, forKey: .commandKeywords) ?? [:]
@@ -294,25 +246,6 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
         pluginsEnabled = try c.decodeIfPresent(Bool.self, forKey: .pluginsEnabled) ?? d.pluginsEnabled
         pluginHotKeys = try c.decodeIfPresent([String: LauncherActionShortcut].self, forKey: .pluginHotKeys) ?? [:]
         pluginsHotKey = try c.decodeIfPresent(LauncherActionShortcut.self, forKey: .pluginsHotKey) ?? d.pluginsHotKey
-        contactsEnabled = try c.decodeIfPresent(Bool.self, forKey: .contactsEnabled) ?? d.contactsEnabled
-        snippetsEnabled = try c.decodeIfPresent(Bool.self, forKey: .snippetsEnabled) ?? d.snippetsEnabled
-        snippetLayoutSettings = try c.decodeIfPresent([String: String].self, forKey: .snippetLayoutSettings) ?? [:]
-        snippetHotKeys = try c.decodeIfPresent([String: LauncherActionShortcut].self, forKey: .snippetHotKeys) ?? [:]
-        snippetAutoExpandEnabled = try c.decodeIfPresent(Bool.self, forKey: .snippetAutoExpandEnabled) ?? d.snippetAutoExpandEnabled
-        scriptAliases = try c.decodeIfPresent([String: String].self, forKey: .scriptAliases) ?? [:]
-        scriptHotKeys = try c.decodeIfPresent([String: LauncherActionShortcut].self, forKey: .scriptHotKeys) ?? [:]
-        settingsPageAliases = try c.decodeIfPresent([String: String].self, forKey: .settingsPageAliases) ?? [:]
-        settingsPageHotKeys = try c.decodeIfPresent([String: LauncherActionShortcut].self, forKey: .settingsPageHotKeys) ?? [:]
-        disabledSettingsPageCommands = try c.decodeIfPresent(Set<String>.self, forKey: .disabledSettingsPageCommands) ?? []
-        for page in Self.retiredSettingsPageIDs {
-            settingsPageAliases.removeValue(forKey: page)
-            settingsPageHotKeys.removeValue(forKey: page)
-            disabledSettingsPageCommands.remove(page)
-        }
-        menuSearchHotKey = try c.decodeIfPresent(LauncherActionShortcut.self, forKey: .menuSearchHotKey) ?? d.menuSearchHotKey
-        snippetCreateHotKey = try c.decodeIfPresent(LauncherActionShortcut.self, forKey: .snippetCreateHotKey)
-        snippetManageHotKey = try c.decodeIfPresent(LauncherActionShortcut.self, forKey: .snippetManageHotKey)
-        snippetsHotKey = try c.decodeIfPresent(LauncherActionShortcut.self, forKey: .snippetsHotKey) ?? d.snippetsHotKey
         // Move saved legacy defaults without overwriting custom bindings or creating conflicts.
         if revealInFinderHotKey.hasSameKeys(as: .init(code: UInt32(kVK_Return), modifiers: UInt32(cmdKey), label: "")) {
             _ = setShortcut(.reveal, .revealInFinder)
@@ -326,7 +259,6 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
         try c.encode(launcherWindowMode, forKey: .launcherWindowMode)
         try c.encode(launcherPopToRootBehavior, forKey: .launcherPopToRootBehavior)
         try c.encodeIfPresent(launcherInputSourceID, forKey: .launcherInputSourceID)
-        try c.encode(colorPickerEnabled, forKey: .colorPickerEnabled)
         try c.encode(screenshotBeautifySettings.preferredStyle, forKey: .screenshotBeautifySettings)
         try c.encode(screenshotEnabled, forKey: .screenshotEnabled)
         try c.encode(screenshotExportFormat, forKey: .screenshotExportFormat)
@@ -337,13 +269,11 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
         try c.encode(screenshotPreviewPosition, forKey: .screenshotPreviewPosition)
         try c.encode(screenshotPreviewPosition.isEnabled, forKey: .screenshotShowPreviewOverlay)
         try c.encode(screenshotPreviewAutoDismissSeconds, forKey: .screenshotPreviewAutoDismissSeconds)
-        try c.encode(browserSearchEnabled, forKey: .browserSearchEnabled)
         try c.encode(screenColorFormat, forKey: .screenColorFormat)
         try c.encode(defaultCurrencyCode, forKey: .defaultCurrencyCode)
         try c.encode(defaultTimeZoneIdentifier, forKey: .defaultTimeZoneIdentifier)
         try c.encode(useNumberGroupingSeparator, forKey: .useNumberGroupingSeparator)
         try c.encodeIfPresent(searchCommandHotKeys, forKey: .searchCommandHotKeys)
-        try c.encodeIfPresent(terminalHotKey, forKey: .terminalHotKey)
         try c.encodeIfPresent(quicklinkHotKeys, forKey: .quicklinkHotKeys)
         try c.encode(calculationHotKeys, forKey: .calculationHotKeys)
         try c.encode(brandColor, forKey: .brandColor)
@@ -365,7 +295,6 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
         try c.encode(aliases, forKey: .aliases)
         try c.encode(applicationHotKeys, forKey: .applicationHotKeys)
         try c.encode(hiddenApplicationPaths, forKey: .hiddenApplicationPaths)
-        try c.encode(hiddenShortcutNames, forKey: .hiddenShortcutNames)
         try c.encode(quicklinks, forKey: .quicklinks)
         try c.encode(commandKeywords, forKey: .commandKeywords)
         try c.encode(disabledBuiltInCommands, forKey: .disabledBuiltInCommands)
@@ -373,20 +302,6 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
         try c.encode(pluginsEnabled, forKey: .pluginsEnabled)
         try c.encode(pluginHotKeys, forKey: .pluginHotKeys)
         try c.encodeIfPresent(pluginsHotKey, forKey: .pluginsHotKey)
-        try c.encode(contactsEnabled, forKey: .contactsEnabled)
-        try c.encode(snippetsEnabled, forKey: .snippetsEnabled)
-        try c.encode(snippetLayoutSettings, forKey: .snippetLayoutSettings)
-        try c.encode(snippetHotKeys, forKey: .snippetHotKeys)
-        try c.encode(snippetAutoExpandEnabled, forKey: .snippetAutoExpandEnabled)
-        try c.encode(scriptAliases, forKey: .scriptAliases)
-        try c.encode(scriptHotKeys, forKey: .scriptHotKeys)
-        try c.encode(settingsPageAliases, forKey: .settingsPageAliases)
-        try c.encode(settingsPageHotKeys, forKey: .settingsPageHotKeys)
-        try c.encode(disabledSettingsPageCommands, forKey: .disabledSettingsPageCommands)
-        try c.encodeIfPresent(menuSearchHotKey, forKey: .menuSearchHotKey)
-        try c.encodeIfPresent(snippetsHotKey, forKey: .snippetsHotKey)
-        try c.encodeIfPresent(snippetCreateHotKey, forKey: .snippetCreateHotKey)
-        try c.encodeIfPresent(snippetManageHotKey, forKey: .snippetManageHotKey)
     }
 
     static func normalizedApplicationPath(_ path: String) -> String {
@@ -397,7 +312,6 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
         guard !item.alias.isEmpty else { return false }
         switch item.kind {
         case "app": return !isApplicationHidden(path: item.target)
-        case "shortcut": return !hiddenShortcutNames.contains(item.target)
         default: return true
         }
     }
@@ -487,11 +401,7 @@ struct LauncherAlias: Codable, Equatable, Identifiable, Sendable {
 extension AskyFeature {
     var enabledKey: WritableKeyPath<SettingsPreferences, Bool> {
         switch self {
-        case .snippets: \.snippetsEnabled
-        case .browserSearch: \.browserSearchEnabled
-        case .colorPicker: \.colorPickerEnabled
         case .screenshot: \.screenshotEnabled
-        case .contacts: \.contactsEnabled
         case .plugins: \.pluginsEnabled
         }
     }

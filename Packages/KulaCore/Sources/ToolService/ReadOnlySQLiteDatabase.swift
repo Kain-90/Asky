@@ -54,7 +54,4 @@ struct ReadOnlySQLiteDatabase {
         defer { sqlite3_finalize(statement) }
         return try body(statement)
     }
-
-    var lastErrorCode: Int32 { sqlite3_errcode(handle) }
-    var lastErrorMessage: String { String(cString: sqlite3_errmsg(handle)) }
 }

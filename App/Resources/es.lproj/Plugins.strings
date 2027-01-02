@@ -20,17 +20,7 @@
 "发现 %d 个插件更新" = "%d actualizaciones de complementos disponibles";
 "本地" = "Local";
 "浏览器" = "Navegadores";
-"书签搜索" = "Marcadores";
-"标签页搜索" = "Pestañas";
-"开启 %@ 标签页搜索？" = "¿Activar la búsqueda de pestañas de %@?";
-"%@ 可能会将无痕浏览中的标签页一并提供给 Asky。标签页信息仅用于本机搜索，不会保存到历史记录或提供给 AI" = "%@ puede incluir pestañas de navegación privada. Asky solo usa la información de las pestañas para búsquedas locales. No la guarda en el historial ni la comparte con la IA.";
-"请先打开 %@，再授权" = "Abre %@ antes de permitir el acceso";
-"「%@」已关闭" = "«%@» está desactivado";
-"启用浏览器搜索" = "Activar búsqueda en navegadores";
 "搜索打开方式" = "Abrir búsquedas con";
 "系统默认浏览器" = "Navegador predeterminado del sistema";
-"内置网页搜索" = "Búsquedas web integradas";
 "启用插件" = "Activar plugins";
 "暂无已启用的插件" = "No hay plugins activados";
-"历史记录搜索" = "Buscar en el historial";
-"无法读取历史记录" = "No se puede leer el historial";

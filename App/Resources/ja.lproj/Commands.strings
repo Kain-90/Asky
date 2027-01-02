@@ -1,6 +1,5 @@
 // Commands, Aliases & Quicklinks settings localization strings.
 
-"暂无快捷指令" = "ショートカットはありません";
 "请选择" = "選択";
 "不能包含空格，不区分大小写。" = "空白不可。大文字・小文字の区別なし";
 "选择应用…" = "アプリを選択";

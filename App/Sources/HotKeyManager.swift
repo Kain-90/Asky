@@ -10,7 +10,6 @@ extension ShortcutBindingID {
         case .global(let slot): slot.rawValue
         case .panel(.command(let id, _)) where ScreenshotCommand(rawValue: id) != nil: "screenshot"
         case .panel: "panel"
-        case .settingsPage: "settings"
         default: "other"
         }
     }
@@ -101,7 +100,6 @@ final class HotKeyManager {
             let key = slot.shortcut(in: active)
             if key != .unassignedGlobal { result[.global(slot)] = key }
         }
-        result[.menuSearch] = active.menuSearchHotKey
         for panel in PanelCommand.bindings(in: active) {
             if ScreenshotCommand(rawValue: panel.id) != nil,
                (!active.screenshotEnabled || active.disabledSearchCommands.contains(panel.id)) {
@@ -110,9 +108,7 @@ final class HotKeyManager {
             result[.panel(panel)] = panel.hotKey(in: active)
         }
         for (id, key) in active.pluginHotKeys { result[.pluginCommand(id)] = key }
-        for (id, key) in active.snippetHotKeys { result[.snippet(id)] = key }
         for (path, key) in active.applicationHotKeys { result[.applicationHotKey(path)] = key }
-        for (id, key) in active.settingsPageHotKeys { result[.settingsPage(id)] = key }
         return result
     }
 
@@ -122,21 +118,16 @@ final class HotKeyManager {
         }
         app.hotKeyStatus = status(.global(.launcher))
         app.clipboardHotKeyStatus = status(.global(.clipboard))
-        app.menuSearchHotKeyStatus = status(.menuSearch)
         var panels: [PanelCommand: String] = [:]
         for case .panel(let panel) in registered.keys { panels[panel] = L10n.text("已注册") }
         app.pluginHotKeyErrors = [:]
-        app.snippetHotKeyErrors = [:]
         app.applicationHotKeyErrors = [:]
-        app.settingsPageHotKeyErrors = [:]
         for (id, error) in errors {
             switch id {
             case .panel(let panel): panels[panel] = error
             case .pluginCommand(let command): app.pluginHotKeyErrors[command] = error
-            case .snippet(let snippet): app.snippetHotKeyErrors[snippet] = error
             case .applicationHotKey(let path): app.applicationHotKeyErrors[path] = error
-            case .settingsPage(let page): app.settingsPageHotKeyErrors[page] = error
-            case .global, .menuSearch, .local: break
+            case .global, .local: break
             }
         }
         app.panelHotKeyStatuses = panels

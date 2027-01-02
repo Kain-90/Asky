@@ -27,11 +27,11 @@ final class QuicklinkApplicationMenu {
 
     func update(apps: [(name: String, path: String)], defaultPath: String?, selected: String) {
         let defaultTitle = defaultPath.map { path in
-            apps.first { $0.path == path }?.name ?? AliasDraft.displayName(kind: "app", target: path)
+            apps.first { $0.path == path }?.name ?? AliasDraft.displayName(path)
         } ?? L10n.text("默认应用…", table: .commands)
         var installed = apps
         if !selected.isEmpty, !apps.contains(where: { $0.path == selected }) {
-            installed.append((AliasDraft.displayName(kind: "app", target: selected), selected))
+            installed.append((AliasDraft.displayName(selected), selected))
         }
         installed.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         options = [Option(id: "", title: defaultTitle, iconPath: defaultPath)]
@@ -91,13 +91,13 @@ struct QuicklinkApplicationPicker: View {
         let title = L10n.text("打开方式", table: .commands)
         let selected = menu.options.first { $0.id == form.applicationPath }
         let path = form.applicationPath.isEmpty ? defaultPath : form.applicationPath
-        let name = selected?.title ?? path.map { AliasDraft.displayName(kind: "app", target: $0) }
+        let name = selected?.title ?? path.map { AliasDraft.displayName($0) }
             ?? L10n.text("默认应用…", table: .commands)
         VStack(alignment: .leading, spacing: 8) {
             Text(title).frame(minHeight: 18)
             Button(action: toggle) {
                 HStack(spacing: 8) {
-                    if let path { AliasTargetIcon(kind: "app", target: path, size: 18) }
+                    if let path { AliasTargetIcon(target: path, size: 18) }
                     Text(name).fileNameLineLimit(1)
                     Spacer(minLength: 0)
                     Image(mingCute: "chevron.down", size: 14)
@@ -219,7 +219,7 @@ private struct QuicklinkApplicationList: View {
     private func row(_ option: QuicklinkApplicationMenu.Option) -> some View {
         Button { choose(option.id) } label: {
             HStack(spacing: 8) {
-                if let path = option.iconPath { AliasTargetIcon(kind: "app", target: path, size: 18) }
+                if let path = option.iconPath { AliasTargetIcon(target: path, size: 18) }
                 Text(option.title).fileNameLineLimit(1)
                 Spacer(minLength: 0)
                 if option.isDefault && option.iconPath != nil {

@@ -1,4 +1,5 @@
 import Router
+import ScreenshotCore
 import SwiftUI
 import Theme
 import ToolService
@@ -82,8 +83,7 @@ struct ShortcutsSettingsView: View {
         SettingsSection(group.title) { localRows(group.actions) }
     }
 
-    private static let panels = PanelCommand.calculations + PanelCommand.featurePanels + PanelCommand.calendarCommands
-        + PanelCommand.standalone.filter { BuiltInSearchFeature.owner(of: $0.id) != nil }
+    private static let panels = PanelCommand.tools + PanelCommand.standalone.filter { ScreenshotCommand(rawValue: $0.id) != nil }
 
     @ViewBuilder private func globalSections(_ search: SettingsCommandSearch) -> some View {
         let slots = GlobalHotKeySlot.allCases.filter { slot in
@@ -95,9 +95,8 @@ struct ShortcutsSettingsView: View {
         }
         let standalone = slots.filter { $0.commandID == nil }
         let commands = slots.filter { $0.commandID != nil }
-        let menu = search.matchesCommand("menuItems", app: app)
         let panels = Self.panels.filter { search.matchesCommand($0.id, app: app) }
-        let hasCommands = !commands.isEmpty || menu || !panels.isEmpty
+        let hasCommands = !commands.isEmpty || !panels.isEmpty
 
         if standalone.isEmpty && !hasCommands {
             Section { SettingsCommandSearch.emptyMessage }
@@ -108,10 +107,6 @@ struct ShortcutsSettingsView: View {
         if hasCommands {
             SettingsSection(L10n.text("指令与快捷键")) {
                 globalRows(commands)
-                if menu {
-                    LauncherSearchCommandRow(app: app, commandID: "menuItems")
-                        .settingsHighlightTarget("hotkey-global-menuSearch", router: app.settingsRouter)
-                }
                 ForEach(panels) { panel in
                     let active = app.isCommandAvailable(panel.id)
                     PanelShortcutRow(app: app, panel: panel)
@@ -241,28 +236,19 @@ struct CommandShortcut {
 
     private init(app: AppModel, commandID: String) {
         let coordinator = app.shortcutCoordinator
-        if let slot = GlobalHotKeySlot.allCases.first(where: { $0.commandID == commandID }) {
-            label = slot.shortcut(in: app.preferences).label
-            status = coordinator.status(for: slot)
-            apply = { coordinator.applyGlobal(slot, code: $0, modifiers: $1, label: $2) }
-            clear = { coordinator.clearGlobal(slot) }
-            menuItem = .action(L10n.text("恢复默认快捷键"), icon: "arrow.counterclockwise") {
-                switch coordinator.resetGlobal(slot) {
-                case .accepted: app.settingsToast.showSuccess(L10n.text("已恢复默认"))
-                case .rejected(let message): app.settingsToast.showError(message)
-                }
-            }
-            return
+        guard let slot = GlobalHotKeySlot.allCases.first(where: { $0.commandID == commandID }) else {
+            preconditionFailure("Missing shortcut for \(commandID)")
         }
-
-        precondition(commandID == "menuItems")
-        label = app.preferences.menuSearchHotKey?.label ?? ""
-        status = app.menuSearchHotKeyStatus
-        apply = { coordinator.applyMenuSearchHotKey(code: $0, modifiers: $1, label: $2) }
-        let clearShortcut = coordinator.clearMenuSearchHotKey
-        clear = clearShortcut
-        menuItem = .action(L10n.text("清除快捷键"), icon: "delete-3",
-                           disabled: label.isEmpty, clearShortcut)
+        label = slot.shortcut(in: app.preferences).label
+        status = coordinator.status(for: slot)
+        apply = { coordinator.applyGlobal(slot, code: $0, modifiers: $1, label: $2) }
+        clear = { coordinator.clearGlobal(slot) }
+        menuItem = .action(L10n.text("恢复默认快捷键"), icon: "arrow.counterclockwise") {
+            switch coordinator.resetGlobal(slot) {
+            case .accepted: app.settingsToast.showSuccess(L10n.text("已恢复默认"))
+            case .rejected(let message): app.settingsToast.showError(message)
+            }
+        }
     }
 }
 

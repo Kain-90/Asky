@@ -1,3 +1,1 @@
-"NSCalendarsFullAccessUsageDescription" = "Askyは、ユーザーから明示的に指示された場合にカレンダーのイベントを読み取ったり作成したりし、予定の重複を確認するために使用します。";
-"NSContactsUsageDescription" = "AskyはこのMacで連絡先を検索し、ユーザーが開始したタスクで連絡先を確認します。";
-"NSAppleEventsUsageDescription" = "Askyは、ブラウザのタブの一覧表示と切り替えに使用します。";
+"NSAppleEventsUsageDescription" = "Askyは、Finderでファイルの情報ウインドウを開くために使用します。";

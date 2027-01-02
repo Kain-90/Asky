@@ -246,43 +246,6 @@ final class ChatLinkServiceTests: XCTestCase {
         XCTAssertEqual(LinkFixtureProtocol.count(for: URL(string: "https://parent-fixture.test/apple-touch-icon.png")!), 1)
     }
 
-    func testLocalIconProviderAnswersBeforeAnyNetworkRequest() async throws {
-        LinkFixtureProtocol.reset()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [LinkFixtureProtocol.self]
-        let service = ChatLinkService(configuration: config, policy: PublicFetchFixture.allowing(shapeAllows: { _ in true }))
-
-        let url = URL(string: "https://local-icon.example.test/page")!
-        let icon = Data([9, 8, 7])
-        service.setLocalIconProvider { requested in requested == url ? icon : nil }
-        defer { service.setLocalIconProvider(nil) }
-
-        let resolved = await service.favicon(for: url)
-        XCTAssertEqual(resolved, icon)
-        XCTAssertEqual(service.cachedFavicon(for: url), icon)
-        XCTAssertEqual(LinkFixtureProtocol.count(host: "local-icon.example.test"), 0)
-    }
-
-    func testLocalIconProviderMissFallsBackToNetwork() async throws {
-        LinkFixtureProtocol.reset()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [LinkFixtureProtocol.self]
-        let service = ChatLinkService(configuration: config, policy: PublicFetchFixture.allowing(shapeAllows: { _ in true }))
-
-        let url = URL(string: "https://fast.example.test/post-1")!
-        let asked = OSAllocatedUnfairLock(initialState: 0)
-        service.setLocalIconProvider { _ in
-            asked.withLock { $0 += 1 }
-            return nil
-        }
-        defer { service.setLocalIconProvider(nil) }
-
-        let icon = await service.favicon(for: url)
-        XCTAssertNotNil(icon)
-        XCTAssertEqual(asked.withLock { $0 }, 1)
-        XCTAssertGreaterThanOrEqual(LinkFixtureProtocol.count(host: "fast.example.test"), 1)
-    }
-
     func testSeededMetadataSurvivesEmptyWAFPageAndResolvesParentFavicon() async throws {
         LinkFixtureProtocol.reset()
         let config = URLSessionConfiguration.ephemeral

@@ -61,7 +61,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var clipboard: ClipboardMonitor!
     private var lastActivationRefresh: ContinuousClock.Instant?
     private let pluginBackground = PluginBackground()
-    private var snippetExpander: SnippetExpansionService?
     private var statusItem: NSStatusItem?
     private var onboardingWindow: OnboardingWindowController?
     private var settingsWindow: SettingsWindowController!
@@ -187,13 +186,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         model.hotKeyManager = HotKeyManager(app: model) { [weak self] in self?.performHotKey($0) }
         model.hotKeyManager?.syncAll()
-        model.onChromeConfigurationChange = { [weak self] in
-            guard let self else { return }
-            launcherModel.chromeConfigurationChanged()
-        }
         model.onHotKeyRecordingChange = { [weak self] recording in
             self?.model.hotKeyManager?.setPaused(recording)
-            self?.snippetExpander?.setPaused(recording)
         }
         installStatusItem()
         model.onMenuBarIconVisibilityChange = { [weak self] visible in
@@ -205,13 +199,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self else { return }
             launcherModel.rebuildProviders()
             syncPluginBackground()
-            if !model.preferences.contactsEnabled, case .contact = launcherModel.activeForm { launcherModel.closeForm() }
-            if !model.preferences.snippetsEnabled, launcherModel.snippetForm != nil { launcherModel.snippetForm = nil }
             if !model.preferences.screenshotEnabled { screenshotCoordinator.dismissTransientUI() }
-            if (launcherModel.filter == .colorHistory && !model.preferences.colorPickerEnabled)
-                || (launcherModel.filter == .contacts && !model.preferences.contactsEnabled)
-                || (launcherModel.filter == .snippets && !model.preferences.snippetsEnabled)
-                || (launcherModel.filter == .plugins && !model.preferences.pluginsEnabled) {
+            if launcherModel.filter == .plugins, !model.preferences.pluginsEnabled {
                 launcherModel.setFilter(.all, query: "")
             } else if launcher.isVisible, launcherModel.pluginUI == nil {
                 launcherModel.update()
@@ -226,11 +215,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         model.onLauncherPopToRootBehaviorChange = { [weak self] in
             self?.launcher.refreshPopToRootSchedule()
         }
-        model.onOpenScriptHistory = { [weak self] recordID in
-            guard let self else { return }
-            if let recordID { launcher.openScriptRunHistory(selecting: recordID) }
-            else { launcher.showLauncherFilter(.scriptHistory) }
-        }
         model.onOpenLauncherForm = { [weak self] form in
             guard let self else { return }
             self.launcher.expireSuspendedSessionIfNeeded()
@@ -239,8 +223,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if !self.launcher.isVisible {
                 self.launcher.discardSuspendedSession()
             }
-            if case .contact = form, !self.model.preferences.contactsEnabled { return }
-            if case .snippet = form, !self.model.preferences.snippetsEnabled { return }
             self.launcherModel.closeActionsMenu()
             self.launcherModel.activeForm = form
             self.launcher.showCommand()
@@ -248,11 +230,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         model.onLauncherVisibilityChange = { [weak self] in
             guard let self else { return }
             self.launcherModel.apps.setHiddenPaths(self.model.preferences.hiddenApplicationPaths)
-            self.launcherModel.shortcuts.setHiddenNames(self.model.preferences.hiddenShortcutNames)
             if self.launcher.isVisible { self.launcherModel.update() }
         }
-        model.onSnippetsConfigChange = { [weak self] in self?.syncSnippetExpander() }
-        syncSnippetExpander()
         model.onSettingsChange = { [weak self] in
             if let files = self?.launcherModel.files {
                 Task.detached(priority: .utility) { files.refreshIndex() }
@@ -271,7 +250,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 Task.detached(priority: .utility) { files.refreshIndex() }
             }
         }
-        model.onConfigurationImported = { [weak self] in self?.resyncAfterConfigurationImport() }
         pressure = MemoryPressureMonitor { [weak self] critical in
             Task { @MainActor in self?.handleMemoryPressure(critical: critical) }
         }
@@ -331,7 +309,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         LauncherActionAppIconCache.purge()
         ScreenshotBackdropStore.shared.purge()
         PreviewGradients.purge()
-        ShareCardBackdropCache.shared.purge()
         if critical {
             ChatMarkdownCaches.purge()
             Task { await ChatImageService.shared.purgeDataCache() }
@@ -440,7 +417,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             model.hotKeyManager?.unregisterAll()
             model.hotKeyManager = nil
             pressure = nil // MemoryPressureMonitor cancels the dispatch source in deinit.
-            snippetExpander?.stop()
             screenshotCoordinator?.dismissTransientUI()
             launcher?.hide()
             model.confirmations.rejectAll()
@@ -453,8 +429,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidBecomeActive(_ notification: Notification) {
         if model != nil { LaunchAtLoginModel.shared.refresh() }
-        snippetExpander?.refreshPermissionState()
-        Task { [weak self] in await self?.model?.refreshBrowserHistoryAccess() }
     }
 
     private func performHotKey(_ id: ShortcutBindingID) {
@@ -464,13 +438,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if onboardingWindow?.handleLauncherHotKey() == true { return }
             launcher.toggle()
         case .global(.clipboard): launcher.toggleClipboard()
-        case .menuSearch: openMenuSearch()
         case .panel(let panel): openPanel(panel)
-        case .settingsPage(let raw):
-            guard launcherModel.activeForm == nil, let tab = SettingsTab(rawValue: raw),
-                  model.preferences.isSettingsPageCommandVisible(tab) else { return }
-            launcher.hide()
-            SettingsPageCommands.open(tab, in: model)
         case .applicationHotKey(let path):
             guard launcherModel.activeForm == nil, !model.preferences.isApplicationHidden(path: path) else { return }
             if launcher.isVisible { launcher.hide() }
@@ -484,12 +452,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 launcherModel.setFilter(.all, query: "")
             }
             launcherModel.enterPlugin(entry, text: "")
-        case .snippet(let id):
-            guard launcherModel.activeForm == nil, model.preferences.snippetsEnabled,
-                  let item = model.snippets.first(where: { $0.id == id && $0.enabled }) else { return }
-            if !launcher.isVisible { launcherModel.capturePasteTarget(ClipboardPasteTarget.capture()) }
-            launcherModel.runSnippet(item, direct: !launcher.isVisible)
-            if launcherModel.snippetForm != nil { launcher.showCommand() }
         case .local: break
         }
     }
@@ -503,45 +465,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.launcherModel.setFilter(.all, query: "")
             self.launcherModel.enterPlugin(entry, text: "")
         }
-    }
-
-    private func syncSnippetExpander() {
-        guard let model else { return }
-        guard model.preferences.snippetsEnabled else {
-            snippetExpander?.stop()
-            snippetExpander = nil
-            return
-        }
-        if snippetExpander == nil {
-            let expander = SnippetExpansionService()
-            expander.shouldSkipFrontmostContext = { [weak self] in
-                if NSApp.isActive && self?.onboardingWindow?.isOpen == true { return true }
-                return self?.launcher.isVisible == true ||
-                    (NSApp.isActive && self?.settingsWindow?.isVisible == true)
-            }
-            expander.makeContext = { [weak self] snippet, library in
-                self?.model.snippetContext(snippet, library: library) ?? SnippetRenderContext()
-            }
-            expander.requestArguments = { [weak self] name, arguments, submit in
-                guard let self, !self.launcher.isVisible else { return }
-                self.launcher.showCommand()
-                self.launcherModel.snippetForm = SnippetForm(name: name, arguments: arguments, direct: true, completion: submit)
-            }
-            expander.setPaused(model.hotKeyManager?.isPaused == true)
-            snippetExpander = expander
-        }
-        snippetExpander?.configure(
-            enabled: model.preferences.snippetAutoExpandEnabled,
-            snippets: model.snippets,
-            excludedBundleIDs: model.settings.clipboardExcludedApps,
-            formats: SnippetRenderContext().formats
-        )
-    }
-
-    private func resyncAfterConfigurationImport() {
-        guard let model else { return }
-        AppAppearance.apply(model.preferences.appearance)
-        settingsWindow?.refreshAppearanceIfLoaded()
     }
 
     private func openPanel(_ panel: PanelCommand) {
@@ -560,28 +483,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                       panel.isAvailable(in: model) else { return }
                 await command?.run()
             }
-        case .terminal:
-            launcher.showCommand(query: model.settings.terminalCommandKeyword + " ")
-        case .shortcutAlias(_, let name):
-            launcherModel.runShortcut(name)
-        case .script(let id):
-            launcherModel.runScriptHotKey(id) { launcher.showCommand(query: "") }
         case .quicklink(let id):
             guard let item = model.preferences.quicklinks.first(where: { $0.id == id }) else { return }
             launcher.showCommand(query: "")
             if item.supportsQuery { launcherModel.enterQuicklink(item, text: "") }
             else { launcherModel.openQuicklink(item, query: "") }
-        case .contactsCreate:
-            launcher.showCommand(query: "")
-            launcherModel.createContact(direct: false)
-        case .contactsManage:
-            launcherModel.manageContacts()
-        case .snippetCreate:
-            let target = launcher.isVisible ? launcherModel.snippetPasteTarget : ClipboardPasteTarget.capture()
-            launcherModel.editSnippet(nil, text: target.selectedText(), direct: false)
-            launcher.showCommand(query: "")
-        case .snippetManage:
-            launcherModel.manageSnippets()
         default:
             launcher.toggleLauncherFilter(panel.filter)
         }
@@ -711,7 +617,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         #endif
         launcher.showSearch()
     }
-    @objc private func openMenuSearch() { launcher.toggleMenuSearch() }
     @objc private func openClipboard() { launcher.showClipboard() }
     @objc private func openSettings() {
         launcher.hide()
@@ -722,11 +627,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func handleExternalURLs(_ urls: [URL]) {
         guard model != nil else { return }
-        let terminalKeyword = model.settings.terminalCommandKeyword
         var lastValidRoute: AskyURLRoute?
         var lastRejection: AskyURLRouteError?
         for url in urls {
-            switch AskyURLRoute.parse(url, terminalKeyword: terminalKeyword) {
+            switch AskyURLRoute.parse(url) {
             case .success(let route):
                 lastValidRoute = route
             case .failure(.unsupportedScheme):
@@ -751,8 +655,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         CommandLinkDispatcher(app: model, model: launcherModel, launcher: launcher,
                               runScreenshot: { [screenshotCoordinator] command in
                                   await screenshotCoordinator?.executeFromRoute(command) ?? .notFound
-                              },
-                              settingsVisible: { [weak self] in self?.settingsWindow.isVisible == true })
+                              })
     }
 
     private func performExternalURLRoute(_ route: AskyURLRoute) async -> OpenRouteOutcome {
@@ -778,8 +681,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if let tab { model.openSettings(.tab(tab.settingsTab)) }
             else { openSettings() }
             return commandDispatcher.shown(settingsWindow.isVisible)
-        case .colorPicker:
-            return await commandDispatcher.open(AskyCommandLink(.command, "colorPicker"))
         }
     }
 
@@ -787,8 +688,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSLog("Ignored external Asky URL: %@", String(describing: error))
         let message: String
         switch error {
-        case .forbiddenTerminalCommand:
-            message = L10n.text("出于安全原因，外部链接不能直接执行终端命令")
         case .queryTooLong:
             message = L10n.text("外部链接参数过长，已安全忽略")
         default:

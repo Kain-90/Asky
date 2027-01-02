@@ -29,10 +29,7 @@ struct CommandLinkDispatcher {
     let app: AppModel
     let model: LauncherModel
     let launcher: LauncherController
-    var contactLookup: (@Sendable (String) throws -> SearchResult?)?
-    var shortcutNames: @Sendable () async -> [String] = { await ToolService.listLauncherShortcuts() }
     var runScreenshot: ((ScreenshotCommand) async -> OpenRouteOutcome)?
-    var settingsVisible: () -> Bool = { false }
 
     /// Resolve a second time after the dialog. Changing a target while it is open
     /// must never apply consent to its replacement.
@@ -101,9 +98,7 @@ struct CommandLinkDispatcher {
     }
 
     static func requiresConsent(_ link: AskyCommandLink) -> Bool {
-        link.requiresConsent || (link.kind == .command && (
-            link.id == "colorPicker" || ScreenshotCommand(rawValue: link.id) != nil
-        ))
+        link.requiresConsent || (link.kind == .command && ScreenshotCommand(rawValue: link.id) != nil)
     }
 
     private static func askConsent(title: String, url: URL, query: String?) async -> NSApplication.ModalResponse {
@@ -170,47 +165,6 @@ struct CommandLinkDispatcher {
                 model.publish()
                 return shown(launcher.isVisible && model.filter == .files)
             }
-        case .contact:
-            guard model.canAccessContacts, text.isEmpty else { return nil }
-            let bridge = app.native.contacts
-            let lookup = contactLookup
-            guard let result = try? await Task.detached(priority: .userInitiated, operation: {
-                if let lookup { return try lookup(id) }
-                return try bridge.launcherContact(id: id)
-            }).value, model.canAccessContacts else { return nil }
-            // Keep private display names out of stored command link grants.
-            return Command(L10n.text("搜索联系人"), revision: id) {
-                guard model.canAccessContacts else { return .permissionDenied("contacts") }
-                launcher.showLauncherFilter(.contacts, query: result.title)
-                model.showLinkedContact(result)
-                return shown(launcher.isVisible && model.filter == .contacts)
-            }
-        case .snippet:
-            guard app.preferences.snippetsEnabled,
-                  let snippet = app.snippets.first(where: { $0.id == id && $0.enabled }) else { return nil }
-            return Command(snippet.name, revision: snippet) {
-                if !launcher.isVisible { model.capturePasteTarget(ClipboardPasteTarget.capture()) }
-                if let delivery = model.runSnippet(snippet, direct: !launcher.isVisible) { return await delivery.value }
-                if model.snippetForm != nil { launcher.showCommand() }
-                return model.snippetForm == nil ? .pending : shown(launcher.isVisible)
-            }
-        case .script:
-            guard let uuid = UUID(uuidString: id),
-                  let item = app.scriptCommands.first(where: { $0.id == uuid && $0.isEnabled }),
-                  item.requiresArgument || text.isEmpty else { return nil }
-            return Command(item.title + "\n" + item.effectiveInterpreter, revision: item) {
-                if item.requiresArgument && text.isEmpty {
-                    launcher.showCommand(query: "")
-                    model.enterScript(item, text: "")
-                    return shown(launcher.isVisible && model.scriptScope == item)
-                } else {
-                    return await withCheckedContinuation { continuation in
-                        model.runDesktopScript(item, argument: item.requiresArgument ? text : nil) {
-                            continuation.resume(returning: $0)
-                        }
-                    }
-                }
-            }
         case .quicklinkSelection:
             guard let uuid = UUID(uuidString: id),
                   let item = preferences.quicklinks.first(where: { $0.id == uuid }),
@@ -249,23 +203,7 @@ struct CommandLinkDispatcher {
                 }
                 return shown(launcher.isVisible && model.pluginScope == entry)
             }
-        case .shortcut, .shortcutID:
-            guard let name = await shortcutNames().first(where: {
-                      link.kind == .shortcut ? $0 == id : AskyCommandLink.catalogID($0) == id
-                  }), !app.preferences.hiddenShortcutNames.contains(name) else { return nil }
-            // Launcher search remains available when external execution is disabled.
-            // A grant to locate a shortcut must not become permission to run it later.
-            let canRun = app.settings.enabledSources.contains(.shortcuts) && !name.hasPrefix("-")
-            return Command(L10n.text("快捷指令") + " › " + name, revision: [name, canRun ? "run" : "locate"]) {
-                if canRun { return await model.performShortcut(name) }
-                else { launcher.showLauncherFilter(.shortcuts, query: name) }
-                return shown(launcher.isVisible && model.filter == .shortcuts)
-            }
         }
-    }
-
-    private func row(_ kind: String, _ id: String, _ title: String) -> SearchResult {
-        SearchResult(source: .keyword, target: TargetRef(kind: kind, identifier: id), title: title, actions: [.open], score: 100)
     }
 
     private func resolveBuiltIn(_ id: String, text: String) -> Command? {
@@ -283,72 +221,15 @@ struct CommandLinkDispatcher {
                 launcher.showSearch(query: "asky")
                 return shown(launcher.isVisible)
             }
-        case "terminal-entry":
-            guard text.isEmpty else { return nil }
-            return Command(L10n.text("终端指令")) {
-                launcher.showCommand(query: "")
-                model.execute(row("terminal-command", app.settings.terminalCommandKeyword, ""), action: .open)
-                return shown(launcher.isVisible && model.isTerminalScope)
-            }
-        case AppModel.scriptCreate.0:
-            guard app.isSearchCommandEnabled(id), text.isEmpty else { return nil }
-            return Command(L10n.text(AppModel.scriptCreate.1)) {
-                guard app.isSearchCommandEnabled(id) else { return .commandDisabled(id, settingsTab: "scriptCommands") }
-                app.openScriptEditor()
-                return shown(launcher.isVisible && model.activeForm != nil)
-            }
-        case "contacts-create":
-            guard app.isSearchCommandEnabled(id), text.isEmpty else { return nil }
-            return Command(L10n.text(ContactsCommand.create.entry.1)) {
-                launcher.showCommand(query: "")
-                model.createContact(direct: false)
-                return shown(launcher.isVisible && model.activeForm != nil)
-            }
-        case "contacts-manage":
-            guard app.isSearchCommandEnabled(id), text.isEmpty else { return nil }
-            return Command(L10n.text(ContactsCommand.manage.entry.1)) {
-                model.manageContacts()
-                return shown(settingsVisible())
-            }
-        case "snippet-create":
-            guard app.isSearchCommandEnabled(id) else { return nil }
-            return Command(L10n.text(SnippetCommand.create.entry.1)) {
-                launcher.showCommand(query: "")
-                model.editSnippet(nil, text: text, direct: false)
-                return shown(launcher.isVisible && model.activeForm != nil)
-            }
-        case "snippet-manage":
-            guard app.isSearchCommandEnabled(id), text.isEmpty else { return nil }
-            return Command(L10n.text(SnippetCommand.manage.entry.1)) {
-                model.manageSnippets()
-                return shown(settingsVisible())
-            }
         default: break
         }
         if let entry = AppModel.searchCommands.first(where: { $0.0 == id }) {
-            guard app.isSearchCommandEnabled(id),
-                  id != "browserHistory" || app.hasBrowserHistory,
-                  id != "bookmark" || model.canSearchBookmarks else { return nil }
+            guard app.isSearchCommandEnabled(id) else { return nil }
             let title = L10n.text(entry.1)
-            if let calendar = CalendarCommand(rawValue: id) {
-                return Command(title) {
-                    launcher.showCommand(query: "")
-                    model.openCalendar(calendar, text: text, direct: false)
-                    return shown(launcher.isVisible && model.activeForm != nil)
-                }
-            }
             if id == "clipboard" {
                 return Command(title) {
                     launcher.showClipboard(query: text.isEmpty ? nil : text, scope: .all, openedDirectly: true)
                     return shown(launcher.isVisible && launcher.isClipboardActive)
-                }
-            }
-            if ["tabs", "bookmark", "browserHistory"].contains(id) {
-                return Command(title) {
-                    launcher.showCommand(query: "")
-                    model.enterBrowserSearch(id, query: text)
-                    let active = id == "tabs" ? model.isTabScope : id == "bookmark" ? model.isBookmarkScope : model.isBrowserHistoryScope
-                    return shown(launcher.isVisible && active)
                 }
             }
             if let filter = LauncherFilter(commandID: id) {
@@ -363,13 +244,6 @@ struct CommandLinkDispatcher {
                     if let runScreenshot { return await runScreenshot(screenshotCommand) }
                     model.onExecuteScreenshot?(screenshotCommand, false)
                     return .pending
-                }
-            }
-            if id == "colorPicker" {
-                guard text.isEmpty else { return nil }
-                return Command(title) {
-                    model.onHide()
-                    return await model.sampleColor(afterHiding: true)
                 }
             }
             guard id == "link" else { return nil }

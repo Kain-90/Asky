@@ -230,13 +230,8 @@ public actor ToolService {
             let origin = request.origin
             let authorizeFn = self.authorize
             do {
-                try await withTimeout(authorizeTimeout) {
-                    try await SystemPermissions.$allowPrompts.withValue(!backgroundRead) {
-                        try await authorizeFn(source, origin)
-                    }
-                }
+                try await withTimeout(authorizeTimeout) { try await authorizeFn(source, origin) }
             } catch let e as ToolError where e.code == .timeout {
-                if !backgroundRead { await SystemPermissions.cancelPending(for: source) }
                 throw ToolError(.timeout, CoreLocalization.text("操作超时，请重试"))
             }
         } catch { return failure(request, error) }

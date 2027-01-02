@@ -760,36 +760,6 @@ struct PreviewImage: View {
     }
 }
 
-struct PreviewColorCardView: View {
-    let color: ScreenColor
-
-    var body: some View {
-        AskyScrollView {
-            VStack(spacing: 8) {
-                let swatch = RoundedRectangle(cornerRadius: 12, style: .continuous)
-                swatch.fill(color.previewColor)
-                    .frame(height: 150)
-                    .overlay { swatch.strokeBorder(ThemeColor.kBorderIntense, lineWidth: 0.75) }
-                ForEach(ScreenColorFormat.allCases, id: \.self) { format in
-                    let suffix = format == .hex && color.alpha < 255 ? String(format: "%02X", color.alpha) : ""
-                    let value = color.formatted(format) + suffix
-                    HStack {
-                        Text(format.rawValue).foregroundStyle(ThemeColor.kTextSubtle)
-                        Spacer()
-                        Text(verbatim: value).monospacedDigit().textSelection(.enabled)
-                        ChatRichBlockActionBar(onCopy: { MessageClipboard.copy(value) })
-                    }
-                    .font(.system(size: 13))
-                }
-            }
-            .frame(maxWidth: 440)
-            .padding(GlassWindowLayout.contentInset)
-            .frame(maxWidth: .infinity)
-        }
-        .scrollBounceBehavior(.basedOnSize)
-    }
-}
-
 struct PreviewCalculationCardView: View {
     let expression: String
     let answer: String

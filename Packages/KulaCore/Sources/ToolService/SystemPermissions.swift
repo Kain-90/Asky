@@ -1,11 +1,9 @@
 import AppKit
-import EventKit
-@preconcurrency import Contacts
 import UniformTypeIdentifiers
 import Contracts
 
 public enum SystemPermission: String, CaseIterable, Identifiable, Sendable {
-    case calendar, contacts, screenRecording, accessibility, automation, fullDiskAccess
+    case screenRecording, accessibility, automation, fullDiskAccess
     public var id: String { rawValue }
     public var supportsAppDrag: Bool { self == .accessibility || self == .screenRecording || self == .fullDiskAccess }
     // These APIs report only a Boolean, so false cannot distinguish never requested from denied.
@@ -14,8 +12,6 @@ public enum SystemPermission: String, CaseIterable, Identifiable, Sendable {
     }
     public var title: String {
         switch self {
-        case .calendar: CoreLocalization.text("日历")
-        case .contacts: CoreLocalization.text("通讯录")
         case .screenRecording: CoreLocalization.text("屏幕录制")
         case .accessibility: CoreLocalization.text("辅助功能")
         case .automation: CoreLocalization.text("自动化")
@@ -24,8 +20,6 @@ public enum SystemPermission: String, CaseIterable, Identifiable, Sendable {
     }
     var pane: String {
         switch self {
-        case .calendar: "Privacy_Calendars"
-        case .contacts: "Privacy_Contacts"
         case .screenRecording: "Privacy_ScreenCapture"
         case .accessibility: "Privacy_Accessibility"
         case .automation: "Privacy_Automation"
@@ -42,13 +36,6 @@ public enum SystemPermission: String, CaseIterable, Identifiable, Sendable {
     }
     /// Screen capture access is read once per process, so a new grant applies only after relaunch.
     public var requiresRelaunchAfterGrant: Bool { self == .screenRecording }
-    public static func source(_ source: DataSourceID) -> Self? {
-        switch source {
-        case .calendar: .calendar
-        case .contacts: .contacts
-        default: nil
-        }
-    }
 }
 
 public enum PermissionState: String, Sendable {
@@ -56,39 +43,14 @@ public enum PermissionState: String, Sendable {
     case authorized = "已授权"
     case denied = "未授权，请到系统设置开启"
     case restricted = "系统限制，无法请求"
-    case writeOnly = "仅允许写入，需要完全访问"
     case perTarget = "按目标应用授权，首次使用时请求"
-    public var canRequest: Bool { self == .notDetermined || self == .writeOnly }
+    public var canRequest: Bool { self == .notDetermined }
 }
 
 /// Native permission operations live alongside ToolService, never in the model runtime.
 @MainActor
 public enum SystemPermissions {
-    @TaskLocal nonisolated static var allowPrompts = true
-    private static let events = EKEventStore()
-    private static let contacts = CNContactStore()
     private static var pending: [SystemPermission: Task<PermissionState, Error>] = [:]
-
-    public nonisolated static func eventState(_ status: EKAuthorizationStatus) -> PermissionState {
-        switch status {
-        case .notDetermined: .notDetermined
-        case .fullAccess, .authorized: .authorized
-        case .writeOnly: .writeOnly
-        case .denied: .denied
-        case .restricted: .restricted
-        @unknown default: .restricted
-        }
-    }
-
-    public nonisolated static var contactsState: PermissionState {
-        switch CNContactStore.authorizationStatus(for: .contacts) {
-        case .notDetermined: return .notDetermined
-        case .authorized: return .authorized
-        case .denied: return .denied
-        case .restricted: return .restricted
-        @unknown default: return .restricted
-        }
-    }
 
     public static func state(_ permission: SystemPermission) async -> PermissionState {
         return await readStatuses([permission])[permission] ?? .restricted
@@ -107,9 +69,6 @@ public enum SystemPermissions {
 
     private nonisolated static func readStatus(_ permission: SystemPermission) -> PermissionState {
         switch permission {
-        case .calendar: return eventState(EKEventStore.authorizationStatus(for: .event))
-        case .contacts:
-            return contactsState
         case .screenRecording: return CGPreflightScreenCaptureAccess() ? .authorized : .denied
         case .accessibility: return AXIsProcessTrusted() ? .authorized : .denied
         case .automation: return .perTarget
@@ -124,8 +83,6 @@ public enum SystemPermissions {
             guard permission.canRequest(from: current) else { return current }
             NSApp.activate()
             switch permission {
-            case .calendar: return try await events.requestFullAccessToEvents() ? .authorized : await state(permission)
-            case .contacts: return try await contacts.requestAccess(for: .contacts) ? .authorized : await state(permission)
             case .screenRecording: _ = CGRequestScreenCaptureAccess()
             case .accessibility: _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
             default: break
@@ -148,12 +105,6 @@ public enum SystemPermissions {
         pending.removeValue(forKey: permission)?.cancel()
     }
 
-    /// Cancels any hung permission request associated with `source`.
-    public static func cancelPending(for source: DataSourceID) {
-        guard let permission = SystemPermission.source(source) else { return }
-        cancelPending(permission)
-    }
-
     /// Test/diagnostics visibility into whether a permission request is currently tracked as pending.
     public static func hasPendingRequest(_ permission: SystemPermission) -> Bool {
         pending[permission] != nil
@@ -162,18 +113,6 @@ public enum SystemPermissions {
     /// Registers a pending permission task directly (used for deterministic timeout cleanup tests).
     static func registerPendingTask(_ task: Task<PermissionState, Error>, for permission: SystemPermission) {
         pending[permission] = task
-    }
-
-    public static func require(_ source: DataSourceID, origin: CallerOrigin) async throws {
-        guard let permission = SystemPermission.source(source) else { return }
-        var current = await state(permission)
-        if allowPrompts && current.canRequest {
-            do { current = try await request(permission) }
-            catch { throw ToolError(.permissionDenied, CoreLocalization.format("%@授权请求失败：%@。请打开 Asky 设置 › 系统权限。", String(describing: permission.title), String(describing: error.localizedDescription))) }
-        }
-        guard current == .authorized else {
-            throw ToolError(.permissionDenied, CoreLocalization.format("%@：%@。请打开 Asky 设置 › 系统权限；授权后重新发送请求。", String(describing: permission.title), String(describing: CoreLocalization.text(current.rawValue))))
-        }
     }
 
     public static func openSettings(_ permission: SystemPermission) throws {
