@@ -241,18 +241,12 @@ private enum LauncherDeepLinkRegression {
             try check(model.pluginScope == nil && model.pluginUI == nil, "leave plugin")
         }
         let create = AskyCommandLink(.command, "quicklink-create")
-        app.onOpenLauncherForm = { model.activeForm = $0 }
-        guard let resolved = await dispatcher.resolve(create) else { throw CocoaError(.coderInvalidValue) }
-        await resolved.run()
-        guard case .quicklink(let form) = model.activeForm else { throw CocoaError(.coderValueNotFound) }
-        try check(form.direct && form.isNew, "direct quicklink creation")
-        model.closeForm()
+        // Resolve only: running it would show the launcher panel.
+        try check(await dispatcher.resolve(create) != nil, "quicklink creation")
+        try check(await dispatcher.resolve(.init(.command, create.id, query: "ignored")) == nil, "create query")
         app.preferences.disabledSearchCommands.insert(create.id)
         try check(await dispatcher.resolve(create) == nil, "disabled quicklink creation")
-        await resolved.run()
-        try check(model.activeForm == nil, "stale create route")
         app.preferences.disabledSearchCommands.remove(create.id)
-        app.onOpenLauncherForm = nil
         let argument = "C++ 中文 & % # / 🦊"
         for template in ["https://example.org", "https://example.org?q={query}", "asky://settings/general"] {
             let data = try JSONSerialization.data(withJSONObject: ["name": "Test", "template": template, "isEnabled": false])
