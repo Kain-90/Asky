@@ -8,12 +8,12 @@ permissions:
   actions: read
 jobs:
   extra:
-    strategy: { fail-fast: false, matrix: { part: [1, 2] } }
+    strategy: { fail-fast: false, matrix: { part: [1, 2, main] } }
     runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-        with: { ref: slim-more }
+        with: { ref: "${{ matrix.part == 'main' && 'main' || 'slim-more' }}" }
       - name: Build
         run: |
           defaults write -g AppleLanguages -array zh-Hans; defaults write -g AppleLocale zh_CN
@@ -25,29 +25,13 @@ jobs:
           mkdir -p build; export ASKY_DERIVED_DATA="$RUNNER_TEMP/dd" PATH="$RUNNER_TEMP/xcodegen/bin:$PATH"
           try() { echo "==> $*"; perl -e 'alarm shift; exec @ARGV' 200 "$@" > "$RUNNER_TEMP/o.log" 2>&1 && echo "OK $*" || { echo "BAD $*"; sed "s#$PWD/##g" "$RUNNER_TEMP/o.log" | grep -v '^ *\(~\|\^\|File\|raise\|output=\)' | cut -c1-400 | grep -E 'error|rror:|ailed|recondition|atal|issing' | head -25; grep -v '^ \|Traceback' "$RUNNER_TEMP/o.log" | tail -12 | cut -c1-500; }; }
           S="python3 App/Tests/run-settings-regression.py"; L="python3 App/Tests/run-launcher-window-regression.py"
+          for i in 1 2 3; do try $L --file-search; done
+          for d in "$HOME"; do find "$d" -type f 2>/dev/null | wc -l; done
+          if [ "${{ matrix.part }}" = main ]; then exit 0; fi
           if [ "${{ matrix.part }}" = 1 ]; then
+          try $S
           for f in --button-states --command-rows --dialog-surfaces --toast --permission-rows --module-title-collapse --settings-interactions; do try $S $f; done
           else
           for f in --deep-links --menu-scroll --command-actions; do try $L $f; done
           for s in storage plugins; do perl -e 'alarm shift; exec @ARGV' 600 scripts/run-stress.sh --tier quick --suite $s > "$RUNNER_TEMP/o.log" 2>&1 && echo "OK stress $s" || { echo "BAD stress $s"; grep -E 'error:|ailure|Error' "$RUNNER_TEMP/o.log" | sort -u | cut -c1-300 | head -30; }; done
           fi; true
-  open:
-    runs-on: xcode-27
-    timeout-minutes: 15
-    env: { GH_TOKEN: "${{ github.token }}" }
-    steps:
-      - name: Open
-        run: |
-          set -uo pipefail
-          cd "$RUNNER_TEMP"; mkdir z shots
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18454550637/zip" > z/n.zip && (cd z && unzip -qo n.zip && shasum -a 256 -c Asky.zip.sha256) && ditto -x -k z/Asky.zip /Applications
-          defaults write -g AppleLanguages -array zh-Hans
-          A=/Applications/Asky.app
-          P() { pgrep -f 'Asky.app/Contents/MacOS/Asky$' | head -1; }
-          F() { echo "PROBE $1 $(footprint $(P) 2>/dev/null | grep -i Footprint: | head -1)"; screencapture -x shots/$1.png; }
-          open $A; sleep 15; F start
-          for u in 'search?q=2%2B3*4' 'search?q=TextEdit' clipboard settings/screenshot settings/builtIn settings/general command/go?q=swift; do
-            open "asky://$u"; sleep 7; F "$(echo $u | tr -c 'a-zA-Z0-9\n' '_')"; done
-          ls -t ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i asky || echo "no crash reports"
-      - uses: actions/upload-artifact@v4
-        with: { name: shots, path: "${{ runner.temp }}/shots", retention-days: 3 }
