@@ -126,7 +126,6 @@ enum LocalShortcutsRegression {
             await app.tools.plugins.setEnabled(id, true)
         }
 
-        app.preferences.snippetsEnabled = true
         try await install("demo", contents: ["type": "list", "items": []], commands: [
             ["name": "main", "title": "Main", "tool": "ui", "mode": "view"]
         ])
@@ -155,7 +154,7 @@ enum LocalShortcutsRegression {
             state.shortcut = app.preferences.shortcut
             precondition(state.action(for: shiftedEvent) == action)
             for modifiers in [key.modifiers, shifted] {
-                for target in [ShortcutBindingID.global(.launcher), .snippet("new"), .pluginCommand("demo/main"), .menuSearch, .panel(.calculator), .local(.previewOpen)] {
+                for target in [ShortcutBindingID.global(.launcher), .pluginCommand("demo/main"), .panel(.calculator), .local(.previewOpen)] {
                     precondition(coordinator.conflictMessage(for: target, code: key.code, modifiers: modifiers) == message)
                 }
                 precondition(coordinator.applyPanelHotKey(.calculator, code: key.code, modifiers: modifiers, label: "key") == .rejected(message))
@@ -182,22 +181,22 @@ enum LocalShortcutsRegression {
 
         // Verify built-in panel hotkeys default to nil and enforce conflict checks when active.
         let defaults = SettingsPreferences()
-        precondition(defaults.snippetsHotKey == nil)
+        precondition(PanelCommand.plugins.hotKey(in: defaults) == nil)
         app.onPanelHotKeyChange = { _, _, _ in true }
         app.onPanelHotKeyClear = { _ in }
         let launcherKey = app.preferences.launcherHotKey
-        if case .accepted = coordinator.applyPanelHotKey(.snippets, code: launcherKey.code, modifiers: launcherKey.modifiers, label: launcherKey.label) {
+        if case .accepted = coordinator.applyPanelHotKey(.plugins, code: launcherKey.code, modifiers: launcherKey.modifiers, label: launcherKey.label) {
             preconditionFailure("Built-in panel hotkey must reject conflict with global launcher hotkey")
         }
-        precondition(coordinator.applyPanelHotKey(.snippets, code: 1, modifiers: 4608, label: "⌃⇧ S") == .accepted)
-        precondition(app.preferences.snippetsHotKey?.label == "⌃⇧ S")
+        precondition(coordinator.applyPanelHotKey(.plugins, code: 1, modifiers: 4608, label: "⌃⇧ S") == .accepted)
+        precondition(PanelCommand.plugins.hotKey(in: app.preferences)?.label == "⌃⇧ S")
         var checkPrefs = app.preferences
-        precondition(!checkPrefs.setShortcut(.launcherMore, app.preferences.snippetsHotKey!))
-        coordinator.clearPanelHotKey(.snippets)
-        precondition(app.preferences.snippetsHotKey == nil)
+        precondition(!checkPrefs.setShortcut(.launcherMore, PanelCommand.plugins.hotKey(in: app.preferences)!))
+        coordinator.clearPanelHotKey(.plugins)
+        precondition(PanelCommand.plugins.hotKey(in: app.preferences) == nil)
         app.preferences.pluginHotKeys["demo/main"] = .init(code: 1, modifiers: 4608, label: "⌃⇧ S")
         precondition(coordinator.conflictMessage(for: .pluginCommand("demo/main"), code: 1, modifiers: 4608) == nil)
-        precondition(coordinator.conflictMessage(for: .snippet("new"), code: 1, modifiers: 4608) != nil)
+        precondition(coordinator.conflictMessage(for: .panel(.calculator), code: 1, modifiers: 4608) != nil)
     }
 
     static func checkSearchBindings() async throws {
@@ -210,7 +209,7 @@ enum LocalShortcutsRegression {
         app.onPanelHotKeyChange = { panel, _, _ in registrations.append(panel); return true }
         precondition(app.preferences.searchCommandHotKeys == nil)
         let ids = AppModel.searchCommands.map { $0.0 } + KeywordCommand.builtIn.map(\.keyword)
-        let bindings = PanelCommand.launcherCommands.map(\.id) + GlobalHotKeySlot.allCases.compactMap(\.commandID) + ["menuItems"]
+        let bindings = PanelCommand.launcherCommands.map(\.id) + GlobalHotKeySlot.allCases.compactMap(\.commandID)
         precondition(ids.sorted() == bindings.sorted() && Set(ids).count == ids.count)
         precondition(GlobalHotKeySlot.launcher.commandID == nil && !ids.contains("launcher"))
         app.preferences.disabledBuiltInCommands = []
@@ -220,28 +219,21 @@ enum LocalShortcutsRegression {
             precondition(coordinator.applyPanelHotKey(panel, code: code, modifiers: modifiers, label: label) == .accepted)
             precondition(panel.hotKey(in: app.preferences)?.label == label)
             precondition(coordinator.conflictMessage(for: .panel(panel), code: code, modifiers: modifiers) == nil)
-            if BuiltInSearchFeature.owner(of: panel.id) == .browserSearch && !panel.isAvailable(in: app) {
-                // Browser commands without an active source must leave shortcuts available.
-                precondition(coordinator.conflictMessage(for: .panel(.calculator), code: code, modifiers: modifiers) == nil)
-            } else {
-                guard case .rejected = coordinator.applyPanelHotKey(.calculator, code: code, modifiers: modifiers, label: label)
-                else { preconditionFailure("Search shortcut must block a duplicate shortcut") }
-            }
+            guard case .rejected = coordinator.applyPanelHotKey(.calculator, code: code, modifiers: modifiers, label: label)
+            else { preconditionFailure("Search shortcut must block a duplicate shortcut") }
             let prefix = PanelCommand.websites.contains(panel) ? "cmd-builtin-" : "cmd-search-"
             let matches = SettingsSearchIndex.search(label, app: app).filter { $0.id == prefix + panel.id }
             precondition(matches.count == 1 && matches[0].destination == app.searchCommandDestination(panel.id))
         }
         precondition(registrations == PanelCommand.keywordCommands && app.preferences.calculationHotKeys.isEmpty)
         let link = Quicklink(name: "Docs", template: "https://example.org/{query}", keyword: "docs")
-        let alias = LauncherAlias(alias: "daily", kind: "shortcut", target: "Daily")
         app.preferences.quicklinks = [link]
-        app.preferences.aliases = [alias]
-        let others: [PanelCommand] = [.terminal, .quicklink(link.id), .shortcutAlias(alias.id, alias.target)]
+        let others: [PanelCommand] = [.quicklink(link.id)]
         for (index, panel) in others.enumerated() {
             let code = UInt32(PanelCommand.keywordCommands.count + index)
             precondition(coordinator.applyPanelHotKey(panel, code: code, modifiers: modifiers, label: "Test \(index)") == .accepted)
             precondition(PanelCommand.bindings(in: app.preferences).contains(panel))
-            precondition(ShortcutCoordinator.conflictingTitle(in: app.preferences, for: .menuSearch,
+            precondition(ShortcutCoordinator.conflictingTitle(in: app.preferences, for: .panel(.calculator),
                                                               code: code, modifiers: modifiers) != nil)
         }
         let restored = try AppModel(root: root)
@@ -284,36 +276,6 @@ enum LocalShortcutsRegression {
         precondition(launcher.direct.contains { $0.target.identifier == path } && synced == 2)
         _ = figma.saveAlias("", in: app)
         precondition(apps("Figma").first?.hotKey == key && app.preferences.aliases.isEmpty)
-
-        precondition(CommandsAndAliasesSettingsView.shortcutEditorURL()?.absoluteString == "shortcuts://create-shortcut")
-        let name = "QR & Notes #1"
-        let url = CommandsAndAliasesSettingsView.shortcutEditorURL(for: name)!
-        precondition(url.host == "open-shortcut" && URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first?.value == name)
-        let action = LauncherCatalogItem(kind: .shortcut, target: "Make QR Code")
-        let panel = PanelCommand.shortcutAlias(action.aliasID, action.target)
-        app.onPanelHotKeyChange = { _, _, _ in true }
-        let coordinator = app.shortcutCoordinator
-        precondition(coordinator.applyPanelHotKey(panel, code: 31, modifiers: key.modifiers, label: "⌃⌥⇧ O") == .accepted)
-        precondition(app.preferences.aliases.count == 1 && app.preferences.aliases[0].alias.isEmpty)
-        precondition(!app.preferences.isAliasEnabled(app.preferences.aliases[0]) && panel.isAvailable(in: app))
-        _ = action.saveAlias("qrcode", in: app)
-        launcher.shortcuts.replaceNames([action.target, "Open Music", action.target])
-        precondition(launcher.shortcuts.searchCached("", limit: 10)?.count == 2)
-        action.setEnabled(false, in: &app.preferences)
-        launcher.setFilter(.all, query: "qrcode")
-        precondition(!panel.isAvailable(in: app) && panel.hotKey(in: app.preferences) != nil)
-        precondition(!launcher.direct.contains { $0.target.kind == "launcher-alias" })
-        precondition(launcher.shortcuts.searchCached("", limit: 1)?.first?.title == "Open Music")
-        let restored = try AppModel(root: root)
-        precondition(restored.preferences.hiddenShortcutNames == [action.target])
-        action.setEnabled(true, in: &app.preferences)
-        launcher.update()
-        precondition(panel.isAvailable(in: app) && launcher.direct.contains { $0.target.identifier == action.target })
-        precondition(launcher.shortcuts.searchCached("QR", limit: 1)?.first?.title == action.target)
-        _ = action.saveAlias("", in: app)
-        precondition(panel.hotKey(in: app.preferences) != nil)
-        coordinator.clearPanelHotKey(panel)
-        precondition(app.preferences.aliases.isEmpty)
     }
 
     static func checkCalculationBindings() throws {
@@ -334,8 +296,8 @@ enum LocalShortcutsRegression {
             precondition(coordinator.applyPanelHotKey(panel, code: code, modifiers: modifiers, label: label) == .accepted)
             precondition(panel.hotKey(in: app.preferences)?.label == label)
             precondition(coordinator.conflictMessage(for: .panel(panel), code: code, modifiers: modifiers) == nil)
-            for other in [ShortcutBindingID.global(.clipboard), .local(.launcherMore), .panel(.snippets),
-                          .panel(panel == .calculator ? .currency : .calculator), .menuSearch] {
+            for other in [ShortcutBindingID.global(.clipboard), .local(.launcherMore), .panel(.plugins),
+                          .panel(panel == .calculator ? .currency : .calculator)] {
                 precondition(coordinator.conflictMessage(for: other, code: code, modifiers: modifiers) != nil)
             }
             precondition(!app.isStandaloneSearchCommand(panel.id))
@@ -381,56 +343,15 @@ enum LocalShortcutsRegression {
         precondition(conflict?.contains("Safari") == true, "expected Safari conflict, got \(String(describing: conflict))")
     }
 
-    @MainActor
-    private static func checkSettingsPageCommands() throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: "Asky-settings-pages-\(UUID())")
-        defer { try? FileManager.default.removeItem(at: root) }
-        let app = try AppModel(root: root)
-        let binding = LauncherActionShortcut(code: UInt32(kVK_ANSI_K), modifiers: UInt32(controlKey | optionKey), label: "⌃⌥ K")
-        precondition(app.shortcutCoordinator.applySettingsPageHotKey(.shortcuts, code: binding.code,
-                                                                     modifiers: binding.modifiers, label: binding.label) == .accepted)
-        precondition(app.preferences.settingsPageHotKey(.shortcuts) == binding)
-        // Rebinding the same page is not a conflict; another page or an app binding the same key is.
-        precondition(app.shortcutCoordinator.conflictMessage(for: .settingsPage(SettingsTab.shortcuts.rawValue),
-                                                             code: binding.code, modifiers: binding.modifiers) == nil)
-        let pageConflict = app.shortcutCoordinator.conflictMessage(for: .settingsPage(SettingsTab.snippets.rawValue),
-                                                                   code: binding.code, modifiers: binding.modifiers)
-        precondition(pageConflict?.contains(SettingsTab.shortcuts.title) == true, "got \(String(describing: pageConflict))")
-        precondition(app.shortcutCoordinator.conflictMessage(for: .applicationHotKey("/Applications/Safari.app"),
-                                                             code: binding.code, modifiers: binding.modifiers) != nil)
-        app.shortcutCoordinator.clearSettingsPageHotKey(.shortcuts)
-        precondition(app.preferences.settingsPageHotKeys.isEmpty)
-
-        // Aliases are trimmed, reject whitespace and may be shared across pages.
-        precondition(app.setSettingsPageAlias("  kbd ", for: .shortcuts) == nil)
-        precondition(app.preferences.settingsPageAlias(.shortcuts) == "kbd")
-        precondition(app.setSettingsPageAlias("kbd", for: .snippets) == nil)
-        precondition(app.setSettingsPageAlias("a b", for: .snippets) != nil)
-        precondition(app.setSettingsPageAlias("", for: .shortcuts) == nil)
-        precondition(app.preferences.settingsPageAlias(.snippets) == "kbd")
-        precondition(app.setSettingsPageAlias("", for: .snippets) == nil)
-        precondition(app.preferences.settingsPageAliases.isEmpty)
-
-        // Older saved preferences without the new fields still decode.
-        let legacy = try JSONEncoder().encode(SettingsPreferences())
-        var object = try JSONSerialization.jsonObject(with: legacy) as! [String: Any]
-        object.removeValue(forKey: "settingsPageAliases")
-        object.removeValue(forKey: "settingsPageHotKeys")
-        object.removeValue(forKey: "disabledSettingsPageCommands")
-        let decoded = try JSONDecoder().decode(SettingsPreferences.self, from: JSONSerialization.data(withJSONObject: object))
-        precondition(decoded.settingsPageHotKeys.isEmpty && decoded.disabledSettingsPageCommands.isEmpty)
-    }
-
     private static func checkRootCommandResults() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "Asky-root-commands-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }
         let app = try AppModel(root: root)
-        precondition(app.setSettingsPageAlias("askyquick", for: .shortcuts) == nil)
+        let notes = LauncherCatalogItem(kind: .app, target: "/System/Applications/Notes.app", title: "备忘录")
+        _ = notes.saveAlias("clipb", in: app)
 
         // Check published rows during debounce and after providers finish.
-        let shortcuts = ShortcutsProvider()
-        shortcuts.replaceNames([])
-        let launcher = LauncherModel(app: app, searchProviders: [shortcuts])
+        let launcher = LauncherModel(app: app, searchProviders: [])
         func check(_ query: String, _ kind: String, _ id: String) async throws {
             launcher.inputText = query
             func checkFirst() {
@@ -444,24 +365,15 @@ enum LocalShortcutsRegression {
             precondition(!launcher.isSearching)
             checkFirst()
         }
-        try await check("askyqui", SettingsPageCommands.resultKind, SettingsTab.shortcuts.rawValue)
-        shortcuts.replaceNames(["askyquick test"])
-        try await check("askyquick", SettingsPageCommands.resultKind, SettingsTab.shortcuts.rawValue)
-        precondition(launcher.results.contains { $0.source == .shortcut })
-        launcher.submit()
-        precondition(app.settingsRouter.selectedTab == .shortcuts)
-
+        try await check("clipbo", "search-command", "clipboard")
         // An exact alias must beat a fuzzy built-in command.
-        precondition(app.setSettingsPageAlias("clipb", for: .shortcuts) == nil)
-        try await check("CLIPB", SettingsPageCommands.resultKind, SettingsTab.shortcuts.rawValue)
-        app.setSettingsPageCommandVisible(.shortcuts, false)
+        try await check("CLIPB", "launcher-alias", notes.target)
+        notes.setEnabled(false, in: &app.preferences)
         let settled = LauncherModel(app: app, searchProviders: [])
         settled.inputText = "clipb"
-        precondition(!settled.results.contains {
-            $0.target.kind == SettingsPageCommands.resultKind && $0.target.identifier == SettingsTab.shortcuts.rawValue
-        })
+        precondition(!settled.results.contains { $0.target.kind == "launcher-alias" })
         precondition(settled.results.contains { $0.target.kind == "search-command" && $0.target.identifier == "clipboard" })
-        print("Root command aliases, partial matches, settings navigation and hidden commands passed")
+        print("Root command aliases, partial matches and hidden apps passed")
     }
 
     static func main() async throws {
@@ -474,7 +386,6 @@ enum LocalShortcutsRegression {
             try await checkSearchBindings()
             try checkLauncherCatalog()
             try checkApplicationHotKeyConflicts()
-            try checkSettingsPageCommands()
             try await checkRootCommandResults()
             precondition(Keychain.systemOperationCount == 0)
             print("Plugin shortcut conflicts, zoom aliases and reset passed")

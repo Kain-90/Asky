@@ -86,7 +86,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         window.routesRecorderClicks = true
         window.onReturn = { [weak self] in self?.navigate(.next) }
         let view = OnboardingView(app: app, flow: flow, navigate: { [weak self] in self?.navigate($0) },
-                                  close: { [weak self] in self?.close() }, completesOnImport: firstLaunch != nil,
+                                  close: { [weak self] in self?.close() },
                                   onPermissionRequest: onPermissionRequest)
         let host = NSHostingView(rootView: view)
         host.sizingOptions = []
@@ -168,13 +168,10 @@ struct OnboardingView: View {
     nonisolated static let radius: CGFloat = 24
     static let headerHeight: CGFloat = 48
     static let titleSpacing: CGFloat = 30
-    static let importListMaxHeight: CGFloat = 120
     let app: AppModel
     let flow: OnboardingFlow
-    @State private var reviewingBackup = false
     let navigate: (OnboardingFlow.Action) -> Void
     let close: () -> Void
-    var completesOnImport = false
     var onPermissionRequest: ((SystemPermission) -> PermissionState)?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
@@ -192,8 +189,7 @@ struct OnboardingView: View {
                 .clipped()
             footer
         }
-        // Keep the live background but clear the mark and footer from behind the modal.
-        .opacity(reviewingBackup ? 0 : flow.contentOpacity)
+        .opacity(flow.contentOpacity)
         .allowsHitTesting(flow.contentOpacity == 1)
         .font(.system(size: 13))
         .foregroundStyle(scheme == .dark ? Color.white.opacity(0.9) : .black.opacity(0.86))
@@ -215,7 +211,7 @@ struct OnboardingView: View {
                 OnboardingTitle(title: L10n.text("设置系统权限", table: .onboarding), detail: L10n.text("按需授权，也可以稍后在设置中开启", table: .onboarding))
                 VStack(spacing: 0) {
                     OnboardingPermissionRow(permission: .accessibility,
-                        detail: L10n.text("自动粘贴、窗口分屏与搜索、片段展开和快速替换", table: .onboarding), toast: app.settingsToast, onRequest: onPermissionRequest)
+                        detail: L10n.text("自动粘贴，以及长截图时自动滚动", table: .onboarding), toast: app.settingsToast, onRequest: onPermissionRequest)
                     Divider().padding(.leading, OnboardingPermissionRow.textInset)
                     OnboardingPermissionRow(permission: .fullDiskAccess,
                         detail: L10n.text("索引桌面、文稿和下载文件夹，方便本地搜索", table: .onboarding), toast: app.settingsToast, onRequest: onPermissionRequest)
@@ -269,21 +265,7 @@ struct OnboardingView: View {
 
     private var footer: some View {
         HStack(spacing: 14) {
-            if flow.step == .welcome {
-                BackupImportButton(app: app, listMaxHeight: Self.importListMaxHeight,
-                                   reviewing: $reviewingBackup, onImported: completesOnImport ? close : nil) { beginImport in
-                    Button(action: beginImport) {
-                        HStack(spacing: 6) {
-                            Image(mingCute: "arrow.down.to.line", size: 16).accessibilityHidden(true)
-                            Text(L10n.text("从备份导入", table: .onboarding))
-                        }
-                        .padding(.horizontal, 14)
-                        .frame(height: 38)
-                    }
-                    .buttonStyle(OnboardingButtonStyle())
-                    .accessibilityIdentifier("onboarding-import")
-                }
-            } else {
+            if flow.step != .welcome {
                 Button { navigate(.back) } label: {
                     Image(mingCute: "chevron.left", size: 16)
                         .frame(width: 38, height: 38)

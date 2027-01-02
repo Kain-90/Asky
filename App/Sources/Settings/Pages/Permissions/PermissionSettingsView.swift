@@ -245,10 +245,6 @@ struct PermissionSettingsLabel: View {
 extension LauncherSystemArtwork {
     static func permission(_ permission: SystemPermission) -> Self {
         switch permission {
-        case .calendar:
-            Self(request: .application(bundleID: "com.apple.iCal"), fallback: .permissionFallback("calendar"))
-        case .contacts:
-            Self(request: .application(bundleID: "com.apple.AddressBook"), fallback: .permissionFallback("person.crop.circle"))
         case .screenRecording:
             Self(request: .systemIcon("com.apple.graphic-icon.screen-recording"), fallback: .permissionFallback("lock"))
         case .accessibility:

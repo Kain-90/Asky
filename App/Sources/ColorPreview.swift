@@ -1,13 +1,5 @@
 import SwiftUI
 import Theme
-import ToolService
-
-extension ScreenColor {
-    var previewColor: Color {
-        let rgb = UInt32(red) << 16 | UInt32(green) << 8 | UInt32(blue)
-        return RGBA(hex: rgb, alpha: Double(alpha) / 255).color
-    }
-}
 
 struct ColorRowSwatch: View {
     let color: Color

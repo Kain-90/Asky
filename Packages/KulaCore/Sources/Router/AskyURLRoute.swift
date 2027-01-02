@@ -4,10 +4,10 @@ import Foundation
 public enum AskyURLSettingsTab: String, CaseIterable, Sendable, Equatable {
     case general
     case extensions
-    case search, commands, clipboard, terminal
-    case apps, builtIn, quicklinks, scriptCommands, shortcutAliases, snippets, calendar, contacts, calculator, backup, usage
+    case search, commands, clipboard
+    case apps, builtIn, quicklinks, calculator
     case shortcuts
-    case screenshot, colorPicker, chrome, settingsPages
+    case screenshot
     case permissions
     case about
 
@@ -18,28 +18,17 @@ public enum AskyURLSettingsTab: String, CaseIterable, Sendable, Equatable {
         case "search": self = .search
         case "commands": self = .commands
         case "clipboard": self = .clipboard
-        case "terminal": self = .terminal
         case "plugins", "extensions":
             self = .extensions
         case "apps": self = .apps
         case "builtin": self = .builtIn
         case "quicklinks": self = .quicklinks
-        case "scriptcommands": self = .scriptCommands
-        case "shortcutaliases": self = .shortcutAliases
-        case "contacts": self = .contacts
-        case "snippets": self = .snippets
-        case "calendar": self = .calendar
         case "calculator": self = .calculator
-        case "usage": self = .usage
-        case "backup": self = .backup
         case "shortcuts":
             self = .shortcuts
         case "permissions":
             self = .permissions
         case "screenshot": self = .screenshot
-        case "colorpicker": self = .colorPicker
-        case "chrome": self = .chrome
-        case "settingspages": self = .settingsPages
         case "about":
             self = .about
         default:
@@ -58,7 +47,6 @@ public enum AskyURLRouteError: Error, Sendable, Equatable {
     case unexpectedPath(String)
     case invalidParameter(name: String)
     case queryTooLong(name: String, limit: Int)
-    case forbiddenTerminalCommand
 }
 
 /// Strongly-typed, strictly validated external URL routes for the `asky://` URL scheme.
@@ -70,7 +58,6 @@ public enum AskyURLRoute: Sendable, Equatable {
     case search(query: String?)
     case clipboard(query: String?)
     case settings(tab: AskyURLSettingsTab?)
-    case colorPicker
     case command(AskyCommandLink)
 
     public static let scheme = "asky"
@@ -78,24 +65,18 @@ public enum AskyURLRoute: Sendable, Equatable {
     public static let maxSearchQueryLength = 512
 
     /// Parses and validates an external URL string into a safe `AskyURLRoute` without silently re-encoding malformed escapes.
-    public static func parse(
-        _ rawString: String,
-        terminalKeyword: String = LauncherInputState.defaultTerminalKeyword
-    ) -> Result<AskyURLRoute, AskyURLRouteError> {
+    public static func parse(_ rawString: String) -> Result<AskyURLRoute, AskyURLRouteError> {
         guard !rawString.isEmpty, rawString.count <= Self.maxURLLength else {
             return .failure(.malformedURL)
         }
         guard let url = URL(string: rawString, encodingInvalidCharacters: false) else {
             return .failure(.malformedURL)
         }
-        return parse(url, terminalKeyword: terminalKeyword)
+        return parse(url)
     }
 
     /// Parses and validates an external URL into a safe `AskyURLRoute`.
-    public static func parse(
-        _ url: URL,
-        terminalKeyword: String = LauncherInputState.defaultTerminalKeyword
-    ) -> Result<AskyURLRoute, AskyURLRouteError> {
+    public static func parse(_ url: URL) -> Result<AskyURLRoute, AskyURLRouteError> {
         guard let scheme = url.scheme?.lowercased(), scheme == Self.scheme else {
             return .failure(.unsupportedScheme)
         }
@@ -145,18 +126,16 @@ public enum AskyURLRoute: Sendable, Equatable {
                   }) else { return .failure(.malformedURL) }
             let id = pathSegments.joined(separator: "/")
             switch kind {
-            case .quicklink, .quicklinkSelection, .script:
+            case .quicklink, .quicklinkSelection:
                 guard UUID(uuidString: id) != nil else { return .failure(.malformedURL) }
-            case .shortcut:
-                guard !id.hasPrefix("-") else { return .failure(.malformedURL) }
             case .command:
                 guard !["terminal", "shell", "quit", "exec"].contains(id.lowercased()) else {
                     return .failure(.unknownRoute(host))
                 }
-            case .snippet, .contact, .plugin, .application, .fileSearch, .shortcutID: break
+            case .plugin, .application, .fileSearch: break
             }
             guard queryItems.isEmpty || (
-                [.command, .quicklink, .quicklinkSelection, .script, .plugin, .fileSearch].contains(kind)
+                [.command, .quicklink, .quicklinkSelection, .plugin, .fileSearch].contains(kind)
                     && queryItems.count == 1 && queryItems[0].name.lowercased() == "q"
             ) else { return .failure(.invalidParameter(name: "q")) }
             return validateTextParameter(named: "q", in: queryItems, maxLength: maxSearchQueryLength).map { query in
@@ -177,9 +156,6 @@ public enum AskyURLRoute: Sendable, Equatable {
             case .failure(let error):
                 return .failure(error)
             case .success(let query):
-                if let query, isTerminalPrefixed(query, terminalKeyword: terminalKeyword) {
-                    return .failure(.forbiddenTerminalCommand)
-                }
                 return .success(.search(query: query))
             }
 
@@ -211,12 +187,6 @@ public enum AskyURLRoute: Sendable, Equatable {
             }
             return .success(.settings(tab: tab))
 
-        case "color-picker":
-            guard pathSegments.isEmpty else {
-                return .failure(.unexpectedPath(components.path))
-            }
-            return .success(.colorPicker)
-
         default:
             return .failure(.unknownRoute(host))
         }
@@ -247,17 +217,6 @@ public enum AskyURLRoute: Sendable, Equatable {
             return .success(nil)
         }
         return .success(value)
-    }
-
-    private static func isTerminalPrefixed(_ query: String, terminalKeyword: String) -> Bool {
-        if LauncherInputState.matchTerminal(query, keyword: LauncherInputState.defaultTerminalKeyword) != nil {
-            return true
-        }
-        if LauncherInputState.isValidTerminalKeyword(terminalKeyword),
-           LauncherInputState.matchTerminal(query, keyword: terminalKeyword) != nil {
-            return true
-        }
-        return false
     }
 
     private static func containsDisallowedControlCharacters(_ text: String) -> Bool {

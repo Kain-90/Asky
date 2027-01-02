@@ -7,7 +7,6 @@ import Search
 import ScreenshotCore
 import ToolService
 import DirectActions
-import Router
 
 /// Persisted user settings (non-secret). Secrets stay in Keychain.
 struct AppSettings: Codable, Equatable, Sendable {
@@ -42,7 +41,6 @@ struct AppSettings: Codable, Equatable, Sendable {
         get { respectGitignore ?? true }
         set { respectGitignore = newValue }
     }
-    var chromeBookmarkFolderAccess: Data?
     var clipboardEnabled = true
     var calculatorHistoryRetentionDays: Int?
     var calculatorHistoryRetention: CalculatorHistoryRetention {
@@ -56,18 +54,7 @@ struct AppSettings: Codable, Equatable, Sendable {
     }
     var clipboardExcludedApps: [String] = ["com.1password.1password", "com.agilebits.onepassword7", "com.bitwarden.desktop",
                                             "com.apple.keychainaccess", "com.apple.Passwords"]
-    /// Optional so settings written before terminal selection still decode without resetting.
-    var terminalApplicationID: String?
-    var terminalWorkingDirectory: String = FileManager.default.homeDirectoryForCurrentUser.path
-    /// Token that enters terminal mode; nil (settings saved before this option) means `>`.
-    var terminalKeyword: String?
     static let key = "app.settings"
-
-    var terminalCommandKeyword: String {
-        terminalKeyword.flatMap { LauncherInputState.isValidTerminalKeyword($0) ? $0 : nil }
-            ?? LauncherInputState.defaultTerminalKeyword
-    }
-
 }
 
 /// Reads settings with a lock-protected revision cache so `@Sendable` policy closures need no main-actor hop or repeated SQLite/JSON work.

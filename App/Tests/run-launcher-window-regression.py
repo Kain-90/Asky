@@ -27,7 +27,6 @@ for path in sorted(maps.glob("*.modulemap")):
 for relative in ["swift-cmark/src/include", "swift-cmark/extensions/include"]:
     command += ["-I", str(derived_data / "SourcePackages/checkouts" / relative)]
 test_source = ("PluginLauncherRegression.swift" if "--plugins" in sys.argv else
-               "ColorPickerRegression.swift" if "--color-picker" in sys.argv else
                "CalculatorHistoryRegression.swift" if "--calculator-history" in sys.argv else
                "LauncherFilterSearchRegression.swift" if "--filter-search" in sys.argv else
                "LauncherFileSearchRegression.swift" if "--file-search" in sys.argv else
@@ -50,26 +49,14 @@ if "--command-artwork" in sys.argv:
 if "--empty-search" in sys.argv:
     test_source = "LauncherEmptySearchRegression.swift"
     command += ["-j", "4"]
-if "--calendar" in sys.argv:
-    test_source = "CalendarLauncherRegression.swift"
-    command += ["-j", "4"]
 if "--forms" in sys.argv:
     test_source = "LauncherFormRegression.swift"
     command += ["-j", os.environ.get("ASKY_BUILD_JOBS", "4")]
 if "--plugin-ui" in sys.argv:
     test_source = "PluginUIRegression.swift"
     command += ["-j", "4"]
-if "--snippets" in sys.argv:
-    test_source = "SnippetLauncherRegression.swift"
-    command += ["-j", "4"]
-if "--browser-history" in sys.argv or "--bookmarks" in sys.argv:
-    command += ["-j", "4"]
-    if "--offscreen" not in sys.argv:
-        sys.argv.append("--offscreen")
 if "--unified-clipboard" in sys.argv:
     command += ["-j", "4"]
-if "--menu-search" in sys.argv:
-    test_source = "MenuSearchRegression.swift"
 test_files = [root / "App/Tests" / test_source]
 if test_source == "LauncherWindowRegression.swift":
     test_files.append(root / "App/Tests/GlobalPreviewRegression.swift")
@@ -93,7 +80,7 @@ executable = bundle / "MacOS/LauncherWindowRegression"
 executable.unlink(missing_ok=True)
 shutil.copy2(binary, executable)
 shutil.copy2(products / "Asky.app/Contents/Resources/Assets.car", bundle / "Resources/Assets.car")
-if "--deep-links" in sys.argv or "--file-preview" in sys.argv or "--calendar" in sys.argv or "--color-picker" in sys.argv or "--plugin-ui" in sys.argv or "--forms" in sys.argv or "--empty-search" in sys.argv or "--plugins" in sys.argv or "--snippets" in sys.argv:
+if "--deep-links" in sys.argv or "--file-preview" in sys.argv or "--plugin-ui" in sys.argv or "--forms" in sys.argv or "--empty-search" in sys.argv or "--plugins" in sys.argv:
     for language in ("en", "zh-Hans"):
         source = root / "App/Resources" / (language + ".lproj")
         shutil.copytree(source, bundle / "Resources" / source.name, dirs_exist_ok=True)

@@ -1,7 +1,7 @@
 import Foundation
 import LocalStore
 
-/// Local to this installation. Importing or syncing settings must not reset the tour.
+/// Local to this installation.
 @MainActor
 struct OnboardingLaunch {
     private static let key = "hasCompletedOnboarding"

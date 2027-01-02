@@ -71,11 +71,6 @@ final class WindowRoomHUD {
         if current?.kind == .loading { loadingToken = token }
     }
 
-    func dismissLoading(token: UUID, animated: Bool = true) {
-        guard loadingToken == token else { return }
-        if animated { fadeOut() } else { dismiss() }
-    }
-
     func show(
         _ message: String,
         kind: StatusToastKind = .success,

@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import Theme
 
-extension ScriptCommandsRegression {
+extension LauncherSurfacesRegression {
     static func hotKeyRecorderChecks(_ app: AppModel) async throws {
         NSApp.finishLaunching()
         AXUIElementSetAttributeValue(AXUIElementCreateApplication(getpid()), "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
@@ -17,7 +17,6 @@ extension ScriptCommandsRegression {
         let actions: [LocalShortcutAction] = [.reveal, .copyPath, .settings, .clipboardMore, .copyFile]
         for action in actions { coordinator.clearLocal(action) }
         let saved = try JSONDecoder().decode(SettingsPreferences.self, from: JSONEncoder().encode(app.preferences))
-        try ConfigurationBackupCodec.validateShortcutPreferences(saved)
         precondition(saved.launcherHotKey == .unassignedGlobal && HotKeyManager.bindings(in: saved)[.global(.launcher)] == nil)
         precondition(actions.allSatisfy { saved.shortcut($0) == .unassignedGlobal && saved.shortcut($0).keyboardShortcut == nil })
         precondition(coordinator.resetGlobal(.launcher) == .accepted)

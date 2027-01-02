@@ -3,8 +3,6 @@
 "文件" = "Arquivos";
 "快捷指令" = "Atalhos";
 "链接" = "Link";
-"书签" = "Favorito";
-"标签页" = "Aba";
 "剪贴板" = "Área de Transferência";
 "命令" = "Comando";
 "计算" = "Cálculo";
@@ -13,25 +11,20 @@
 "单位换算" = "Conversão";
 "汇率" = "Moeda";
 "时区" = "Fuso Horário";
-"终端命令" = "Comando do Terminal";
 "更多" = "Mais";
 "打开应用" = "Abrir aplicativo";
 "打开" = "Abrir";
 "复制" = "Copiar";
 "复制结果" = "Copiar resultado";
 "在访达中显示" = "Mostrar no Finder";
-"切换标签页" = "Alternar para aba";
 "打开链接" = "Abrir link";
-"运行命令" = "Executar comando";
 "运行快捷指令" = "Executar atalho";
 "退出 Asky" = "Encerrar Asky";
 "复制路径" = "Copiar caminho";
-"搜索书签" = "Buscar favoritos";
 "复制链接" = "Copiar link";
 
 "拷贝" = "Copiar";
 
-"搜索开启的标签页" = "Buscar Abas Abertas";
 "搜索链接" = "Buscar links";
 
 "搜索文件夹" = "Buscar Pasta";
@@ -54,22 +47,11 @@
 
 "将答案放入搜索栏" = "Colocar Resposta na Barra de Busca";
 "拷贝计算" = "Copiar Cálculo";
-"窗口分屏" = "Divisão de janelas";
 "居中" = "Centralizar";
 
 /* Snippets */
-"文本片段" = "Snippet";
-"片段预览" = "Prévia do snippet";
-"暂无文本片段" = "Nenhum snippet";
-"没有匹配的文本片段" = "Nenhum snippet correspondente";
-"粘贴片段" = "Colar snippet";
-"复制片段" = "Copiar snippet";
-"仅复制展开文本" = "Copiar apenas texto expandido";
-"已复制片段" = "Snippet copiado";
-"需要辅助功能权限，已复制片段" = "Permissão de acessibilidade necessária; snippet copiado";
 
 "已开启" = "Ativado";
-"已关闭" = "Desativado";
 "不可用" = "Indisponível";
 "开启" = "Ativar";
 "关闭" = "Desativar";
@@ -82,19 +64,7 @@
 "编辑快速链接" = "Editar link rápido";
 
 /* Application Menu Search */
-"搜索应用菜单" = "Buscar menus do app";
-"应用菜单" = "Menus do app";
 "系统权限" = "Permissões";
-"搜索菜单命令" = "Buscar comandos de menu";
-"执行菜单项" = "Executar item de menu";
-"前往系统权限" = "Abrir permissões do sistema";
-"需要辅助功能权限以搜索应用菜单" = "A permissão de Acessibilidade é necessária para buscar menus";
-"按回车前往系统权限设置" = "Pressione Return para abrir Permissões do sistema";
-"当前没有可读取菜单的前台应用" = "Nenhum aplicativo ativo com barra de menus legível";
-"无法读取当前应用菜单，请重试" = "Não foi possível ler os menus do app atual; tente novamente";
-"该应用没有可用的菜单项" = "Este aplicativo não possui itens de menu disponíveis";
-"没有匹配的菜单项" = "Nenhum item de menu correspondente";
-"执行应用菜单需要辅助功能权限，请在系统设置中允许 Asky" = "A permissão de Acessibilidade é necessária para executar itens de menu. Permita o Asky nos Ajustes do Sistema";
 "全部类型" = "Todos os tipos";
 "仅文本" = "Só texto";
 "仅图片" = "Só imagens";
@@ -120,8 +90,6 @@
 
 "最近项目" = "Itens recentes";
 "暂无最近项目" = "Nenhum item recente";
-"暂无打开的标签页" = "Nenhuma aba aberta";
-"暂无书签" = "Nenhum favorito";
 "暂无可用应用" = "Nenhum app disponível";
 "暂无快速链接" = "Nenhum link rápido";
 "暂无记录" = "Nenhum histórico";
@@ -146,30 +114,7 @@
 "已在搜索中隐藏 %@" = "%@ oculto da pesquisa";
 "系统设置" = "Ajustes do Sistema";
 "插件" = "Plugins";
-"搜索浏览器历史记录" = "Pesquisar no histórico do navegador";
-"浏览器历史记录" = "Histórico do navegador";
-"暂无浏览器历史记录" = "Nenhum histórico de navegação";
 "联系人" = "Contatos";
-"暂无联系人" = "Nenhum contato";
-"需要通讯录权限以搜索联系人" = "É necessário permitir o acesso aos Contatos para pesquisar";
-"在通讯录中打开" = "Abrir nos Contatos";
-"复制电话 %@" = "Copiar telefone %@";
-"复制邮箱 %@" = "Copiar e-mail %@";
-"发送邮件给 %@" = "Enviar e-mail para %@";
-"拨打 %@" = "Ligar para %@";
-"发送信息给 %@" = "Enviar mensagem para %@";
-"FaceTime %@" = "FaceTime com %@";
-"编辑联系人" = "Editar contato";
-"复制姓名" = "Copiar nome completo";
-"复制 %@" = "Copiar %@";
-"FaceTime 音频 %@" = "FaceTime de áudio com %@";
-"删除联系人" = "Apagar contato";
-"从通讯录中删除「%@」？" = "Apagar “%@” dos Contatos?";
-"已删除联系人" = "Contato apagado";
-"无法删除联系人" = "Não foi possível apagar o contato";
-"无法编辑联系人" = "Não foi possível editar o contato";
-"已更新联系人" = "Contato atualizado";
-"我的名片" = "Meu Cartão";
 "置顶" = "Fixar";
 "取消置顶" = "Desafixar";
 "已置顶" = "Fixado";

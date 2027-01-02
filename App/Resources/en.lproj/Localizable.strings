@@ -2,16 +2,12 @@
 "APP 应用" = "APP Applications";
 "Asky 无法打开本地数据" = "Asky couldn't open local data";
 "Asky 设置" = "Asky Settings";
-"Chrome 标签与书签" = "Chrome tabs and bookmarks";
 "Markdown 回复" = "Markdown reply";
 "不可用" = "Unavailable";
 "不执行" = "Don't Run";
-"书签" = "Bookmarks";
-"仅允许写入，需要完全访问" = "Write only. Full access is required.";
 "拒绝" = "Reject";
 "输入" = "Input";
 "说明" = "Details";
-"删除文本片段" = "Delete snippet";
 "保存" = "Save";
 "停止" = "Stop";
 "全选" = "Select All";
@@ -29,7 +25,6 @@
 "原始图片已不可用" = "The original image is no longer available";
 "取消" = "Cancel";
 "取消置顶" = "Unpin";
-"只读" = "Read only";
 "可用" = "Available";
 "名称" = "Name";
 "启动" = "Startup";
@@ -64,7 +59,6 @@
 "无法打开应用“%@”" = "Unable to open “%@”";
 "应用语言" = "App language";
 "录制快捷键" = "Record shortcut";
-"待核实" = "Needs verification";
 "快捷指令" = "Apple Shortcuts";
 "恢复默认" = "Restore Default";
 "打开剪贴板历史" = "Open clipboard history";
@@ -73,12 +67,9 @@
 "拷贝" = "Copy";
 "按目标应用授权，首次使用时请求" = "Authorized per target app; requested on first use";
 "提醒事项" = "Reminders";
-"搜索书签" = "Search bookmarks";
 "搜索剪贴板内容" = "Search clipboard content";
 "搜索剪贴板历史" = "Search clipboard history";
-"搜索应用、文件、标签页或命令" = "Search apps, files, tabs, or commands";
 "撤销" = "Undo";
-"数据来源" = "Data Sources";
 "文件夹" = "Folder";
 "文件文档" = "Files and Documents";
 "文本" = "Text";
@@ -91,7 +82,6 @@
 "未执行" = "Not executed";
 "未授权，请到系统设置开启" = "Not authorized. Enable in System Settings.";
 "未知来源" = "Unknown source";
-"标签已变化或已关闭，请重新搜索。" = "The tab changed or closed. Search again.";
 "没有匹配的内容" = "No matching content";
 "浅色" = "Light";
 "深色" = "Dark";
@@ -110,8 +100,6 @@
 "粘贴" = "Paste";
 "系统权限" = "System Permissions";
 "系统限制，无法请求" = "Restricted by the system. Can't request access.";
-"终端" = "Terminal";
-"终端命令" = "Terminal Commands";
 "编辑" = "Edit";
 "关闭" = "Close";
 "自动化" = "Automation";
@@ -123,13 +111,10 @@
 "尚未添加搜索目录" = "No search folders added yet";
 "选择要加入文件搜索范围的文件夹。" = "Choose a folder to include in file searches.";
 "通用" = "General";
-"通讯录" = "Contacts";
 "重做" = "Redo";
 "链接" = "Links";
 "默认搜索" = "Default Search";
 "快捷键 %@，点击录制" = "Shortcut %@; click to record";
-"退出码 %@" = "Exit code %@";
-"完整输出已保存：%@" = "Full output saved: %@";
 
 "指令" = "Commands";
 
@@ -158,7 +143,6 @@
 "请先将 Asky.app 移到“应用程序”文件夹并重新打开，再拖拽授权。" = "Move Asky.app to Applications and reopen it before dragging to grant access.";
 "Asky 应用授权卡片，拖到系统设置的应用列表" = "Asky permission card, drag to the System Settings app list";
 "去授权" = "Grant Access";
-"重新授权" = "Grant Access Again";
 "先移除旧的 Asky，再拖入列表并开启。" = "Remove the old Asky entry, then drag this card into the list and turn it on.";
 "拖入权限列表并开启。" = "Drag this card into the list and turn on Asky.";
 "在列表中开启 Asky。" = "Turn on Asky in the list.";
@@ -224,28 +208,18 @@
 
 "复制代码" = "Copy code";
 
-"授权 Chrome 书签" = "Allow Chrome bookmarks";
-"选择浏览器文件夹以读取书签。历史记录搜索默认关闭，仅在开启后在本机只读访问" = "Select the browser folder to read bookmarks. History search is off by default. When enabled, it reads history locally without modifying it.";
 "授权" = "Allow";
 
-"未授权，请选择 Chrome 书签文件夹" = "Not authorized. Select the Chrome bookmarks folder.";
-"未找到 Chrome 书签目录" = "Chrome bookmarks folder not found.";
-"无法读取 Chrome 书签目录" = "Chrome bookmarks folder is inaccessible.";
 
-"请选择 Chrome 或 Chrome 个人资料文件夹" = "Select the Chrome folder or a Chrome profile folder.";
 
-"无法读取所选文件夹中的 Chrome 书签" = "Chrome bookmarks cannot be read from the selected folder";
-"请选择 Chrome 文件夹或它的 Default／Profile 个人资料文件夹，再重新授权。" = "Select the Chrome folder or its Default / Profile folder, then grant access again.";
 
 "完全磁盘访问" = "Full Disk Access";
-"最近 %d 天" = "Last %d days";
 "Settings" = "Settings";
 "Tools" = "Tools";
 
 "将通过「%@」插件执行操作。" = "This operation will run through the “%@” plugin.";
 "允许「%@」执行操作？" = "Allow “%@” to perform this operation?";
 "执行这项操作" = "Perform this operation";
-"修改日程" = "Update this event";
 "运行快捷指令" = "Run this shortcut";
 "删除这一项？" = "Delete this item?";
 "标题" = "Title";
@@ -270,8 +244,6 @@
 "聊天内容" = "chat content";
 "云空间内容" = "Drive content";
 "电子表格内容" = "spreadsheet content";
-"完全访问" = "Full access";
-"完全访问权限" = "Full access";
 
 // Individual exclusion list editor
 "排除的目录名" = "Excluded directory names";
@@ -285,20 +257,12 @@
 "包含的文件夹" = "Included Folders";
 "刷新" = "Refresh";
 "连接" = "Connect";
-"终端指令" = "Terminal Command";
-"触发指令" = "Trigger";
-"执行命令的终端" = "Terminal for commands";
 "无法更改登录时启动" = "Couldn't Change Launch at Login";
 "更换…" = "Change";
 
 "现在" = "Now";
-"创建日程" = "Create event";
-"日程未创建，请重试。" = "The event was not created. Please try again.";
 "开始时间" = "Start";
 "结束时间" = "End";
-"须晚于当前时间" = "Must be in the future";
-"须晚于开始时间" = "Must be after start";
-"请填写日程标题" = "Enter an event title";
 "地点" = "Location";
 "日期" = "Date";
 "时间" = "Time";
@@ -323,9 +287,7 @@
 "搜索链接" = "Search links";
 "指令不能为空或包含空格。" = "Commands cannot be empty or contain whitespace.";
 
-"搜索开启的标签页" = "Search Open Tabs";
 
-"打开 %@" = "Open %@";
 "%@：%@" = "%@: %@";
 
 "已点亮 Star，感谢支持！" = "Starred. Thank you for your support!";
@@ -334,56 +296,25 @@
 "好" = "OK";
 "重新启动 Asky" = "Restart Asky";
 "新建日程" = "New event";
-"创建结果待核实，请勿重复创建。" = "The creation result needs verification. Do not create it again.";
-"日程标题" = "Event title";
 "开始" = "Start";
 "结束" = "End";
 "小时" = "Hour";
 "分钟" = "Minute";
-"备注" = "Notes";
-"目标日历" = "Destination calendar";
-"（未安装）" = " (not installed)";
 "正在获取汇率…" = "Fetching exchange rates";
 "已拷贝路径" = "Path copied";
-"没有可写的日历，请先在系统日历中配置。" = "No writable calendar is available. Set one up in Calendar first.";
 "上一月" = "Previous month";
 "下一月" = "Next month";
 "退出" = "Quit";
 "代码" = "Code";
-"运行：%@" = "Run: %@";
-"↩ 在终端中运行" = "↩ Run in Terminal";
 
-"时间为%@" = "scheduled for %@";
-"时间为%@至%@" = "from %@ to %@";
-"%@将从「%@」改为「%@」" = "change %@ from “%@” to “%@”";
-"改为「%@」" = "replace with “%@”";
 "%@为「%@」" = "%@: “%@”";
-"将在%@中" = "In %@, ";
-"将修改%@，" = "Update %@: ";
-"将删除%@，" = "Delete %@: ";
-"将删除%@" = "Delete %@";
-"新建日程「%@」" = "create event “%@”";
-"此次只修改重复日程中的这一次" = "Only this occurrence of the repeating event will be updated";
-"此次只删除重复日程中的这一次" = "Only this occurrence of the repeating event will be deleted";
-"以上时间均按%@显示。" = "All times are shown in %@. ";
 "另外还有%d项操作需要你确认。" = "There are %d more actions awaiting your confirmation.";
 "新建「%@」" = "create “%@”";
-"提醒列表" = "reminder list";
-"改为" = "Replace with";
 "草稿" = "Draft";
 
-"API Key" = "API Key";
 "打开链接" = "Open link";
-"系统终端" = "System Terminal";
-"%@ 未安装，请在设置 › 指令 › 终端中重新选择。" = "%@ is not installed. Choose another terminal in Settings › Commands › Terminal.";
-"无法创建终端命令。" = "Unable to create the terminal command.";
 "请在系统设置 › 隐私与安全性 › 自动化中允许 Asky 控制 %@。" = "Allow Asky to control %@ in System Settings › Privacy & Security › Automation.";
-"无法打开终端。" = "Unable to open Terminal.";
-"与 %d 个日程时间重叠" = "Overlaps with %d events";
 
-"快捷指令 %@ 已完成" = "Shortcut %@ completed";
-"快捷指令 %@：%@" = "Shortcut %@: %@";
-"快捷指令 %@ 失败：%@" = "Shortcut %@ failed: %@";
 
 "文件夹中没有匹配项目" = "No matching items in this folder";
 
@@ -401,7 +332,6 @@
 
 "搜索应用" = "Search Applications";
 
-"搜索快捷指令" = "Search Shortcuts";
 
 "X 搜索" = "X Search";
 
@@ -432,8 +362,6 @@
 
 "30 天" = "30 days";
 
-"屏幕取色" = "Pick Screen Color";
-"取色" = "Color Picker";
 "无法复制所选颜色，请重试。" = "Could not copy the selected color. Please try again.";
 
 "应用内快捷键" = "In-App Shortcuts";
@@ -473,13 +401,11 @@
 
 "选择下一项" = "Select next item";
 
-"必填" = "Required";
 
 "时长" = "Duration";
 
 "秒钟" = "Seconds";
 
-"窗口操作需要辅助功能权限，请在系统设置中允许 Asky" = "Window actions require Accessibility access. Allow Asky in System Settings.";
 
 "搜索插件或命令" = "Search plugins or commands";
 
@@ -527,8 +453,6 @@
 "复制成功" = "Copied";
 "表格" = "Table";
 "导出 CSV" = "Export CSV";
-"导出 PNG" = "Export PNG";
-"图表预览" = "Diagram Preview";
 "计算结果" = "Calculation";
 
 /* Settings module descriptions */
@@ -538,18 +462,11 @@
 "用别名或快捷键打开常用应用" = "Open your favorite apps with aliases or keyboard shortcuts";
 "用内置指令打开网站或在站内搜索" = "Open or search websites with built-in commands";
 "为启动器中的搜索功能设置别名和快捷键" = "Set aliases and shortcuts for searches in the launcher";
-"用别名或快捷键直达 Asky 的设置页面" = "Jump to any Asky settings page with an alias or keyboard shortcut";
 "创建自定义链接，快速打开网页或发起搜索" = "Create custom links to open pages or start searches";
-"在启动器中搜索并运行 Mac 上的快捷指令" = "Find and run shortcuts on your Mac from the launcher";
 "查找并复用之前复制的文字、图片和文件" = "Find and reuse text, images and files you copied earlier";
-"输入简短的别名，自动展开常用文本" = "Expand short aliases into text you use often";
-"拾取屏幕上的颜色，按指定格式复制色值" = "Pick a color on screen and copy it in your preferred format";
-"在启动器中搜索网页、书签、已打开的标签页和历史记录" = "Search the web, bookmarks, open tabs, and history in the launcher";
 "搜索 Mac 上的文件和文件夹，选择要索引的目录" = "Find files on your Mac and choose which folders to index";
 "在启动器中做计算，换算单位、货币和时区" = "Calculate and convert units, currencies and time zones";
-"从启动器在常用终端中执行命令" = "Run commands in your preferred terminal from the launcher";
 "安装和更新插件，为 Asky 添加新功能" = "Install, update and manage plugins that extend Asky";
-"导出选定的设置，或从备份中恢复" = "Export selected settings or restore them from a backup";
 "管理此插件的指令、别名和快捷键" = "Manage this plugin’s commands, aliases and shortcuts";
 
 /* Onboarding */
@@ -558,13 +475,8 @@
 "继续" = "Continue";
 "复制图片" = "Copy image";
 "保存图片" = "Save image";
-"已保存图片" = "Image saved";
-"系统分享" = "Share";
-"生成分享图片失败" = "Failed to generate share image";
-"分享失败" = "Share failed";
 "选择结束时间" = "Choose end time";
 "选择结束日期" = "Choose end date";
-"今天" = "Today";
 "完成" = "Done";
 "分享" = "Share";
 "回复" = "Reply";
@@ -590,7 +502,6 @@
 "%d 项" = "%d items";
 "搜索范围" = "Search Scope";
 "隐私保护" = "Privacy Protection";
-"人设" = "Persona";
 "引用内容" = "Quoted content";
 "返回" = "Back";
 "打开" = "Open";
@@ -601,7 +512,6 @@
 "重置缩放" = "Reset Zoom";
 "中" = "Medium";
 "高" = "High";
-"最高" = "Max";
 "按需授权" = "Authorized on demand";
 "另存为" = "Save As";
 "用默认应用打开" = "Open with Default App";
@@ -621,19 +531,16 @@
 "已刷新" = "Refreshed";
 "已清空" = "Cleared";
 "该项已存在" = "Item already exists";
-"窗口分屏" = "Window Tiling";
 "需要辅助功能权限" = "Accessibility permission required";
-"选项" = "Options";
 "未设置" = "Not set";
-"前往系统权限" = "Open Permissions";
 
 "系统" = "System";
 "快捷键" = "Shortcuts";
 "关于" = "About";
 "指令与别名" = "Commands & Aliases";
 "剪贴板历史保留、隐私排除与搜索指令" = "History retention, privacy exclusions and search commands";
-"搜索指令、内置网站指令、应用与快捷指令别名" = "Search commands, built-in web commands, app and shortcut aliases";
-"终端触发指令、执行终端与默认工作目录" = "Terminal command, preferred app and working directory";
+"搜索指令、内置网站指令与应用别名" = "Search commands, built-in web commands, and app aliases";
+"内置网页搜索" = "Built-in Web Searches";
 "功能插件的安装、更新与配置" = "Install, update and configure utility plugins";
 "搜索设置…" = "Search settings";
 "未找到匹配的设置" = "No matching settings";
@@ -641,16 +548,8 @@
 "已停用" = "Disabled";
 "未找到匹配的功能或指令" = "No matching extensions or commands";
 
-"文本片段" = "Snippets";
-"新建文本片段" = "Create Snippet";
-"管理文本片段" = "Manage Snippets";
-"搜索文本片段" = "Search Snippets";
-"没有匹配的文本片段" = "No matching snippets";
 "别名不能包含空格" = "Alias cannot contain spaces";
-"别名不能超过 %d 个字符" = "Alias cannot exceed %d characters";
-"该别名已被其他文本片段使用" = "This alias is already used by another snippet";
 
-"已启用 %d 项" = "%d enabled";
 
 "搜索快速链接" = "Search Quicklinks";
 "快速链接" = "Quicklinks";
@@ -668,46 +567,14 @@
 
 "无法识别该 Asky 链接" = "Unrecognized Asky link";
 "外部链接参数过长，已安全忽略" = "External link parameter is too long and was safely ignored";
-"出于安全原因，外部链接不能直接执行终端命令" = "External links cannot run terminal commands for security reasons";
 
 /* Application Menu Search */
-"搜索应用菜单" = "Search App Menus";
 
 /* Configuration Backup (Issue #61) */
-"所选配置文件为空，无法导入" = "The selected configuration file is empty and cannot be imported";
-"配置文件体积超过上限（%d MB），无法导入" = "The configuration file exceeds the size limit (%d MB) and cannot be imported";
-"配置文件格式损坏，无法解析为有效 JSON" = "The configuration file is corrupted and cannot be parsed as valid JSON";
-"配置文件缺少必要字段「%@」或类型不正确" = "The configuration file is missing required field \"%@\" or has an invalid type";
-"配置文件版本号无效（%d）" = "Invalid configuration schema version (%d)";
-"配置文件版本（v%d）高于当前 Asky 支持的最高版本（v%d），请先更新 Asky" = "Configuration version (v%d) is newer than supported by this Asky version (v%d). Please update Asky first";
-"配置文件内容校验未通过：%@" = "Configuration validation failed: %@";
-"写入配置失败，已自动回滚至导入前状态：%@" = "Failed to save configuration; rolled back to previous state: %@";
-"启动器 %@\n附加自定义快捷键 %d 项" = "Launcher %@\n%d custom shortcuts";
-"自定义指令 %d 项\n别名 %d 项" = "%d custom commands\n%d aliases";
-"%d 项快速链接" = "%d Quicklinks";
-"%d 项文本片段" = "%d Snippets";
 "已开启" = "Enabled";
 "未开启" = "Disabled";
-"已关闭" = "Disabled";
-"配置备份" = "Configuration Backup";
-"导出配置" = "Export Settings";
-"导入配置" = "Import Settings";
 "恢复" = "Restore";
-"配置已导出" = "Settings exported";
-"导出配置失败" = "Failed to export settings";
-"无法导入配置" = "Cannot Import Settings";
-"配置已导入，语言变更将在下次启动后生效" = "Settings imported. Language changes will take effect after restarting Asky";
-"配置已导入并立即生效" = "Settings imported and applied";
-"导入配置失败" = "Failed to import settings";
-"确认导入配置" = "Confirm Configuration Import";
-"确认导入" = "Import";
-"恢复方式" = "Restore Mode";
-"合并保留本机现有项" = "Merge with Local Items";
-"快捷展开常用文本" = "Quickly expand frequent text";
 "排除的应用" = "Excluded Apps";
-"不含 API Key 与本机权限" = "Excludes API keys and local permissions";
-"不会影响已保存的 API Key 与系统权限" = "Saved API keys and system permissions are kept";
-"导入后需重启 Asky 使语言生效" = "Restart Asky after importing to apply the language";
 "信息" = "Messages";
 "未找到" = "Not found";
 
@@ -715,24 +582,9 @@
 "高级" = "Advanced";
 "文件搜索" = "File Search";
 "备份" = "Backup";
-"启用文本片段" = "Enable Snippets";
-"设置与快捷键" = "Settings & Shortcuts";
-"剪贴板设置" = "Clipboard Settings";
 "导出" = "Export";
 "导入" = "Import";
-"导出备份" = "Export Backup";
-"导入备份" = "Import Backup";
-"导出…" = "Export";
 "选择文件…" = "Choose File";
-"不包含" = "Not Included";
-"已安装的插件" = "Installed Plugins";
-"密码与 API 密钥" = "Passwords & API Keys";
-"覆盖所选项目" = "Replace Selected Items";
-"取消全选" = "Deselect All";
-"仅备份剪贴板设置，复制过的内容留在本机" = "Only clipboard settings are backed up. Copied content stays on this Mac.";
-"换机后需重新安装插件" = "Reinstall plugins on the new Mac.";
-"系统权限和文件夹访问授权仅在本机有效" = "System permissions and folder access apply only to this Mac.";
-"备份不读取钥匙串，密钥留在本机" = "Backup does not read Keychain. Keys stay on this Mac.";
 "未安装" = "Not installed";
 
 "复制深层链接" = "Copy Deep Link";
@@ -754,7 +606,6 @@
 "打开单位换算" = "Open Unit Conversion";
 "打开汇率" = "Open Currency Conversion";
 "打开计算与换算历史" = "Open Calculation and Conversion History";
-"打开文本片段" = "Open Snippets";
 "在主搜索中显示文件结果" = "Show File Results in Root Search";
 "筛选类型" = "Filter by Type";
 "本地索引" = "Local Index";
@@ -768,21 +619,10 @@
 "选择文件夹…" = "Choose Folder";
 
 // Settings page commands (alias / hotkey / launcher entry)
-"在启动器中输入页面名称或别名即可直接打开对应设置页，也可绑定全局快捷键" = "Type a page name or alias in the launcher to open that Settings page directly, or bind a global hotkey";
-"在启动器中显示此设置入口" = "Show this Settings entry in the launcher";
 "系统设置" = "System Settings";
-"搜索设置页面或别名" = "Search Settings pages or aliases";
 
-"拾取屏幕颜色并复制色值" = "Pick a screen color and copy its value";
 "默认色值格式" = "Default color format";
-"取色历史" = "Color History";
-"搜索取色历史" = "Search Color History";
-"暂无取色记录" = "No colors picked yet";
 "复制为 %@" = "Copy as %@";
-"清空取色历史？" = "Clear color history?";
-"无法更新取色历史" = "Couldn’t update color history";
-"浏览器搜索" = "Browser Search";
-"搜索浏览器书签、已打开的标签页和历史记录" = "Search bookmarks, open tabs, and browser history";
 "读取剪贴板" = "Allow this plugin to read the clipboard?";
 "读取选中文本" = "Allow this plugin to read the selected text?";
 "定时刷新" = "Refresh periodically";
@@ -792,69 +632,15 @@
 
 /* Usage */
 "使用情况" = "Usage";
-"查看你使用 Asky 的频率" = "See how often you use Asky";
-"使用统计" = "Statistics";
-"启动器呼出次数" = "Launcher opens";
-"活跃天数" = "Active days";
-"每日使用量" = "Daily usage";
-"最近一年" = "Past year";
-"全部时间" = "All time";
 "全部" = "All";
 "少" = "Less";
 "多" = "More";
-"前 20 周" = "Previous 20 weeks";
-"后 20 周" = "Next 20 weeks";
 "分享使用情况" = "Share usage";
-"我的使用情况" = "My usage";
-"无法读取使用情况" = "Couldn’t load usage data";
 "创建快速链接" = "Create Quicklink";
-"搜索浏览器历史记录" = "Search Browser History";
-"查看、搜索和新建日程" = "View, search and create events";
-"启用日历" = "Enable Calendar";
-"搜索日程" = "Search Events";
-"全天" = "All day";
-"请在设置中启用日历" = "Enable Calendar in Settings";
-"请在设置中授权日历完全访问权限" = "Allow full calendar access in Settings";
-"无法读取日程，请重试" = "Couldn’t load events. Try again";
-"日程已创建" = "Event created";
-"请选择日历" = "Choose a calendar";
-"加载更早的日程" = "Load earlier events";
-"加载更晚的日程" = "Load later events";
-"暂无日程" = "No events";
-"打开日历" = "Open Calendar";
-"全部日历" = "All Calendars";
-"筛选日历" = "Filter Calendars";
-"已选 %d 个日历" = "%d calendars selected";
 "下一项" = "Next Up";
-"本周" = "This Week";
-"下周" = "Next Week";
-"编辑日程" = "Edit Event";
-"复制日程" = "Copy Event";
-"删除日程" = "Delete Event";
-"请在日历中核实操作结果" = "Check the result in Calendar";
-"搜索联系人" = "Search Contacts";
-"新建联系人" = "Create Contact";
-"管理联系人" = "Manage Contacts";
-"在启动器中搜索和新建联系人" = "Search for and create contacts in the Launcher";
-"启用联系人" = "Enable Contacts";
-"打开「通讯录」" = "Open Contacts";
-"无法打开「通讯录」" = "Couldn’t open Contacts";
 "无法打开系统设置" = "Couldn’t open System Settings";
-"需要通讯录权限才能添加联系人" = "Allow access to Contacts to add a contact";
-"已添加联系人" = "Contact added";
-"无法添加联系人" = "Couldn’t add contact";
-"姓名" = "Name";
-"姓" = "Last name";
 "名" = "First name";
-"昵称" = "Nickname";
-"公司" = "Company";
-"职位" = "Job title";
-"添加电话号码" = "Add Phone Number";
-"添加邮箱" = "Add Email Address";
-"电话" = "Phone";
-"手机" = "Mobile";
 "工作" = "Work";
-"住宅" = "Home";
 "其他" = "Other";
 "个人" = "Personal";
 "反馈问题" = "Send Feedback";
@@ -866,12 +652,10 @@
 "前往 GitHub 仓库" = "Visit GitHub Repository";
 "联系作者" = "Contact Author";
 "了解最新版本" = "View Latest Release";
-"查看详情" = "View Details";
 "客户端配置" = "Client configuration";
 "常用应用" = "Popular Apps";
 "应用程序" = "Application";
 "字段" = "Fields";
-"复制失败，请重试" = "Couldn’t copy. Try again";
 "“%@”" = "“%@”";
 "自动返回首页" = "Pop to root search";
 "立即" = "Immediately";
@@ -1061,88 +845,19 @@
 "未启用" = "Off";
 "需授权" = "Authorization required";
 "写入" = "Write";
-"请求失败" = "Request Failed";
 "待处理" = "Pending";
 "Asky 本地数据库可能已损坏" = "Asky’s local database may be corrupted";
 "为避免数据丢失，Asky 会将损坏的旧数据库完整备份到 CorruptedBackups 文件夹后再重建启动" = "To prevent data loss, Asky will back up the corrupted database files into the CorruptedBackups folder before rebuilding and starting fresh";
 "备份旧数据并重建启动" = "Back Up & Rebuild";
 "在访达中打开数据文件夹" = "Show Data Folder in Finder";
-"iCloud 同步" = "iCloud Sync";
-"启用 iCloud 同步" = "Enable iCloud Sync";
-"上次同步" = "Last synced";
-"通过 iCloud 在多台 Mac 之间自动同步所选数据" = "Automatically sync selected data across your Macs via iCloud";
-"%d 项变更等待同步" = "%d changes waiting to sync";
-"立即同步" = "Sync Now";
-"正在同步" = "Syncing";
-"重新检测" = "Re-check";
-"打开权限设置" = "Open Permissions";
-"iCloud 云盘" = "iCloud Drive";
-"打开 iCloud 设置" = "Open iCloud Settings";
-"打开目录" = "Open Folder";
-"同步内容" = "Sync Items";
-"当前版本暂不支持 iCloud 同步" = "iCloud Sync is unavailable in this build";
-"需要 iCloud 云盘访问权限" = "iCloud Drive folder access required";
-"请先在系统设置中开启 iCloud 云盘" = "Enable iCloud Drive in System Settings first";
-"同步失败，请稍后重试" = "Sync failed. Please try again";
-"通用设置" = "General Settings";
 
 "来源" = "Source";
-"快捷脚本" = "Script Commands";
-"通过别名或快捷键运行本机脚本" = "Run local scripts with aliases or keyboard shortcuts";
-"搜索快捷脚本" = "Search Script Commands";
-"暂无快捷脚本" = "No Scripts";
-"新建快捷脚本" = "New Script Command";
-"编辑快捷脚本" = "Edit Script Command";
-"删除快捷脚本" = "Delete Script Command";
-"导入脚本…" = "Import Script";
-"解释器" = "Interpreter";
-"输出模式" = "Output Mode";
-"静默" = "Silent";
-"试运行中" = "Running";
-"脚本已更改，请重新打开" = "The script changed. Reopen it to continue.";
-"静默轻提示" = "Brief Notification";
-"输出面板" = "Output Panel";
-"参数提示" = "Argument Hint";
-"例如：输入要解析的网址" = "e.g. Enter the URL to parse";
-"可选，仅在试跑时传入" = "Optional value for this test only";
-"试跑参数" = "Test Argument";
-"试运行" = "Test Run";
-"可选" = "Optional";
-"脚本代码" = "Script Code";
-"正在运行：%@" = "Running %@";
-"已执行：%@" = "Ran %@";
-"脚本退出码 %d" = "Script exited with code %d";
 "运行" = "Run";
-"脚本运行历史" = "Script Run History";
-"查看运行历史" = "View Run History";
-"重新运行" = "Run Again";
-"编辑脚本" = "Edit Script";
-"复制输出" = "Copy Output";
-"清空运行历史" = "Clear Run History";
-"原脚本已删除" = "The original script was deleted";
-"执行成功，无终端输出" = "Completed without output";
-"暂无脚本运行历史" = "No script runs yet";
-"无匹配的运行记录" = "No matching runs";
 "成功" = "Success";
 "脚本" = "Script";
 "状态" = "Status";
-"耗时" = "Duration";
-"退出码 %d" = "Exit code %d";
 
-"从 Raycast 导入" = "Import from Raycast";
-"导出密码" = "Export password";
 "解锁" = "Unlock";
-"密码至少需要 8 个字符" = "Enter at least 8 characters";
-"密码错误或文件已损坏" = "Incorrect password or damaged file";
-"Raycast 文件过大" = "Raycast file is too large";
-"无法读取 Raycast 配置" = "Can’t read Raycast settings";
-"没有可导入的项目" = "No items to import";
-"别名与快捷键" = "Aliases and hotkeys";
-"剪贴板文本" = "Clipboard text";
-"%@ %d 项" = "%1$@ (%2$d)";
-"跳过 %d 项冲突" = "Skipped %d conflicts";
-"已从 Raycast 导入 %@" = "Imported from Raycast — %@";
 "搜索应用、文件和命令" = "Search apps, files, and commands";
 "拖拽预览图可直接分享到其他应用" = "Drag thumbnail to share directly into other apps";
 "搜索与剪贴板，一个快捷键呼出" = "Search and clipboard in one shortcut";
-"快速操作" = "Quick Actions";

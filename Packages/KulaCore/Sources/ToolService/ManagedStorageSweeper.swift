@@ -1,4 +1,3 @@
-import DirectActions
 import Foundation
 import LocalStore
 
@@ -29,7 +28,6 @@ public enum ManagedStorageSweeper {
     ) -> SweepReport {
         let effectiveGrace = max(graceInterval, minimumGraceInterval)
         let clipboard = sweepClipboardOrphans(store: store, now: now, graceInterval: effectiveGrace)
-        TerminalRunner.pruneExpiredSpillLogs(in: store.outputDirectory)
         return SweepReport(
             clipboardOrphans: clipboard,
             screenshotBackdropStaging: 0

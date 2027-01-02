@@ -18,34 +18,16 @@ extension LauncherModel {
         switch filter {
         case .calculator, .conversion, .currency:
             return hasQuery ? L10n.text("无匹配结果") : L10n.text("暂无记录", table: .launcher)
-        case .colorHistory:
-            return hasQuery ? L10n.text("无匹配结果") : L10n.text("暂无取色记录")
         case .calculatorHistory:
             return hasQuery ? L10n.text("无匹配结果") : L10n.text("暂无计算与换算记录", table: .launcher)
-        case .contacts:
-            return hasQuery ? L10n.text("无匹配结果") : L10n.text("暂无联系人", table: .launcher)
-        case .menuItems:
-            return L10n.text(menuSnapshot?.entries.isEmpty == true ? "该应用没有可用的菜单项" : "没有匹配的菜单项", table: .launcher)
         case .all:
-            if isBrowserHistoryScope {
-                guard canSearchBrowserHistory else { return L10n.text("未授权") }
-                return hasQuery ? L10n.text("无匹配结果") : L10n.text("暂无浏览器历史记录", table: .launcher)
-            }
-            guard isTabScope || isBookmarkScope else {
-                guard hasQuery, !hasScope, inputState.pendingKeyword == nil, case .search = cachedRoute else { return nil }
-                return L10n.text("无匹配结果")
-            }
-            if !hasQuery { return L10n.text(isTabScope ? "暂无打开的标签页" : "暂无书签", table: .launcher) }
-        case .snippets, .scriptSearch, .scriptHistory:
-            return nil // The split browser owns its empty state.
+            guard hasQuery, !hasScope, inputState.pendingKeyword == nil, case .search = cachedRoute else { return nil }
         case .plugins:
             return hasQuery ? L10n.text("未找到匹配的插件", table: .plugins) : L10n.text("暂无已启用的插件", table: .plugins)
         case .files:
             if !hasQuery && fileType == .all { return L10n.text("暂无最近项目", table: .launcher) }
         case .applications:
             if !hasQuery { return L10n.text("暂无可用应用", table: .launcher) }
-        case .shortcuts:
-            if !hasQuery { return L10n.text("暂无快捷指令", table: .commands) }
         case .quickLinks:
             if !hasQuery { return L10n.text("暂无快速链接", table: .launcher) }
         }

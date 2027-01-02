@@ -29,10 +29,8 @@ struct SystemPermissionTests {
             #expect(!permission.canRequest(from: .authorized))
             #expect(!permission.canRequest(from: .restricted))
         }
-        for permission in [SystemPermission.calendar, .contacts] {
-            #expect(!permission.canRequest(from: .denied))
-            #expect(permission.canRequest(from: .notDetermined))
-        }
+        #expect(!SystemPermission.automation.canRequest(from: .denied))
+        #expect(SystemPermission.automation.canRequest(from: .notDetermined))
     }
 
     @Test func onlyDragPermissionsResetTheirOwnTCCServiceAndOnlyScreenRecordingNeedsRelaunch() {

@@ -56,7 +56,7 @@ struct OnboardingLauncherPreview: View {
             VStack(spacing: LauncherLayout.rowSpacing) {
                 command("clipboard", L10n.text("剪贴板历史"), prefs.clipboardHotKey, selected: true)
                 command("screenshotArea", L10n.text("截图"), prefs.searchCommandHotKeys?["screenshotArea"])
-                command("snippets", L10n.text("文本片段"), prefs.snippetsHotKey)
+                command("files", L10n.text("搜索文件"), prefs.searchCommandHotKeys?["files"])
                 command("calculator", L10n.text("计算"), prefs.calculationHotKeys["calculator"])
             }
             .padding(.horizontal, LauncherLayout.listHorizontalPadding)
@@ -73,7 +73,7 @@ struct OnboardingLauncherPreview: View {
                                   title: title, actions: [.open], score: 50)
         return ResultRow(result: result, selected: selected, keyword: nil,
                          commandTag: keyword.isEmpty && label.isEmpty ? L10n.text("未设置") : keyword,
-                         shortcutBadge: label, category: .command)
+                         shortcutBadge: label, showsType: false)
             .accessibilityElement(children: .combine)
             .accessibilityValue([keyword, label].filter { !$0.isEmpty }.joined(separator: ", "))
     }

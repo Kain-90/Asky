@@ -12,12 +12,8 @@ struct CommandsAndAliasesSettingsView: View {
 
     // The outgoing page must not rebuild its catalog for the next sidebar selection.
     let selectedTab: CommandsAndAliasesTab
-    var loadShortcutNames: () async throws -> [String] = { try await ToolService.refreshLauncherShortcuts() }
     @State private var resolvedPaths: [String: String] = [:]
     @State private var applications: [LauncherCatalogItem] = []
-    @State private var shortcuts: [LauncherCatalogItem] = []
-    @State private var shortcutRefresh = 0
-    @State private var loadingShortcuts = true
     @State private var query = ""
     @State private var editor: AliasDraft?
     @State private var appHotKeyEditor: AppHotKeyDraft?
@@ -28,7 +24,7 @@ struct CommandsAndAliasesSettingsView: View {
     }
 
     private func belongsToLauncherCommandTabs(_ id: String) -> Bool {
-        app.isStandaloneSearchCommand(id) || ["applications", "shortcuts"].contains(id) || AppModel.quicklinkCommandIDs.contains(id)
+        app.isStandaloneSearchCommand(id) || id == "applications" || AppModel.quicklinkCommandIDs.contains(id)
     }
 
     private var filteredSearchCommands: [(String, String, String)] {
@@ -70,7 +66,6 @@ struct CommandsAndAliasesSettingsView: View {
     }
 
     private var showsApplications: Bool { isSearching || selectedTab == .app }
-    private var showsShortcuts: Bool { isSearching || selectedTab == .shortcut }
 
     private var savedApplicationPaths: Set<String> {
         guard showsApplications else { return [] }
@@ -83,43 +78,14 @@ struct CommandsAndAliasesSettingsView: View {
         guard showsApplications else { return }
         let provider = app.launcherApps
         let items = await Task.detached(priority: .userInitiated) {
-            provider.applicationCatalog().map { LauncherCatalogItem(kind: .app, target: $0.path, title: $0.name) }
+            provider.applicationCatalog().map { LauncherCatalogItem(target: $0.path, title: $0.name) }
         }.value
         if !Task.isCancelled { applications = items }
     }
 
-    private func reloadShortcuts() async {
-        guard showsShortcuts else { return }
-        loadingShortcuts = true
-        defer { if !Task.isCancelled { loadingShortcuts = false } }
-        // Page entry and app activation refresh the catalog silently. Keep the last good list.
-        guard let names = try? await loadShortcutNames(), !Task.isCancelled else { return }
-        let entries = app.launcherShortcuts.replaceNames(names)
-        if entries.map(\.name) != shortcuts.map(\.target) {
-            shortcuts = entries.map { LauncherCatalogItem(kind: .shortcut, target: $0.name) }
-        }
-    }
-
-    static func shortcutEditorURL(for name: String? = nil) -> URL? {
-        var parts = URLComponents()
-        parts.scheme = "shortcuts"
-        parts.host = name == nil ? "create-shortcut" : "open-shortcut"
-        if let name { parts.queryItems = [URLQueryItem(name: "name", value: name)] }
-        return parts.url
-    }
-
-    private func openShortcutEditor(_ name: String? = nil) {
-        guard let url = Self.shortcutEditorURL(for: name), NSWorkspace.shared.open(url) else {
-            app.settingsToast.showError(L10n.format("无法打开应用“%@”", L10n.text("快捷指令")))
-            return
-        }
-        if name == nil { query = "" }
-    }
-
     var body: some View {
         @Bindable var router = app.settingsRouter
-        let apps = showsApplications ? LauncherCatalogItem.rows(applications, kind: .app, preferences: app.preferences, query: query, resolvedPaths: resolvedPaths) : []
-        let actions = showsShortcuts ? LauncherCatalogItem.rows(shortcuts, kind: .shortcut, preferences: app.preferences, query: query) : []
+        let apps = showsApplications ? LauncherCatalogItem.rows(applications, preferences: app.preferences, query: query, resolvedPaths: resolvedPaths) : []
         SettingsPageScaffold(tab: selectedTab.sidebarTab,
             search: .init(query: $query, prompt: L10n.text("搜索指令或名称"),
                           identifier: "command-search")) {
@@ -129,7 +95,7 @@ struct CommandsAndAliasesSettingsView: View {
                     let builtIns = isSearching ? Self.filteredWebCommands(app: app, query: query) : []
                     let links = isSearching || selectedTab == .quicklinks ? filteredQuicklinks : []
                     if isSearching && searches.isEmpty && builtIns.isEmpty
-                        && links.isEmpty && apps.isEmpty && actions.isEmpty && !loadingShortcuts {
+                        && links.isEmpty && apps.isEmpty {
                         Section {
                             SettingsCommandSearch.emptyMessage
                         }
@@ -155,11 +121,7 @@ struct CommandsAndAliasesSettingsView: View {
                     if !isSearching && selectedTab == .app {
                         tabOwnedSearchCommandSection("applications")
                     }
-                    if showsApplications { catalogSection(apps, kind: .app) }
-                    if !isSearching && selectedTab == .shortcut {
-                        tabOwnedSearchCommandSection("shortcuts")
-                    }
-                    if showsShortcuts { catalogSection(actions, kind: .shortcut) }
+                    if showsApplications { catalogSection(apps) }
                 }
                 .lazyCommandSections(router: router, lazyRows: true)
                 .task(id: savedApplicationPaths) {
@@ -170,10 +132,6 @@ struct CommandsAndAliasesSettingsView: View {
                     if !Task.isCancelled { resolvedPaths = resolved }
                 }
                 .task(id: showsApplications ? app.applicationIndexRevision : nil) { await reloadApplications() }
-                .task(id: showsShortcuts ? shortcutRefresh : nil) { await reloadShortcuts() }
-                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-                    if showsShortcuts { shortcutRefresh &+= 1 }
-                }
                 .onChange(of: router.highlightNonce) { _, _ in query = "" }
                 .task(id: router.pendingCommandEditToken) {
                     // The grouped Form on macOS 14 doesn't use the lazy stack's scroll targets.
@@ -206,7 +164,7 @@ struct CommandsAndAliasesSettingsView: View {
                     }) {
                         editor = AliasDraft(existing)
                     } else {
-                        editor = AliasDraft(kind: "app", target: target)
+                        editor = AliasDraft(target: target)
                     }
                     router.pendingAppAliasTarget = nil
                 }
@@ -347,27 +305,22 @@ struct CommandsAndAliasesSettingsView: View {
     }
 
     @ViewBuilder
-    private func catalogSection(_ items: [LauncherCatalogItem], kind: AliasKind) -> some View {
-        if !items.isEmpty || (!isSearching && kind == .shortcut && !loadingShortcuts) {
+    private func catalogSection(_ items: [LauncherCatalogItem]) -> some View {
+        if !items.isEmpty {
             Section {
-                if kind == .shortcut && !isSearching {
-                    SettingsListAddRow(identifier: "add-shortcut-button") { openShortcutEditor() }
-                }
-                if items.isEmpty { Text(L10n.text("暂无快捷指令", table: .commands)).foregroundStyle(ThemeColor.kTextSubtle) }
                 ForEach(items) { item in
                     catalogRow(item)
                 }
             } header: {
-                SettingsSectionTitle(kind.title)
+                SettingsSectionTitle(L10n.text("应用"))
             }
         }
     }
 
     private func catalogRow(_ item: LauncherCatalogItem) -> some View {
-        let shortcut = item.kind == .shortcut ? CommandShortcut(app: app, panel: .shortcutAlias(item.aliasID, item.target)) : nil
         let enabled = Binding(get: { item.enabled }, set: { item.setEnabled($0, in: &app.preferences) })
         return SettingsCommandRow(title: item.title, editing: focusedCommand == item.id) {
-            AliasTargetIcon(kind: item.kind.rawValue, target: item.target)
+            AliasTargetIcon(target: item.target)
                 .settingsListIcon()
             Text(item.title).fileNameLineLimit(1).help(item.target)
         } controls: {
@@ -376,14 +329,12 @@ struct CommandsAndAliasesSettingsView: View {
                 identifier: "alias-keyword-" + item.id, initialValue: item.alias?.alias ?? "",
                 width: SettingsMetrics.aliasInputWidth, focus: $focusedCommand, focusValue: item.id
             ) { item.saveAlias($0, in: app) }
-            if let shortcut { shortcut.recorder(app) }
-            else { applicationRecorder(path: item.target, label: item.hotKey?.label ?? "") }
+            applicationRecorder(path: item.target, label: item.hotKey?.label ?? "")
         } checkbox: {
             Toggle(item.title, isOn: enabled)
                 .toggleStyle(SettingsCheckboxStyle())
                 .accessibilityIdentifier("alias-enabled-" + item.id)
         }
-        .commandLinkMenu(app, url: item.kind == .shortcut ? AskyCommandLink(.shortcut, item.target).url : nil)
         .settingsHighlightTarget("alias-" + item.aliasID.uuidString, router: app.settingsRouter)
     }
 

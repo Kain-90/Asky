@@ -11,7 +11,6 @@ private final class SettingsPromptTextView: NSTextView {
 
     // AppKit can notify the delegate from inside setMarkedText/insertText, and
     // unmarkText alone need not produce a final textDidChange notification.
-    private var compositionUnderline: Bool?
     private var updatingComposition = false
     var composing: Bool { updatingComposition || hasMarkedText() }
     var compositionEnded: (() -> Void)?
@@ -21,14 +20,10 @@ private final class SettingsPromptTextView: NSTextView {
             super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
             return
         }
-        if isRichText, compositionUnderline == nil { compositionUnderline = RichTextFormatting.style(in: self).underline }
         updatingComposition = true
         super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
         updatingComposition = false
-        if !hasMarkedText() {
-            compositionUnderline = nil
-            compositionEnded?()
-        }
+        if !hasMarkedText() { compositionEnded?() }
     }
 
     override func insertText(_ insertString: Any, replacementRange: NSRange) {
@@ -36,11 +31,9 @@ private final class SettingsPromptTextView: NSTextView {
             super.insertText(insertString, replacementRange: replacementRange)
             return
         }
-        let range = replacementRange.location == NSNotFound ? markedRange() : replacementRange
-        let before = textStorage?.length ?? 0
         updatingComposition = true
         super.insertText(insertString, replacementRange: replacementRange)
-        finishComposition(range, lengthDelta: (textStorage?.length ?? 0) - before)
+        finishComposition()
     }
 
     override func unmarkText() {
@@ -48,24 +41,14 @@ private final class SettingsPromptTextView: NSTextView {
             super.unmarkText()
             return
         }
-        let range = markedRange()
         updatingComposition = true
         super.unmarkText()
-        finishComposition(range, lengthDelta: 0)
+        finishComposition()
     }
 
-    private func finishComposition(_ range: NSRange, lengthDelta: Int) {
-        guard !hasMarkedText() else {
-            updatingComposition = false
-            return
-        }
-        if let underline = compositionUnderline, let storage = textStorage, range.location != NSNotFound {
-            let committed = NSRange(location: range.location, length: max(0, range.length + lengthDelta))
-            RichTextFormatting.restoreUnderline(underline, in: self, storage: storage, range: committed)
-        }
-        compositionUnderline = nil
+    private func finishComposition() {
         updatingComposition = false
-        compositionEnded?()
+        if !hasMarkedText() { compositionEnded?() }
     }
 
     override func becomeFirstResponder() -> Bool {
@@ -142,11 +125,7 @@ struct SettingsMultilineTextEditor: NSViewRepresentable {
     var accessibilityIdentifier: String = ""
     /// When true the editor keeps its proposed height and scrolls inside instead of expanding.
     var scrollsContent = false
-    /// Enables attributed editing (bold, italic, underline, strikethrough, links) for snippet content.
     var monospaced = false
-    var richText = false
-    var styleRuns: Binding<[SnippetTextStyleRun]?>? = nil
-    var onStyleStateChange: ((SnippetTextStyle) -> Void)? = nil
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.isEnabled) private var enabled
 
@@ -169,7 +148,7 @@ struct SettingsMultilineTextEditor: NSViewRepresentable {
 
         let editor = SettingsPromptTextView()
         let canEdit = enabled
-        editor.isRichText = richText
+        editor.isRichText = false
         editor.isEditable = canEdit
         editor.isSelectable = true
         editor.allowsUndo = true
@@ -216,12 +195,7 @@ struct SettingsMultilineTextEditor: NSViewRepresentable {
         context.coordinator.lastColorScheme = colorScheme
         context.coordinator.lastEditable = canEdit
         context.coordinator.lastPlaceholder = placeholder
-        applyStyling(to: editor, replacingText: true, refreshStorageAttributes: true, updateTypography: true, coordinator: context.coordinator)
-        if richText {
-            DispatchQueue.main.async { [weak coordinator = context.coordinator] in
-                coordinator?.notifyStyleState()
-            }
-        }
+        applyStyling(to: editor, replacingText: true, refreshStorageAttributes: true, updateTypography: true)
         if onAttach != nil {
             DispatchQueue.main.async { [weak coordinator = context.coordinator] in
                 guard let coordinator, let editor = coordinator.editor else { return }
@@ -277,31 +251,8 @@ struct SettingsMultilineTextEditor: NSViewRepresentable {
                 to: editor,
                 replacingText: shouldReplace,
                 refreshStorageAttributes: shouldReplace || (schemeChanged && !editor.hasMarkedText()),
-                updateTypography: shouldReplace || schemeChanged,
-                coordinator: context.coordinator
+                updateTypography: shouldReplace || schemeChanged
             )
-            if richText { context.coordinator.notifyStyleState() }
-        }
-        if richText, canStyle, !shouldReplace, let storage = editor.textStorage,
-           normalizedRuns(styleRuns?.wrappedValue) != context.coordinator.lastStyleRuns {
-            let runs = normalizedRuns(styleRuns?.wrappedValue)
-            storage.beginEditing()
-            let base: [NSAttributedString.Key: Any] = [
-                .font: editor.font ?? RichTextFormatting.baseFont,
-                .foregroundColor: editor.textColor ?? NSColor(ThemeColor.kText.color(for: colorScheme)),
-                .paragraphStyle: editor.defaultParagraphStyle ?? NSMutableParagraphStyle()
-            ]
-            if storage.length > 0 {
-                storage.setAttributes(base, range: NSRange(location: 0, length: storage.length))
-            }
-            RichTextFormatting.apply(runs: runs, to: storage, scheme: colorScheme)
-            storage.endEditing()
-            context.coordinator.lastStyleRuns = runs
-            let style = RichTextFormatting.style(in: editor)
-            editor.typingAttributes = RichTextFormatting.typingAttributes(
-                for: style, base: base, scheme: colorScheme
-            )
-            context.coordinator.notifyStyleState()
         }
         if scrollsContent {
             context.coordinator.fitScrollableHeight(for: editor)
@@ -338,16 +289,12 @@ struct SettingsMultilineTextEditor: NSViewRepresentable {
         // Keep both the measurement text and the proposed geometry off the live editor.
         let inset = editor.textContainerInset
         let measurement = context.coordinator.measurement
-        let runs = richText ? normalizedRuns(styleRuns?.wrappedValue) : []
         if editor.composing, let storage = editor.textStorage {
             measurement.storage.setAttributedString(storage)
-            measurement.runs = nil
-        } else if measurement.storage.string != text || measurement.runs != runs {
+        } else if measurement.storage.string != text {
             measurement.storage.setAttributedString(NSAttributedString(string: text, attributes: [
                 .font: NSFont.systemFont(ofSize: 14), .paragraphStyle: Self.paragraphStyle
             ]))
-            RichTextFormatting.apply(runs: runs, to: measurement.storage, scheme: colorScheme)
-            measurement.runs = runs
         }
         let height = measurement.height(width: max(width - inset.width * 2, 1),
                                         padding: editor.textContainer?.lineFragmentPadding ?? 0)
@@ -365,7 +312,6 @@ struct SettingsMultilineTextEditor: NSViewRepresentable {
         let storage = NSTextStorage()
         private let layout = NSLayoutManager()
         private let container = NSTextContainer(size: NSSize(width: 1, height: CGFloat.greatestFiniteMagnitude))
-        var runs: [SnippetTextStyleRun]?
 
         init() {
             storage.addLayoutManager(layout)
@@ -380,17 +326,11 @@ struct SettingsMultilineTextEditor: NSViewRepresentable {
         }
     }
 
-    private func normalizedRuns(_ runs: [SnippetTextStyleRun]?) -> [SnippetTextStyleRun] {
-        guard let runs else { return [] }
-        return runs.filter { !$0.style.isEmpty && $0.length > 0 }
-    }
-
     private func applyStyling(
         to editor: SettingsPromptTextView,
         replacingText: Bool,
         refreshStorageAttributes: Bool,
-        updateTypography: Bool,
-        coordinator: Coordinator
+        updateTypography: Bool
     ) {
         let font = monospaced ? NSFont.monospacedSystemFont(ofSize: 13, weight: .regular) : NSFont.systemFont(ofSize: 14)
         let color = NSColor(ThemeColor.kText.color(for: colorScheme))
@@ -406,46 +346,13 @@ struct SettingsMultilineTextEditor: NSViewRepresentable {
             editor.insertionPointColor = color
             editor.defaultParagraphStyle = paragraph
             editor.placeholderColor = NSColor(ThemeColor.kTextSubtlest.color(for: colorScheme))
-            if !richText {
-                editor.typingAttributes = attributes
-            }
+            editor.typingAttributes = attributes
         }
         if editor.placeholder != placeholder {
             editor.placeholder = placeholder
             editor.setAccessibilityPlaceholderValue(placeholder.isEmpty ? nil : placeholder)
         }
 
-        if richText {
-            let preservedRuns = replacingText
-                ? normalizedRuns(styleRuns?.wrappedValue)
-                : (editor.textStorage.map { RichTextFormatting.runs(in: $0) } ?? [])
-            if replacingText {
-                editor.string = text
-            }
-            if refreshStorageAttributes, let storage = editor.textStorage {
-                let fullRange = NSRange(location: 0, length: storage.length)
-                storage.beginEditing()
-                if storage.length > 0 {
-                    storage.setAttributes(attributes, range: fullRange)
-                    RichTextFormatting.apply(runs: preservedRuns, to: storage, scheme: colorScheme)
-                }
-                storage.endEditing()
-            }
-            coordinator.lastStyleRuns = preservedRuns
-            if updateTypography {
-                let currentStyle = RichTextFormatting.style(from: editor.typingAttributes.isEmpty ? attributes : editor.typingAttributes)
-                editor.typingAttributes = RichTextFormatting.typingAttributes(
-                    for: currentStyle,
-                    base: attributes,
-                    scheme: colorScheme
-                )
-            }
-            return
-        }
-
-        if updateTypography {
-            editor.typingAttributes = attributes
-        }
         if replacingText {
             editor.string = text
         }
@@ -463,7 +370,6 @@ struct SettingsMultilineTextEditor: NSViewRepresentable {
         var lastColorScheme: ColorScheme?
         var lastEditable: Bool?
         var lastPlaceholder: String?
-        var lastStyleRuns: [SnippetTextStyleRun] = []
         var wasFocused = false
         fileprivate lazy var measurement = Measurement()
         init(_ parent: SettingsMultilineTextEditor) { self.parent = parent }
@@ -480,27 +386,10 @@ struct SettingsMultilineTextEditor: NSViewRepresentable {
             }
             guard !isComposing else { return }
             if parent.text != editor.string { parent.text = editor.string }
-            if parent.richText {
-                let runs = editor.textStorage.map { RichTextFormatting.runs(in: $0) } ?? []
-                if runs != lastStyleRuns {
-                    lastStyleRuns = runs
-                    parent.styleRuns?.wrappedValue = runs.isEmpty ? nil : runs
-                }
-                notifyStyleState()
-            }
         }
 
         private var isComposing: Bool {
             (editor as? SettingsPromptTextView)?.composing ?? (editor?.hasMarkedText() == true)
-        }
-
-        func textViewDidChangeSelection(_ notification: Notification) {
-            notifyStyleState()
-        }
-
-        func notifyStyleState() {
-            guard parent.richText, !isComposing, let editor else { return }
-            parent.onStyleStateChange?(RichTextFormatting.style(in: editor))
         }
 
         func fitScrollableHeight(for editor: NSTextView) {

@@ -53,13 +53,6 @@ final class PermissionAuthorizationWindow: NSObject, NSWindowDelegate {
         super.init()
     }
 
-    func requestFullDiskAccess(colorScheme: ColorScheme) async -> Bool {
-        await withCheckedContinuation { continuation in
-            show(.fullDiskAccess, colorScheme: colorScheme)
-            diskAccessRequest = continuation
-        }
-    }
-
     func show(_ permission: SystemPermission, colorScheme: ColorScheme) {
         guard permission.supportsAppDrag else { return }
         cancel()

@@ -30,26 +30,21 @@ Search, clipboard, and everyday tools in one native macOS launcher.
 
 #### 快速搜索与日常计算
 
-- **全局检索**：按 `⌥Space` 用名称或拼音查找应用、文件、联系人及前台菜单命令；本地索引遵循 `.gitignore` 并结合修改时间与使用频率排序，支持逐层浏览文件夹。
+- **全局检索**：按 `⌥Space` 用名称或拼音查找应用和文件；本地索引遵循 `.gitignore` 并结合修改时间与使用频率排序，支持逐层浏览文件夹。
 - **快速链接与网页搜索**：用 `{query}`、`{clipboard}` 创建 Quicklinks；内置多引擎网页搜索（如 `gh SwiftUI`），可自定义别名、快捷键与打开浏览器。
-- **计算、换算与取色**：在搜索框内直接计算算式、换算单位/汇率/时区（如 `2 km to m`、`1 USD in JPY`、`UTC 8 in Tokyo`）及双向转换 Unix 时间戳；屏幕取色器支持 HEX / RGB / HSL 并保留最近 200 色。
+- **计算与换算**：在搜索框内直接计算算式、换算单位/汇率/时区（如 `2 km to m`、`1 USD in JPY`、`UTC 8 in Tokyo`）及双向转换 Unix 时间戳。
 - **快速预览**：在启动器或剪贴板中按 `⌘Y` 预览选中项。
 
 #### 内置效率工具
 
-- **[快捷脚本](docs/script-commands.md)**：创建、试运行与导入 Shell、Python、AppleScript、Node.js 脚本（兼容 Raycast 元数据），支持参数提示、桌面进度提示与本地 200 次运行历史。
-- **[文本片段](docs/snippets.md)**：富文本模板编辑器，支持标签筛选、动态占位符与全局别名自动展开。
 - **剪贴板历史**：本机保存文本、图片与文件，离线 OCR 让你凭截图文字找回原图，并按 PNG 或 TIFF 粘贴。
 - **截图**：冻结多屏、窗口吸附与像素取色；支持长截图（`capl`）、贴图置顶（`capp`）、离线取字（`capo`）与标注美化。
-- **日历与浏览器**：查看日程与会议倒计时；免扩展本机只读搜索 Chrome、Safari、Dia 与 ego(lite) 的标签页、书签和近 90 天历史。
 
-#### 同步、迁移与隐私
+#### 原生与隐私
 
-- **iCloud 同步**：支持通过 CloudKit 或 iCloud 云盘增量双向同步文本片段及通用设置。
-- **备份与 Raycast 导入**：JSON 备份支持按类别选择；支持在本机解密导入 Raycast 2.x `.rayconfig` 及独立的片段 / 快速链接 JSON，可选合并或覆盖。
 - **原生与隐私**：基于 SwiftUI 与 AppKit 构建，支持 8 种界面语言与 macOS 26+ 液态玻璃。搜索与剪贴板历史离线可用，不向作者服务器上传数据，详见[隐私政策](PRIVACY.md)。
 
-全新安装后首次打开 Asky 会显示五步欢迎引导，老用户升级时会自动跳过。点击首屏左下角的「从备份导入」，可从 Asky 备份或上述 Raycast 文件中选择要恢复的项目。完成、关闭或成功导入后，引导不再自动弹出。仅 Debug 版可从菜单栏选择「预览欢迎引导」重新打开。
+全新安装后首次打开 Asky 会显示四步欢迎引导，老用户升级时会自动跳过。完成或关闭后，引导不再自动弹出。仅 Debug 版可从菜单栏选择「预览欢迎引导」重新打开。
 
 ### 插件
 
@@ -66,44 +61,34 @@ brew install --cask niall-young/asky/asky
 
 也可从 [GitHub Releases](https://github.com/Niall-Young/Asky/releases) 下载 DMG 拖入「应用程序」。发行版经开发者签名与 Apple 公证。
 
-以上来源提供的是带全部功能的原版。本仓库是精简版，去掉了 MCP、记事本、窗口管理、系统动作、系统设置和应用内更新，需要从源码构建；更新时重新构建并替换应用，设置和历史会保留。
+以上来源提供的是带全部功能的原版。本仓库是精简版，去掉了 MCP、记事本、窗口管理、系统动作、系统设置、应用内更新、公式与流程图预览、iCloud 同步、备份与 Raycast 导入、文本片段、联系人、日历、浏览器数据搜索、脚本、终端命令、应用菜单搜索、Apple 快捷指令、屏幕取色和使用情况，需要从源码构建；更新时重新构建并替换应用，设置和历史会保留；已去掉的功能留下的数据也留在本机，不会自动删除。
 
 1. **唤起**：从菜单栏或按 `⌥Space` 打开启动器，输入应用名并回车。
-2. **授权**：在「设置 › 系统权限」按需授予辅助功能（自动粘贴、应用菜单搜索）与屏幕录制（截图）权限。
+2. **授权**：在「设置 › 系统权限」按需授予辅助功能（自动粘贴）与屏幕录制（截图）权限。
 3. **快捷键**：在「设置 › 快捷键」按名称、别名或按键搜索并自定义全局 / 应用内快捷键与指令别名。点击已绑定的快捷键，再点「⌫ 清除」或按退格键即可解绑。
 
 ### 常用快捷键与指令
 
 | 功能 | 默认快捷键与指令 |
 | --- | --- |
-| 快速搜索 | `⌥Space` 唤起，`app` 应用，`file` 文件，`menu` 菜单 |
+| 快速搜索 | `⌥Space` 唤起，`app` 应用，`file` 文件 |
 | 快速预览与操作 | `⌘Y` 预览选中项，`⌘K` 更多操作 |
 | 剪贴板历史 | `⌃⇧C` 或 `cb` |
-| 快捷脚本 | `scr` 搜索，`scrc` 新建，`scrh` 运行历史 |
-| 文本片段 | `sn` 搜索，`snc` 新建，`snm` 管理 |
 | 快速链接 | `ql` 搜索，`qlc` 新建 |
 | 截图工具 | `cap` 区域/窗口（放大镜按 `C` 取色），`capl` 长图，`capf` 全屏，`capo` 取字，`capp` 贴图（滚轮缩放、`⌥`+滚轮调透明） |
-| 日历与联系人 | `cal` 日程，`cals` 搜索，`caln` 新建；`contact` 搜索，`newcontact` 新建 |
-| 浏览器 | `bm` 书签，`st` 标签页，`hy` 历史 |
-| 计算、取色与网页 | `calc` 计算历史，`co` 取色，`coh` 取色历史，`> pwd` 终端命令，`go Swift` 网页搜索 |
+| 计算与网页 | `calc` 计算历史，`go Swift` 网页搜索 |
 
 <details><summary><b>URL Scheme（<code>asky://</code>）</b></summary>
 
-在启动器按 `⇧⌘C` 或从「更多」复制深层链接，供 Apple 快捷指令或终端 `open` 调用。可选参数 `q` 最长 512 字符；外部链接不可直接提交终端命令或退出应用，脚本与带参指令首次调用需确认。
+在启动器按 `⇧⌘C` 或从「更多」复制深层链接，供其他应用或终端 `open` 调用。可选参数 `q` 最长 512 字符；外部链接不可退出应用，带参指令首次调用需确认。
 
 | 链接 | 用途 |
 | --- | --- |
 | `asky://search?q=swift` | 快速搜索 |
 | `asky://clipboard?q=hello` | 搜索剪贴板 |
-| `asky://settings/<tab>` | 打开[设置页](Packages/KulaCore/Sources/Router/AskyURLRoute.swift)（如 `iCloudSync`、`snippets`、`scriptCommands`） |
-| `asky://color-picker` | 启动屏幕取色 |
+| `asky://settings/<tab>` | 打开[设置页](Packages/KulaCore/Sources/Router/AskyURLRoute.swift)（如 `clipboard`、`quicklinks`、`screenshot`） |
 | `asky://command/files?q=PDF` / `asky://command/go?q=Swift` | 搜索文件或网页 |
-| `asky://command/script-search` / `script-create` / `script-history` | 快捷脚本搜索、新建与运行历史 |
-| `asky://script/<UUID>?q=Asky` | 向已保存的快捷脚本传入一个参数 |
 | `asky://quicklink/<UUID>?q=Asky` | 带参数打开快速链接 |
-| `asky://snippet/<id>` | 展开文本片段 |
-| `asky://contact/<id>` | 定位联系人 |
-| `asky://shortcut/<name>` | 按名称运行 Apple 快捷指令 |
 | `asky://plugin/<plugin-id>/<command>?q=swift` | 运行已启用的插件指令 |
 
 </details>
@@ -150,26 +135,21 @@ xcodebuild -project Asky.xcodeproj -scheme Asky -configuration Debug \
 
 #### Quick Search & Daily Utilities
 
-- **Global search**: Press `⌥Space` to find apps, files, contacts, and menu commands in the active app by name or Pinyin. Local indexing respects `.gitignore`, ranks newer revisions ahead of stale favorites, and supports folder browsing.
+- **Global search**: Press `⌥Space` to find apps and files by name or Pinyin. Local indexing respects `.gitignore`, ranks newer revisions ahead of stale favorites, and supports folder browsing.
 - **Quicklinks & web search**: Build Quicklinks with `{query}` and `{clipboard}`, or use built-in web searches (such as `gh SwiftUI`) with custom aliases, shortcuts, and target browsers.
-- **Calculator, conversions & color picker**: Evaluate math, convert units, currencies, and time zones (`2 km to m`, `1 USD in JPY`, `UTC 8 in Tokyo`), and convert Unix timestamps in both directions. Pick screen colors in HEX, RGB, or HSL with a 200-color history.
+- **Calculator & conversions**: Evaluate math, convert units, currencies, and time zones (`2 km to m`, `1 USD in JPY`, `UTC 8 in Tokyo`), and convert Unix timestamps in both directions.
 - **Quick Preview**: Press `⌘Y` in the launcher or clipboard history to preview the selected item.
 
 #### Built-in Tools
 
-- **[Script Commands](docs/script-commands.md#english)**: Create, test-run, and import Shell, Python, AppleScript, and Node.js scripts (with Raycast metadata support), complete with argument prompts, non-blocking progress feedback, and 200-run local history.
-- **[Snippets](docs/snippets.md)**: Rich-text template editor with tag filtering, dynamic placeholders, and global alias expansion.
 - **Clipboard history**: Stores text, images, and files locally; find screenshots by text inside them via offline OCR and paste as PNG or TIFF.
 - **Screenshots**: Freeze all displays, snap to windows, and pick pixel colors; supports scrolling capture (`capl`), pinned overlays (`capp`), offline OCR (`capo`), and annotations/backgrounds.
-- **Calendar & browsers**: View upcoming events and meeting countdowns; search Chrome, Safari, Dia, and ego(lite) tabs, bookmarks, and 90-day history locally with no extensions.
 
-#### Sync, Migration & Privacy
+#### Native & Private
 
-- **iCloud sync**: Incremental two-way sync via CloudKit or iCloud Drive for snippets and shared settings.
-- **Backups & Raycast import**: JSON backups let you choose categories; locally decrypt and selectively import Raycast 2.x `.rayconfig` archives as well as standalone snippet and quicklink JSON exports.
 - **Native & private**: Built with SwiftUI and AppKit in 8 interface languages with Liquid Glass on macOS 26+. Local search and clipboard work offline, and no user data is sent to the developer's servers—see [PRIVACY.md](PRIVACY.md).
 
-Asky opens a five-step welcome tour on first launch after a fresh install. Upgrades skip the tour. Choose **Import from Backup** at the bottom left of the first screen to select what to restore from an Asky backup or a Raycast file. Once you finish or close the tour or successfully import a backup, it won't open automatically again. Only Debug builds offer **Preview Welcome Tour** in the menu bar.
+Asky opens a four-step welcome tour on first launch after a fresh install. Upgrades skip the tour. Once you finish or close it, it won't open automatically again. Only Debug builds offer **Preview Welcome Tour** in the menu bar.
 
 ### Plugins
 
@@ -186,44 +166,34 @@ brew install --cask niall-young/asky/asky
 
 Or download the notarized DMG from [GitHub Releases](https://github.com/Niall-Young/Asky/releases) and drag Asky into Applications.
 
-Those sources ship the original app with every feature. This repository is a slimmer build without MCP, Notepad, window management, system actions, System Settings panes, or in-app updates. Build it from source, and rebuild and replace the app to update; your settings and history stay.
+Those sources ship the original app with every feature. This repository is a slimmer build without MCP, Notepad, window management, system actions, System Settings panes, in-app updates, math and diagram previews, iCloud sync, backups and Raycast import, snippets, contacts, calendar, browser data search, script commands, terminal commands, app menu search, Apple shortcuts, the screen color picker, or usage statistics. Build it from source, and rebuild and replace the app to update; your settings and history stay. Data from removed features also stays on your Mac and is not deleted.
 
 1. **Launch**: Open Asky from the menu bar or press `⌥Space`, type an app name, and press `Return`.
-2. **Permissions**: Grant Accessibility (auto-paste, app menu search) and Screen Recording (capture) as needed in **Settings › System Permissions**.
+2. **Permissions**: Grant Accessibility (auto-paste) and Screen Recording (capture) as needed in **Settings › System Permissions**.
 3. **Shortcuts**: Search and customize global/in-app hotkeys and command aliases in **Settings › Shortcuts**. To remove a shortcut, click its keycaps, then click **⌫ Clear** or press Delete.
 
 ### Shortcuts & Commands
 
 | Feature | Default shortcuts and aliases |
 | --- | --- |
-| Quick Search | `⌥Space` open, `app` apps, `file` files, `menu` menu commands |
+| Quick Search | `⌥Space` open, `app` apps, `file` files |
 | Quick Preview & actions | `⌘Y` preview selected item, `⌘K` more actions |
 | Clipboard history | `⌃⇧C` or `cb` |
-| Script Commands | `scr` search, `scrc` create, `scrh` run history |
-| Snippets | `sn` search, `snc` create, `snm` manage |
 | Quicklinks | `ql` search, `qlc` create |
 | Screenshots | `cap` region/window (`C` with loupe to pick color), `capl` scrolling, `capf` full screen, `capo` OCR, `capp` pin (scroll/pinch zoom, `⌥`+scroll opacity) |
-| Calendar & Contacts | `cal` agenda, `cals` search, `caln` create; `contact` search, `newcontact` create |
-| Browsers | `bm` bookmarks, `st` tabs, `hy` history |
-| Math, colors & web | `calc` calculation history, `co` pick color, `coh` color history, `> pwd` terminal command, `go Swift` web search |
+| Math & web | `calc` calculation history, `go Swift` web search |
 
 <details><summary><b>URL Scheme (<code>asky://</code>)</b></summary>
 
-Press `⇧⌘C` in the launcher or choose **Copy Deep Link** from **More** for Apple Shortcuts or `open` in Terminal. The optional `q` parameter accepts up to 512 characters. External links cannot submit arbitrary terminal commands or quit Asky, and saved scripts and parameterized commands require consent on first use.
+Press `⇧⌘C` in the launcher or choose **Copy Deep Link** from **More** for other apps or `open` in Terminal. The optional `q` parameter accepts up to 512 characters. External links cannot quit Asky, and parameterized commands require consent on first use.
 
 | Link | Action |
 | --- | --- |
 | `asky://search?q=swift` | Search the launcher |
 | `asky://clipboard?q=hello` | Search clipboard history |
-| `asky://settings/<tab>` | Open a [settings tab](Packages/KulaCore/Sources/Router/AskyURLRoute.swift) (e.g. `iCloudSync`, `snippets`, `scriptCommands`) |
-| `asky://color-picker` | Pick a screen color |
+| `asky://settings/<tab>` | Open a [settings tab](Packages/KulaCore/Sources/Router/AskyURLRoute.swift) (e.g. `clipboard`, `quicklinks`, `screenshot`) |
 | `asky://command/files?q=PDF` / `asky://command/go?q=Swift` | Search files or the web |
-| `asky://command/script-search` / `script-create` / `script-history` | Search, create, or view history for Script Commands |
-| `asky://script/<UUID>?q=Asky` | Pass an argument to a saved Script Command |
 | `asky://quicklink/<UUID>?q=Asky` | Open a Quicklink with a query |
-| `asky://snippet/<id>` | Expand a snippet |
-| `asky://contact/<id>` | Find a contact |
-| `asky://shortcut/<name>` | Run an Apple shortcut by name |
 | `asky://plugin/<plugin-id>/<command>?q=swift` | Run an enabled plugin command |
 
 </details>

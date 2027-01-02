@@ -14,7 +14,6 @@ let package = Package(
         .library(name: "LocalStore", targets: ["LocalStore"]),
         .library(name: "ToolService", targets: ["ToolService"]),
         .library(name: "Search", targets: ["Search"]),
-        .library(name: "Adapters", targets: ["Adapters"]),
         .library(name: "TextRecognition", targets: ["TextRecognition"]),
         .library(name: "ScreenshotCore", targets: ["ScreenshotCore"]),
         .executable(name: "asky-ocr", targets: ["asky-ocr"]),
@@ -32,7 +31,6 @@ let package = Package(
         .executableTarget(name: "asky-ocr", dependencies: ["TextRecognition"]),
         .target(name: "ToolService", dependencies: ["Contracts", "LocalStore", "DirectActions", "Resources", "TextRecognition", "CurlShim"], linkerSettings: [.linkedLibrary("xml2")]),
         .target(name: "Search", dependencies: ["Contracts", "LocalStore", "ToolService"]),
-        .target(name: "Adapters", dependencies: ["Contracts", "LocalStore", "ToolService", "Search", "DirectActions", "Router"]),
 
         .testTarget(name: "ContractsTests", dependencies: ["Contracts"]),
         .testTarget(name: "ThemeTests", dependencies: ["Theme"]),
@@ -42,7 +40,6 @@ let package = Package(
         .testTarget(name: "LocalStoreTests", dependencies: ["LocalStore"]),
         .testTarget(name: "ToolServiceTests", dependencies: ["ToolService", "LocalStore", "TextRecognition", "asky-ocr"]),
         .testTarget(name: "SearchTests", dependencies: ["Search", "LocalStore"]),
-        .testTarget(name: "AdaptersTests", dependencies: ["Adapters", "ToolService", "LocalStore"]),
         .testTarget(name: "ScreenshotCoreTests", dependencies: ["ScreenshotCore"]),
     ],
     swiftLanguageModes: [.v6]

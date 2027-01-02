@@ -10,15 +10,6 @@ protocol PluginListRow: Identifiable where ID == String {
     var listGroup: String? { get }
 }
 
-extension Snippet: PluginListRow {
-    static let listGlyph = "news"
-
-    var listIcon: PluginIcon? { nil }
-    var listTitle: String { name }
-    var listSubtitle: String? { hasKeyword ? normalizedKeyword : nil }
-    var listGroup: String? { nil }
-}
-
 extension PluginPage.Item: PluginListRow {
     var listIcon: PluginIcon? { icon }
     var listTitle: String { title }
@@ -36,20 +27,6 @@ struct LauncherListGlyph: View {
             .frame(width: LauncherLayout.rowIconSize, height: LauncherLayout.rowIconSize)
             .background(ThemeColor.kBackgroundNeutral, in: RoundedRectangle(cornerRadius: 6))
             .accessibilityHidden(true)
-    }
-}
-
-struct LauncherListDetail<ListContent: View, Detail: View>: View {
-    @ViewBuilder let list: ListContent
-    @ViewBuilder let detail: Detail
-
-    var body: some View {
-        HStack(spacing: 0) {
-            list.frame(width: 272)
-            Rectangle().fill(ThemeColor.kBorder).frame(width: 1)
-                .padding(.top, 12).padding(.bottom, LauncherLayout.actionBarHeight + 12)
-            detail
-        }
     }
 }
 

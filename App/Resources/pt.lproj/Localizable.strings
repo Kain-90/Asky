@@ -2,16 +2,12 @@
 "APP 应用" = "Aplicativos";
 "Asky 无法打开本地数据" = "O Asky não pôde abrir os dados locais";
 "Asky 设置" = "Ajustes do Asky";
-"Chrome 标签与书签" = "Abas e favoritos do Chrome";
 "Markdown 回复" = "Resposta em Markdown";
 "不可用" = "Indisponível";
 "不执行" = "Não Executar";
-"书签" = "Favoritos";
-"仅允许写入，需要完全访问" = "Somente gravação. É necessário acesso total.";
 "拒绝" = "Recusar";
 "输入" = "Entrada";
 "说明" = "Detalhes";
-"删除文本片段" = "Excluir trecho";
 "保存" = "Salvar";
 "停止" = "Parar";
 "全选" = "Selecionar Tudo";
@@ -29,7 +25,6 @@
 "原始图片已不可用" = "A imagem original não está mais disponível";
 "取消" = "Cancelar";
 "取消置顶" = "Desafixar";
-"只读" = "Somente leitura";
 "可用" = "Disponível";
 "名称" = "Nome";
 "启动" = "Inicialização";
@@ -64,7 +59,6 @@
 "无法打开应用“%@”" = "Não foi possível abrir “%@”";
 "应用语言" = "Idioma do app";
 "录制快捷键" = "Gravar atalho";
-"待核实" = "Precisa de verificação";
 "快捷指令" = "Atalhos da Apple";
 "恢复默认" = "Restaurar Padrão";
 "打开剪贴板历史" = "Abrir histórico da área de transferência";
@@ -73,12 +67,9 @@
 "拷贝" = "Copiar";
 "按目标应用授权，首次使用时请求" = "Autorizado por aplicativo de destino; solicitado no primeiro uso";
 "提醒事项" = "Lembretes";
-"搜索书签" = "Buscar favoritos";
 "搜索剪贴板内容" = "Buscar conteúdo da área de transferência";
 "搜索剪贴板历史" = "Buscar histórico da área de transferência";
-"搜索应用、文件、标签页或命令" = "Buscar apps, arquivos, abas ou comandos";
 "撤销" = "Desfazer";
-"数据来源" = "Fontes de Dados";
 "文件夹" = "Pasta";
 "文件文档" = "Arquivos e Documentos";
 "文本" = "Texto";
@@ -91,7 +82,6 @@
 "未执行" = "Não executado";
 "未授权，请到系统设置开启" = "Não autorizado. Ative nos Ajustes do Sistema.";
 "未知来源" = "Origem desconhecida";
-"标签已变化或已关闭，请重新搜索。" = "A aba foi alterada ou fechada. Pesquise novamente.";
 "没有匹配的内容" = "Nenhum conteúdo correspondente";
 "浅色" = "Claro";
 "深色" = "Escuro";
@@ -110,8 +100,6 @@
 "粘贴" = "Colar";
 "系统权限" = "Permissões do Sistema";
 "系统限制，无法请求" = "Restrito pelo sistema. Não é possível solicitar acesso.";
-"终端" = "Terminal";
-"终端命令" = "Comandos do Terminal";
 "编辑" = "Editar";
 "关闭" = "Fechar";
 "自动化" = "Automação";
@@ -123,13 +111,10 @@
 "尚未添加搜索目录" = "Nenhuma pasta de busca adicionada ainda";
 "选择要加入文件搜索范围的文件夹。" = "Escolha uma pasta para incluir nas buscas de arquivos.";
 "通用" = "Geral";
-"通讯录" = "Contatos";
 "重做" = "Refazer";
 "链接" = "Links";
 "默认搜索" = "Busca Padrão";
 "快捷键 %@，点击录制" = "Atalho %@; clique para gravar";
-"退出码 %@" = "Código de saída %@";
-"完整输出已保存：%@" = "Saída completa salva: %@";
 
 "指令" = "Comandos";
 
@@ -158,7 +143,6 @@
 "请先将 Asky.app 移到“应用程序”文件夹并重新打开，再拖拽授权。" = "Mova o Asky.app para Aplicativos e reabra-o antes de arrastar para conceder acesso.";
 "Asky 应用授权卡片，拖到系统设置的应用列表" = "Cartão de permissão do Asky, arraste para a lista de aplicativos dos Ajustes do Sistema";
 "去授权" = "Conceder Acesso";
-"重新授权" = "Conceder Acesso Novamente";
 "先移除旧的 Asky，再拖入列表并开启。" = "Remova a entrada antiga, arraste o cartão para a lista e ative o Asky.";
 "拖入权限列表并开启。" = "Arraste o cartão para a lista e ative o Asky.";
 "在列表中开启 Asky。" = "Ative o Asky na lista.";
@@ -224,28 +208,18 @@
 
 "复制代码" = "Copiar código";
 
-"授权 Chrome 书签" = "Permitir favoritos do Chrome";
-"选择浏览器文件夹以读取书签。历史记录搜索默认关闭，仅在开启后在本机只读访问" = "Selecione a pasta do navegador para ler os favoritos. A pesquisa no histórico fica desativada por padrão. Quando ativada, o acesso é local e somente para leitura.";
 "授权" = "Permitir";
 
-"未授权，请选择 Chrome 书签文件夹" = "Não autorizado. Selecione a pasta de favoritos do Chrome.";
-"未找到 Chrome 书签目录" = "Pasta de favoritos do Chrome não encontrada.";
-"无法读取 Chrome 书签目录" = "A pasta de favoritos do Chrome está inacessível.";
 
-"请选择 Chrome 或 Chrome 个人资料文件夹" = "Selecione a pasta do Chrome ou uma pasta de perfil do Chrome.";
 
-"无法读取所选文件夹中的 Chrome 书签" = "Não é possível ler os favoritos do Chrome na pasta selecionada";
-"请选择 Chrome 文件夹或它的 Default／Profile 个人资料文件夹，再重新授权。" = "Selecione a pasta do Chrome ou sua pasta de perfil Default / Profile e conceda acesso novamente.";
 
 "完全磁盘访问" = "Acesso Total ao Disco";
-"最近 %d 天" = "Últimos %d dias";
 "Settings" = "Ajustes";
 "Tools" = "Ferramentas";
 
 "将通过「%@」插件执行操作。" = "Esta operação será executada pelo plugin “%@”.";
 "允许「%@」执行操作？" = "Permitir que “%@” execute esta operação?";
 "执行这项操作" = "Executar esta operação";
-"修改日程" = "Atualizar este evento";
 "运行快捷指令" = "Executar este atalho";
 "删除这一项？" = "Apagar este item?";
 "标题" = "Título";
@@ -270,8 +244,6 @@
 "聊天内容" = "conteúdo do chat";
 "云空间内容" = "conteúdo do Drive";
 "电子表格内容" = "conteúdo da planilha";
-"完全访问" = "Acesso total";
-"完全访问权限" = "Acesso total";
 
 // Individual exclusion list editor
 "排除的目录名" = "Nomes de pastas excluídas";
@@ -285,20 +257,12 @@
 "包含的文件夹" = "Pastas Incluídas";
 "刷新" = "Atualizar";
 "连接" = "Conectar";
-"终端指令" = "Comando do Terminal";
-"触发指令" = "Gatilho";
-"执行命令的终端" = "Terminal para comandos";
 "无法更改登录时启动" = "Não Foi Possível Alterar Abrir ao Iniciar Sessão";
 "更换…" = "Alterar";
 
 "现在" = "Agora";
-"创建日程" = "Criar evento";
-"日程未创建，请重试。" = "O evento não foi criado. Tente novamente.";
 "开始时间" = "Início";
 "结束时间" = "Término";
-"须晚于当前时间" = "Deve ser no futuro";
-"须晚于开始时间" = "Deve ser após o início";
-"请填写日程标题" = "Digite um título para o evento";
 "地点" = "Local";
 "日期" = "Data";
 "时间" = "Hora";
@@ -323,9 +287,7 @@
 "搜索链接" = "Buscar links";
 "指令不能为空或包含空格。" = "Os comandos não podem ficar vazios ou conter espaços.";
 
-"搜索开启的标签页" = "Buscar Abas Abertas";
 
-"打开 %@" = "Abrir %@";
 "%@：%@" = "%@: %@";
 
 "已点亮 Star，感谢支持！" = "Com estrela! Obrigado pelo apoio!";
@@ -334,56 +296,25 @@
 "好" = "OK";
 "重新启动 Asky" = "Reiniciar Asky";
 "新建日程" = "Novo evento";
-"创建结果待核实，请勿重复创建。" = "O resultado da criação precisa ser verificado. Não crie novamente.";
-"日程标题" = "Título do evento";
 "开始" = "Início";
 "结束" = "Término";
 "小时" = "Hora";
 "分钟" = "Minuto";
-"备注" = "Notas";
-"目标日历" = "Calendário de destino";
-"（未安装）" = " (não instalado)";
 "正在获取汇率…" = "Obtendo taxas de câmbio";
 "已拷贝路径" = "Caminho copiado";
-"没有可写的日历，请先在系统日历中配置。" = "Não há calendário gravável disponível. Configure um no app Calendário primeiro.";
 "上一月" = "Mês anterior";
 "下一月" = "Próximo mês";
 "退出" = "Encerrar";
 "代码" = "Código";
-"运行：%@" = "Executar: %@";
-"↩ 在终端中运行" = "↩ Executar no Terminal";
 
-"时间为%@" = "agendado para %@";
-"时间为%@至%@" = "de %@ a %@";
-"%@将从「%@」改为「%@」" = "alterar %@ de “%@” para “%@”";
-"改为「%@」" = "substituir por “%@”";
 "%@为「%@」" = "%@: “%@”";
-"将在%@中" = "Em %@, ";
-"将修改%@，" = "Atualizar %@: ";
-"将删除%@，" = "Apagar %@: ";
-"将删除%@" = "Apagar %@";
-"新建日程「%@」" = "criar evento “%@”";
-"此次只修改重复日程中的这一次" = "Apenas esta ocorrência do evento recorrente será atualizada";
-"此次只删除重复日程中的这一次" = "Apenas esta ocorrência do evento recorrente será apagada";
-"以上时间均按%@显示。" = "Todos os horários são exibidos em %@. ";
 "另外还有%d项操作需要你确认。" = "Há mais %d ações aguardando sua confirmação.";
 "新建「%@」" = "criar “%@”";
-"提醒列表" = "lista de lembretes";
-"改为" = "Substituir por";
 "草稿" = "Rascunho";
 
-"API Key" = "Chave de API";
 "打开链接" = "Abrir link";
-"系统终端" = "Terminal do Sistema";
-"%@ 未安装，请在设置 › 指令 › 终端中重新选择。" = "%@ não está instalado. Escolha outro terminal em Ajustes › Comandos › Terminal.";
-"无法创建终端命令。" = "Não foi possível criar o comando do Terminal.";
 "请在系统设置 › 隐私与安全性 › 自动化中允许 Asky 控制 %@。" = "Permita que o Asky controle %@ em Ajustes do Sistema › Privacidade e Segurança › Automação.";
-"无法打开终端。" = "Não foi possível abrir o Terminal.";
-"与 %d 个日程时间重叠" = "Conflita com %d eventos";
 
-"快捷指令 %@ 已完成" = "Atalho %@ concluído";
-"快捷指令 %@：%@" = "Atalho %@: %@";
-"快捷指令 %@ 失败：%@" = "Falha no atalho %@: %@";
 
 "文件夹中没有匹配项目" = "Nenhum item correspondente nesta pasta";
 
@@ -401,7 +332,6 @@
 
 "搜索应用" = "Buscar Aplicativos";
 
-"搜索快捷指令" = "Buscar Atalhos";
 
 "X 搜索" = "Busca no X";
 
@@ -432,8 +362,6 @@
 
 "30 天" = "30 dias";
 
-"屏幕取色" = "Capturar Cor da Tela";
-"取色" = "Seletor de Cores";
 "无法复制所选颜色，请重试。" = "Não foi possível copiar a cor selecionada. Tente novamente.";
 
 "应用内快捷键" = "Atalhos no app";
@@ -473,13 +401,11 @@
 
 "选择下一项" = "Selecionar próximo item";
 
-"必填" = "Obrigatório";
 
 "时长" = "Duração";
 
 "秒钟" = "Segundos";
 
-"窗口操作需要辅助功能权限，请在系统设置中允许 Asky" = "As ações de janela exigem acesso de Acessibilidade. Permita o Asky nos Ajustes do Sistema.";
 
 "搜索插件或命令" = "Buscar plugins ou comandos";
 
@@ -527,8 +453,6 @@
 "复制成功" = "Copiado";
 "表格" = "Tabela";
 "导出 CSV" = "Exportar CSV";
-"导出 PNG" = "Exportar PNG";
-"图表预览" = "Prévia do diagrama";
 "计算结果" = "Resultado";
 
 /* Settings module descriptions */
@@ -538,18 +462,11 @@
 "用别名或快捷键打开常用应用" = "Abra seus apps favoritos com apelidos ou atalhos";
 "用内置指令打开网站或在站内搜索" = "Use comandos integrados para abrir sites ou pesquisar neles";
 "为启动器中的搜索功能设置别名和快捷键" = "Defina apelidos e atalhos para buscas no inicializador";
-"用别名或快捷键直达 Asky 的设置页面" = "Acesse os ajustes do Asky com apelidos ou atalhos";
 "创建自定义链接，快速打开网页或发起搜索" = "Crie links para abrir páginas ou iniciar buscas";
-"在启动器中搜索并运行 Mac 上的快捷指令" = "Encontre e execute os atalhos do Mac pelo inicializador";
 "查找并复用之前复制的文字、图片和文件" = "Encontre e reutilize textos, imagens e arquivos copiados";
-"输入简短的别名，自动展开常用文本" = "Expanda apelidos curtos em textos de uso frequente";
-"拾取屏幕上的颜色，按指定格式复制色值" = "Selecione uma cor na tela e copie o valor no formato escolhido";
-"在启动器中搜索网页、书签、已打开的标签页和历史记录" = "Pesquise na web, nos favoritos, nas abas abertas e no histórico pelo inicializador";
 "搜索 Mac 上的文件和文件夹，选择要索引的目录" = "Busque arquivos no Mac e escolha as pastas a indexar";
 "在启动器中做计算，换算单位、货币和时区" = "Faça cálculos e converta unidades, moedas e fusos horários";
-"从启动器在常用终端中执行命令" = "Execute comandos no terminal de sua preferência pelo inicializador";
 "安装和更新插件，为 Asky 添加新功能" = "Instale, atualize e gerencie plugins que ampliam os recursos do Asky";
-"导出选定的设置，或从备份中恢复" = "Exporte os ajustes selecionados ou restaure-os de um backup";
 "管理此插件的指令、别名和快捷键" = "Gerencie os comandos, apelidos e atalhos deste plugin";
 
 /* Onboarding */
@@ -558,13 +475,8 @@
 "继续" = "Continuar";
 "复制图片" = "Copiar imagem";
 "保存图片" = "Salvar imagem";
-"已保存图片" = "Imagem salva";
-"系统分享" = "Compartilhar";
-"生成分享图片失败" = "Falha ao gerar imagem de compartilhamento";
-"分享失败" = "Falha ao compartilhar";
 "选择结束时间" = "Escolher horário de término";
 "选择结束日期" = "Escolher data de término";
-"今天" = "Hoje";
 "完成" = "Concluído";
 "分享" = "Compartilhar";
 "回复" = "Responder";
@@ -590,7 +502,6 @@
 "%d 项" = "%d itens";
 "搜索范围" = "Escopo de busca";
 "隐私保护" = "Proteção de privacidade";
-"人设" = "Persona";
 "引用内容" = "Conteúdo citado";
 "返回" = "Voltar";
 "打开" = "Abrir";
@@ -601,7 +512,6 @@
 "重置缩放" = "Redefinir zoom";
 "中" = "Médio";
 "高" = "Alto";
-"最高" = "Máximo";
 "按需授权" = "Autorizado sob demanda";
 "另存为" = "Salvar como";
 "用默认应用打开" = "Abrir com o app padrão";
@@ -621,19 +531,16 @@
 "已刷新" = "Atualizado";
 "已清空" = "Limpo";
 "该项已存在" = "Este item já existe";
-"窗口分屏" = "Divisão de janelas";
 "需要辅助功能权限" = "Permissão de Acessibilidade necessária";
-"选项" = "Opções";
 "未设置" = "Não definido";
-"前往系统权限" = "Abrir permissões";
 
 "系统" = "Sistema";
 "快捷键" = "Atalhos";
 "关于" = "Sobre";
 "指令与别名" = "Comandos e apelidos";
 "剪贴板历史保留、隐私排除与搜索指令" = "Retenção do histórico, exclusões de privacidade e comandos";
-"搜索指令、内置网站指令、应用与快捷指令别名" = "Comandos de busca, sites integrados e apelidos de apps";
-"终端触发指令、执行终端与默认工作目录" = "Comando do terminal, aplicativo e diretório de trabalho";
+"搜索指令、内置网站指令与应用别名" = "Comandos de busca, sites integrados e apelidos de apps";
+"内置网页搜索" = "Pesquisas integradas na web";
 "功能插件的安装、更新与配置" = "Instalar, atualizar e configurar plugins utilitários";
 "搜索设置…" = "Buscar ajustes";
 "未找到匹配的设置" = "Nenhum ajuste correspondente";
@@ -641,16 +548,8 @@
 "已停用" = "Desativado";
 "未找到匹配的功能或指令" = "Nenhuma extensão ou comando correspondente";
 
-"文本片段" = "Snippets";
-"新建文本片段" = "Criar snippet";
-"管理文本片段" = "Gerenciar snippets";
-"搜索文本片段" = "Pesquisar snippets";
-"没有匹配的文本片段" = "Nenhum snippet correspondente";
 "别名不能包含空格" = "O apelido não pode conter espaços";
-"别名不能超过 %d 个字符" = "O apelido não pode exceder %d caracteres";
-"该别名已被其他文本片段使用" = "Este apelido já está sendo usado por outro snippet";
 
-"已启用 %d 项" = "%d ativadas";
 
 "搜索快速链接" = "Buscar links rápidos";
 "快速链接" = "Links rápidos";
@@ -668,46 +567,14 @@
 
 "无法识别该 Asky 链接" = "Link do Asky não reconhecido";
 "外部链接参数过长，已安全忽略" = "O parâmetro do link externo é muito longo e foi ignorado com segurança";
-"出于安全原因，外部链接不能直接执行终端命令" = "Links externos não podem executar comandos de terminal por motivos de segurança";
 
 /* Application Menu Search */
-"搜索应用菜单" = "Buscar menus do app";
 
 /* Configuration Backup (Issue #61) */
-"所选配置文件为空，无法导入" = "O arquivo de configuração selecionado está vazio e não pode ser importado";
-"配置文件体积超过上限（%d MB），无法导入" = "O arquivo de configuração excede o limite de tamanho (%d MB) e não pode ser importado";
-"配置文件格式损坏，无法解析为有效 JSON" = "O arquivo de configuração está corrompido e não pode ser analisado como JSON válido";
-"配置文件缺少必要字段「%@」或类型不正确" = "O arquivo de configuração não contém o campo obrigatório \"%@\" ou possui tipo inválido";
-"配置文件版本号无效（%d）" = "Versão de esquema de configuração inválida (%d)";
-"配置文件版本（v%d）高于当前 Asky 支持的最高版本（v%d），请先更新 Asky" = "A versão da configuração (v%d) é superior à máxima suportada por este Asky (v%d). Atualize o Asky primeiro";
-"配置文件内容校验未通过：%@" = "A validação da configuração falhou: %@";
-"写入配置失败，已自动回滚至导入前状态：%@" = "Falha ao gravar a configuração; revertido ao estado anterior: %@";
-"启动器 %@\n附加自定义快捷键 %d 项" = "Inicializador %@\n%d atalhos personalizados";
-"自定义指令 %d 项\n别名 %d 项" = "%d comandos personalizados\n%d apelidos";
-"%d 项快速链接" = "%d links rápidos";
-"%d 项文本片段" = "%d trechos de texto";
 "已开启" = "Ativado";
 "未开启" = "Desativado";
-"已关闭" = "Desativado";
-"配置备份" = "Backup de configuração";
-"导出配置" = "Exportar configurações";
-"导入配置" = "Importar configurações";
 "恢复" = "Restaurar";
-"配置已导出" = "Configurações exportadas";
-"导出配置失败" = "Falha ao exportar configurações";
-"无法导入配置" = "Não foi possível importar as configurações";
-"配置已导入，语言变更将在下次启动后生效" = "Configurações importadas. A alteração de idioma entrará em vigor após reiniciar o Asky";
-"配置已导入并立即生效" = "Configurações importadas e aplicadas";
-"导入配置失败" = "Falha ao importar configurações";
-"确认导入配置" = "Confirmar importação de configurações";
-"确认导入" = "Importar";
-"恢复方式" = "Modo de restauração";
-"合并保留本机现有项" = "Mesclar mantendo itens locais";
-"快捷展开常用文本" = "Expandir textos frequentes rapidamente";
 "排除的应用" = "Apps excluídos";
-"不含 API Key 与本机权限" = "Não inclui chaves API nem permissões locais";
-"不会影响已保存的 API Key 与系统权限" = "Chaves API salvas e permissões do sistema serão mantidas";
-"导入后需重启 Asky 使语言生效" = "Reinicie o Asky após importar para aplicar o idioma";
 "信息" = "Mensagens";
 "未找到" = "Não encontrado";
 
@@ -715,24 +582,9 @@
 "高级" = "Avançado";
 "文件搜索" = "Busca de arquivos";
 "备份" = "Backup";
-"启用文本片段" = "Ativar trechos";
-"设置与快捷键" = "Ajustes e atalhos";
-"剪贴板设置" = "Ajustes da área de transferência";
 "导出" = "Exportar";
 "导入" = "Importar";
-"导出备份" = "Exportar backup";
-"导入备份" = "Importar backup";
-"导出…" = "Exportar";
 "选择文件…" = "Escolher arquivo";
-"不包含" = "Não incluído";
-"已安装的插件" = "Plugins instalados";
-"密码与 API 密钥" = "Senhas e chaves de API";
-"覆盖所选项目" = "Substituir itens selecionados";
-"取消全选" = "Desmarcar tudo";
-"仅备份剪贴板设置，复制过的内容留在本机" = "Só os ajustes são salvos. O conteúdo copiado fica neste Mac.";
-"换机后需重新安装插件" = "Reinstale os plugins no novo Mac.";
-"系统权限和文件夹访问授权仅在本机有效" = "As permissões do sistema e de acesso a pastas valem apenas neste Mac.";
-"备份不读取钥匙串，密钥留在本机" = "O backup não lê as Chaves. As chaves ficam neste Mac.";
 "未安装" = "Não instalado";
 
 "复制深层链接" = "Copiar link direto";
@@ -754,7 +606,6 @@
 "打开单位换算" = "Abrir conversor de unidades";
 "打开汇率" = "Abrir conversor de moedas";
 "打开计算与换算历史" = "Abrir histórico de cálculos e conversões";
-"打开文本片段" = "Abrir fragmentos de texto";
 "在主搜索中显示文件结果" = "Mostrar resultados de arquivos na busca principal";
 "筛选类型" = "Filtrar por tipo";
 "本地索引" = "Índice local";
@@ -768,21 +619,10 @@
 "选择文件夹…" = "Escolher pasta";
 
 // Settings page commands (alias / hotkey / launcher entry)
-"在启动器中输入页面名称或别名即可直接打开对应设置页，也可绑定全局快捷键" = "Digite o nome de uma página ou um apelido no iniciador para abrir essa página de Ajustes diretamente, ou atribua um atalho global";
-"在启动器中显示此设置入口" = "Mostrar esta entrada de Ajustes no iniciador";
 "系统设置" = "Ajustes do Sistema";
-"搜索设置页面或别名" = "Buscar páginas de Ajustes ou apelidos";
 
-"拾取屏幕颜色并复制色值" = "Selecione uma cor na tela e copie o valor";
 "默认色值格式" = "Formato de cor padrão";
-"取色历史" = "Histórico de cores";
-"搜索取色历史" = "Pesquisar no histórico de cores";
-"暂无取色记录" = "Nenhuma cor selecionada";
 "复制为 %@" = "Copiar como %@";
-"清空取色历史？" = "Limpar o histórico de cores?";
-"无法更新取色历史" = "Não foi possível atualizar o histórico de cores";
-"浏览器搜索" = "Busca no navegador";
-"搜索浏览器书签、已打开的标签页和历史记录" = "Pesquise favoritos, abas abertas e histórico do navegador";
 "读取剪贴板" = "Permitir que este plugin leia a área de transferência?";
 "读取选中文本" = "Permitir que este plugin leia o texto selecionado?";
 "定时刷新" = "Atualizar periodicamente";
@@ -792,69 +632,15 @@
 
 /* Usage */
 "使用情况" = "Uso";
-"查看你使用 Asky 的频率" = "Veja com que frequência você usa o Asky";
-"使用统计" = "Estatísticas";
-"启动器呼出次数" = "Aberturas do iniciador";
-"活跃天数" = "Dias ativos";
-"每日使用量" = "Uso diário";
-"最近一年" = "Último ano";
-"全部时间" = "Todo o período";
 "全部" = "Tudo";
 "少" = "Menos";
 "多" = "Mais";
-"前 20 周" = "20 semanas anteriores";
-"后 20 周" = "Próximas 20 semanas";
 "分享使用情况" = "Compartilhar uso";
-"我的使用情况" = "Minha atividade";
-"无法读取使用情况" = "Não foi possível carregar os dados de uso";
 "创建快速链接" = "Criar link rápido";
-"搜索浏览器历史记录" = "Pesquisar no histórico do navegador";
-"查看、搜索和新建日程" = "Ver, buscar e criar eventos";
-"启用日历" = "Ativar Calendário";
-"搜索日程" = "Buscar eventos";
-"全天" = "Dia inteiro";
-"请在设置中启用日历" = "Ative o Calendário nos Ajustes";
-"请在设置中授权日历完全访问权限" = "Permita acesso total ao calendário nos Ajustes";
-"无法读取日程，请重试" = "Não foi possível carregar os eventos. Tente novamente";
-"日程已创建" = "Evento criado";
-"请选择日历" = "Escolha um calendário";
-"加载更早的日程" = "Carregar eventos anteriores";
-"加载更晚的日程" = "Carregar eventos posteriores";
-"暂无日程" = "Nenhum evento";
-"打开日历" = "Abrir Calendário";
-"全部日历" = "Todos os calendários";
-"筛选日历" = "Filtrar calendários";
-"已选 %d 个日历" = "%d calendários selecionados";
 "下一项" = "A seguir";
-"本周" = "Esta semana";
-"下周" = "Próxima semana";
-"编辑日程" = "Editar evento";
-"复制日程" = "Copiar evento";
-"删除日程" = "Excluir evento";
-"请在日历中核实操作结果" = "Confira o resultado no Calendário";
-"搜索联系人" = "Buscar contatos";
-"新建联系人" = "Criar contato";
-"管理联系人" = "Gerenciar contatos";
-"在启动器中搜索和新建联系人" = "Buscar e criar contatos no iniciador";
-"启用联系人" = "Ativar contatos";
-"打开「通讯录」" = "Abrir Contatos";
-"无法打开「通讯录」" = "Não foi possível abrir Contatos";
 "无法打开系统设置" = "Não foi possível abrir os Ajustes do Sistema";
-"需要通讯录权限才能添加联系人" = "Permita o acesso aos Contatos para adicionar um contato";
-"已添加联系人" = "Contato adicionado";
-"无法添加联系人" = "Não foi possível adicionar o contato";
-"姓名" = "Nome";
-"姓" = "Sobrenome";
 "名" = "Nome";
-"昵称" = "Apelido";
-"公司" = "Empresa";
-"职位" = "Cargo";
-"添加电话号码" = "Adicionar número de telefone";
-"添加邮箱" = "Adicionar e-mail";
-"电话" = "Telefone";
-"手机" = "Celular";
 "工作" = "Trabalho";
-"住宅" = "Casa";
 "其他" = "Outro";
 "个人" = "Pessoal";
 "反馈问题" = "Enviar feedback";
@@ -866,12 +652,10 @@
 "前往 GitHub 仓库" = "Abrir repositório no GitHub";
 "联系作者" = "Entrar em contato com o autor";
 "了解最新版本" = "Ver versão mais recente";
-"查看详情" = "Ver detalhes";
 "客户端配置" = "Configuração do cliente";
 "常用应用" = "Apps populares";
 "应用程序" = "Aplicativo";
 "字段" = "Campos";
-"复制失败，请重试" = "Não foi possível copiar. Tente novamente";
 "“%@”" = "“%@”";
 "自动返回首页" = "Voltar ao início";
 "立即" = "Imediatamente";
@@ -1061,88 +845,19 @@
 "未启用" = "Desativado";
 "需授权" = "Autorização necessária";
 "写入" = "Escrita";
-"请求失败" = "Falha na solicitação";
 "待处理" = "Pendente";
 "Asky 本地数据库可能已损坏" = "O banco de dados local do Asky pode estar corrompido";
 "为避免数据丢失，Asky 会将损坏的旧数据库完整备份到 CorruptedBackups 文件夹后再重建启动" = "Para evitar perda de dados, o Asky fará backup do banco de dados corrompido na pasta CorruptedBackups antes de recriar e iniciar";
 "备份旧数据并重建启动" = "Fazer backup e recriar";
 "在访达中打开数据文件夹" = "Mostrar pasta de dados no Finder";
-"iCloud 同步" = "Sincronização do iCloud";
-"启用 iCloud 同步" = "Ativar a sincronização do iCloud";
-"上次同步" = "Última sincronização";
-"通过 iCloud 在多台 Mac 之间自动同步所选数据" = "Sincronize automaticamente os dados selecionados entre seus Macs via iCloud";
-"%d 项变更等待同步" = "%d alterações aguardando sincronização";
-"立即同步" = "Sincronizar agora";
-"正在同步" = "Sincronizando";
-"重新检测" = "Verificar novamente";
-"打开权限设置" = "Abrir permissões";
-"iCloud 云盘" = "iCloud Drive";
-"打开 iCloud 设置" = "Ajustes do iCloud";
-"打开目录" = "Abrir pasta";
-"同步内容" = "Itens sincronizados";
-"当前版本暂不支持 iCloud 同步" = "Sincronização do iCloud indisponível nesta compilação";
-"需要 iCloud 云盘访问权限" = "Acesso à pasta do iCloud Drive necessário";
-"请先在系统设置中开启 iCloud 云盘" = "Ative o iCloud Drive nos Ajustes do Sistema primeiro";
-"同步失败，请稍后重试" = "Falha ao sincronizar. Tente novamente";
-"通用设置" = "Ajustes gerais";
 
 "来源" = "Origem";
-"快捷脚本" = "Comandos de script";
-"通过别名或快捷键运行本机脚本" = "Execute scripts locais com apelidos ou atalhos de teclado";
-"搜索快捷脚本" = "Buscar comandos de script";
-"暂无快捷脚本" = "Nenhum script";
-"新建快捷脚本" = "Novo comando de script";
-"编辑快捷脚本" = "Editar comando de script";
-"删除快捷脚本" = "Excluir comando de script";
-"导入脚本…" = "Importar script";
-"解释器" = "Interpretador";
-"输出模式" = "Modo de saída";
-"静默" = "Silencioso";
-"试运行中" = "Testando";
-"脚本已更改，请重新打开" = "O script foi alterado. Abra-o novamente.";
-"静默轻提示" = "Aviso breve";
-"输出面板" = "Painel de saída";
-"参数提示" = "Dica do argumento";
-"例如：输入要解析的网址" = "Ex.: Digite a URL para analisar";
-"可选，仅在试跑时传入" = "Valor opcional apenas para este teste";
-"试跑参数" = "Argumento de teste";
-"试运行" = "Testar";
-"可选" = "Opcional";
-"脚本代码" = "Código do script";
-"正在运行：%@" = "Executando %@";
-"已执行：%@" = "Execução concluída (%@)";
-"脚本退出码 %d" = "Código de saída do script %d";
 "运行" = "Executar";
-"脚本运行历史" = "Histórico de execução de scripts";
-"查看运行历史" = "Ver histórico de execução";
-"重新运行" = "Executar novamente";
-"编辑脚本" = "Editar script";
-"复制输出" = "Copiar saída";
-"清空运行历史" = "Limpar histórico de execução";
-"原脚本已删除" = "O script original foi excluído";
-"执行成功，无终端输出" = "Execução concluída sem saída";
-"暂无脚本运行历史" = "Nenhum script executado";
-"无匹配的运行记录" = "Nenhuma execução encontrada";
 "成功" = "Sucesso";
 "脚本" = "Script";
 "状态" = "Status";
-"耗时" = "Duração";
-"退出码 %d" = "Código de saída %d";
 
-"从 Raycast 导入" = "Importar do Raycast";
-"导出密码" = "Senha de exportação";
 "解锁" = "Desbloquear";
-"密码至少需要 8 个字符" = "Digite pelo menos 8 caracteres";
-"密码错误或文件已损坏" = "Senha incorreta ou arquivo danificado";
-"Raycast 文件过大" = "O arquivo do Raycast é muito grande";
-"无法读取 Raycast 配置" = "Não foi possível ler os ajustes do Raycast";
-"没有可导入的项目" = "Nenhum item para importar";
-"别名与快捷键" = "Aliases e atalhos";
-"剪贴板文本" = "Texto da área de transferência";
-"%@ %d 项" = "%@ (%d)";
-"跳过 %d 项冲突" = "%d conflitos ignorados";
-"已从 Raycast 导入 %@" = "Importado do Raycast (%@)";
 "搜索应用、文件和命令" = "Pesquise apps, arquivos e comandos";
 "拖拽预览图可直接分享到其他应用" = "Arraste a miniatura para compartilhar em outros apps";
 "搜索与剪贴板，一个快捷键呼出" = "Pesquisa e área de transferência em um só atalho";
-"快速操作" = "Ações rápidas";

@@ -7,6 +7,11 @@ public struct WebSearchBrowser: Sendable, Equatable {
     public let name: String
     public let url: URL
 
+    /// Browsers accepted even when their Info.plist does not declare every web scheme.
+    private static let knownBundleIDs: Set = [
+        "com.google.Chrome", "com.apple.Safari", "company.thebrowser.dia", "com.citrolabs.ego.lite",
+    ]
+
     // Launch Services also returns URL routers, testing bundles and stale registrations.
     static func candidate(url: URL, bundleID: String, name: String, info: [String: Any]) -> Self? {
         guard !bundleID.isEmpty, bundleID != Bundle.main.bundleIdentifier,
@@ -20,7 +25,7 @@ public struct WebSearchBrowser: Sendable, Equatable {
             ($0["LSItemContentTypes"] as? [String])?.contains("public.html") == true ||
             ($0["CFBundleTypeExtensions"] as? [String])?.contains("html") == true
         }
-        guard SearchBrowser.allCases.contains(where: { $0.bundleID == bundleID }) ||
+        guard knownBundleIDs.contains(bundleID) ||
               (schemes.isSuperset(of: ["http", "https"]) && (html || schemes.contains("file"))) else { return nil }
         return Self(bundleID: bundleID, name: name, url: url)
     }

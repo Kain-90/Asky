@@ -153,8 +153,7 @@ extension LauncherModel {
         guard quicklinkScope == nil, pluginScope == nil, filter == .all, folderScope == nil, !inputState.hasScope,
               let separator = value.firstIndex(where: \.isWhitespace) else { return false }
         let token = String(value[..<separator])
-        guard token != app.settings.terminalCommandKeyword,
-              !app.keywords.commands.contains(where: { $0.keyword.caseInsensitiveCompare(token) == .orderedSame }),
+        guard !app.keywords.commands.contains(where: { $0.keyword.caseInsensitiveCompare(token) == .orderedSame }),
               !AppModel.searchCommands.contains(where: { app.isSearchCommandEnabled($0.0) && app.commandKeyword($0.0).caseInsensitiveCompare(token) == .orderedSame }),
               let (quicklink, rest) = app.quicklinks.matchInput(value) else { return false }
         enterQuicklink(quicklink, text: rest)

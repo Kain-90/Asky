@@ -1,4 +1,3 @@
-import Adapters
 import AppKit
 import Contracts
 import DirectActions
@@ -122,11 +121,9 @@ extension LauncherModel {
         typeMenu.close()
         tagMenu.close()
         fileType = .all
-        let text = query ?? (isBrowserHistoryScope ? "" : inputText)
+        let text = query ?? inputText
         isClipboardScope = false
         clipboardScopeText = ""
-        scriptScope = nil
-        scriptArgument = ""
         quicklinkScope = nil
         quicklinkText = ""
         pluginScope = nil
@@ -134,23 +131,11 @@ extension LauncherModel {
         folderStack = []
         folderText = ""
         lastSearchedFolder = nil
-        if value != .menuItems {
-            cancelMenuSearchTask()
-            menuSnapshot = nil
-            menuSearchOpenedDirectly = false
-        }
         if value != filter { filterOpenedDirectly = false }
-        if value != .scriptHistory {
-            scriptHistoryTarget = nil
-            scriptHistoryReturn = nil
-            scriptHistoryRecords = []
-            scriptHistoryRows = []
-        }
-        if value != .snippets { snippetRows = [] }
         if value != filter { selectedTags.removeAll() }
         filter = value
         filterText = text
-        if value == .all { inputState.replaceRawQuery(text, keywords: app.keywords, bookmarksEnabled: canSearchBookmarks) }
+        if value == .all { inputState.replaceRawQuery(text, keywords: app.keywords) }
         if value != .all { inputState.leaveCommand() }
         rebuildProviders()
         batches = []
@@ -158,11 +143,7 @@ extension LauncherModel {
     }
 
     func enterLauncherFilter(_ category: LauncherFilter, directly: Bool = false, query: String = "") {
-        let externalPID = behindLauncherExternalPID
-        let pasteTarget = snippetPasteTarget
         reset(preservingPresentation: true)
-        behindLauncherExternalPID = externalPID
-        snippetPasteTarget = pasteTarget
         setFilter(category, query: query)
         filterOpenedDirectly = directly
     }
@@ -170,7 +151,7 @@ extension LauncherModel {
     func enterClipboardScope(query: String) {
         isClipboardScope = true
         clipboardScopeText = query
-        inputState.replaceRawQuery("", keywords: app.keywords, bookmarksEnabled: canSearchBookmarks)
+        inputState.replaceRawQuery("", keywords: app.keywords)
         update()
         onEnterClipboard(query)
     }
@@ -182,12 +163,6 @@ extension LauncherModel {
         let token = String(value[..<separator])
         guard !token.isEmpty else { return false }
         let remainder = String(value[value.index(after: separator)...])
-        if let command = CalendarCommand.allCases.first(where: {
-            app.isSearchCommandEnabled($0.rawValue) && app.commandKeyword($0.rawValue).caseInsensitiveCompare(token) == .orderedSame
-        }) {
-            openCalendar(command, text: remainder)
-            return true
-        }
         if app.isSearchCommandEnabled("clipboard"),
            app.commandKeyword("clipboard").caseInsensitiveCompare(token) == .orderedSame {
             enterClipboardScope(query: remainder)
@@ -202,9 +177,8 @@ extension LauncherModel {
 
     /// Clear search text in place. Arguments, folders and plugin pages own their navigation.
     private var clearsQueryOnEscape: Bool {
-        if !hasScope || isTabScope || isBookmarkScope || isBrowserHistoryScope { return true }
-        guard filter != .all, scriptScope == nil, folderScope == nil else { return false }
-        return filter == .scriptHistory || isDirectFilterSession
+        if !hasScope { return true }
+        return filter != .all && folderScope == nil && isDirectFilterSession
     }
 
     func handleEscape() {
@@ -223,21 +197,6 @@ extension LauncherModel {
             return
         }
         guard hasScope else { return }
-        if filter == .scriptHistory {
-            if let previous = scriptHistoryReturn {
-                setFilter(.scriptSearch, query: previous.query)
-                selection = min(previous.selection, max(0, results.count - 1))
-                filterOpenedDirectly = previous.direct
-            } else {
-                setFilter(.all, query: "")
-            }
-            return
-        }
-        if isBrowserHistoryScope {
-            inputState.replaceRawQuery("", keywords: app.keywords)
-            update()
-            return
-        }
         if isClipboardScope {
             isClipboardScope = false
             clipboardScopeText = ""
@@ -245,21 +204,11 @@ extension LauncherModel {
             update()
             return
         }
-        if let script = scriptScope {
-            scriptScope = nil
-            scriptArgument = ""
-            inputState.replaceRawQuery("", keywords: app.keywords)
-            update()
-            if filter == .scriptSearch, let index = results.firstIndex(where: { $0.target.identifier == script.id.uuidString }) {
-                selection = index
-            }
-            return
-        }
         if quicklinkScope != nil {
             let text = quicklinkText
             quicklinkScope = nil
             quicklinkText = ""
-            inputState.replaceRawQuery(text, keywords: app.keywords, bookmarksEnabled: canSearchBookmarks)
+            inputState.replaceRawQuery(text, keywords: app.keywords)
             update()
             return
         }
@@ -267,7 +216,7 @@ extension LauncherModel {
             let text = pluginText
             pluginScope = nil
             pluginText = ""
-            inputState.replaceRawQuery(text, keywords: app.keywords, bookmarksEnabled: canSearchBookmarks)
+            inputState.replaceRawQuery(text, keywords: app.keywords)
             update()
             return
         }
@@ -292,7 +241,7 @@ extension LauncherModel {
         guard showsBackButton else { return }
         typeMenu.close()
         closeActionsMenu()
-        if filter == .scriptHistory || isClipboardScope || pluginScope != nil || isBrowserHistoryScope {
+        if isClipboardScope || pluginScope != nil {
             leaveCommand()
         } else if let previous = folderStack.popLast() {
             if folderStack.isEmpty && filter == .all { fileType = .all }
@@ -318,11 +267,6 @@ extension LauncherModel {
             leaveCommand()
             return true
         }
-        if scriptScope != nil {
-            guard scriptArgument.isEmpty else { return false }
-            leaveCommand()
-            return true
-        }
         if quicklinkScope != nil {
             guard quicklinkText.isEmpty else { return false }
             leaveCommand()
@@ -343,7 +287,7 @@ extension LauncherModel {
                 folderStack = []
                 folderText = ""
                 filterText = ""
-                inputState.replaceRawQuery("", keywords: app.keywords, bookmarksEnabled: canSearchBookmarks)
+                inputState.replaceRawQuery("", keywords: app.keywords)
                 update()
             } else {
                 leaveCommand()
@@ -384,10 +328,7 @@ extension LauncherModel {
         let id = result.target.identifier
         let trigger: String?
         switch result.target.kind {
-        case "keyword-match", "quicklink-keyword-match", "launcher-alias", "terminal-command": return true
-        case "snippet": return result.score >= 1000
-        case SettingsPageCommands.resultKind: trigger = app.preferences.settingsPageAliases[id]
-        case "script": trigger = app.preferences.scriptAlias(for: id)
+        case "keyword-match", "quicklink-keyword-match", "launcher-alias": return true
         case "search-command": trigger = app.commandKeyword(id)
         case "plugin-command": trigger = pluginCommands.first { $0.id == id }?.command.keyword
         case "quick-action": trigger = keyword(for: result)
@@ -398,21 +339,9 @@ extension LauncherModel {
 
     func keyword(for result: SearchResult) -> String? {
         guard result.source == .keyword else { return nil }
-        if result.target.kind == "script" { return app.preferences.scriptAlias(for: result.target.identifier) }
-        if result.target.kind == "application-menu-item"
-            || result.target.kind == "application-menu-permission" {
-            return nil
-        }
         if result.target.kind == "search-command",
-           AppModel.quicklinkCommandIDs.contains(result.target.identifier)
-            || AppModel.scriptCommandIDs.contains(result.target.identifier)
-            || SnippetCommand(rawValue: result.target.identifier) != nil
-            || ContactsCommand(rawValue: result.target.identifier) != nil || CalendarCommand(rawValue: result.target.identifier) != nil {
+           AppModel.quicklinkCommandIDs.contains(result.target.identifier) {
             let keyword = app.commandKeyword(result.target.identifier)
-            return keyword.isEmpty ? nil : keyword
-        }
-        if result.target.kind == "snippet" {
-            let keyword = app.snippets.first(where: { $0.id == result.target.identifier })?.normalizedKeyword ?? ""
             return keyword.isEmpty ? nil : keyword
         }
         if Self.isQuicklinkKind(result.target.kind) {
@@ -434,21 +363,13 @@ extension LauncherModel {
     func commandTag(for result: SearchResult) -> String? {
         let kind = result.target.kind
         let id = result.target.identifier
-        if kind == "script" { return scriptScope == nil ? app.preferences.scriptAlias(for: id) : nil }
-        if kind == "quicklink-expanded"
-            || kind == "application-menu-item"
-            || kind == "application-menu-permission" {
-            return nil
-        }
+        if kind == "quicklink-expanded" { return nil }
         if kind == "launcher-alias" {
             return result.title.isEmpty ? nil : result.title
         }
-        switch result.source {
-        case .app, .shortcut:
+        if result.source == .app {
             let alias = configuredAlias(for: result) ?? ""
             return alias.isEmpty ? nil : alias
-        default:
-            break
         }
         if kind == "search-command" {
             let trigger = app.commandKeyword(id)
@@ -458,33 +379,9 @@ extension LauncherModel {
             let trigger = app.commandKeyword("files")
             return trigger.isEmpty ? nil : trigger
         }
-        if kind == "tab-search" {
-            let trigger = app.commandKeyword("tabs")
-            return trigger.isEmpty ? nil : trigger
-        }
-        if kind == Self.bookmarkSearchKind {
-            let trigger = app.commandKeyword("bookmark")
-            return trigger.isEmpty ? nil : trigger
-        }
-        if kind == Self.browserHistorySearchKind {
-            let trigger = app.commandKeyword("browserHistory")
-            return trigger.isEmpty ? nil : trigger
-        }
-        if kind == "terminal-command" {
-            let trigger = app.settings.terminalCommandKeyword.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trigger.isEmpty ? nil : trigger
-        }
-        if kind == "snippet" {
-            let trigger = app.snippets.first(where: { $0.id == id })?.normalizedKeyword ?? ""
-            return trigger.isEmpty ? nil : trigger
-        }
         if Self.isQuicklinkKind(kind) {
             let trigger = quicklink(for: result)?.normalizedKeyword ?? ""
             return trigger.isEmpty ? nil : trigger
-        }
-        if kind == SettingsPageCommands.resultKind {
-            let alias = app.preferences.settingsPageAliases[id] ?? ""
-            return alias.isEmpty ? nil : alias
         }
         if kind == "plugin-command" {
             let trigger = pluginCommands.first { $0.id == id }?.command.keyword ?? ""
@@ -517,13 +414,8 @@ extension LauncherModel {
         for command in Self.preparedSearchCommands where app.isSearchCommandEnabled(command.id) {
             let keyword = app.commandKeyword(command.id)
             let exact = !trimmed.isEmpty && keyword.caseInsensitiveCompare(trimmed) == .orderedSame
-            let snippetCommand = SnippetCommand(rawValue: command.id)
-            let calendarCommand = CalendarCommand(rawValue: command.id)
-            let isCategory = command.id == AppModel.quicklinkCreate.0 || command.id == AppModel.scriptCreate.0
-                || calendarCommand != nil || snippetCommand != nil
-                || ContactsCommand(rawValue: command.id) != nil || LauncherFilter(commandID: command.id) != nil
-                || ["clipboard", "bookmark", "browserHistory", "tabs", "link", "colorPicker",
-                    "screenshotArea", "screenshotFullScreen", "screenshotScroll", "screenshotOCR", "screenshotPin"].contains(command.id)
+            let isCategory = command.id == AppModel.quicklinkCreate.0 || LauncherFilter(commandID: command.id) != nil
+                || ["clipboard", "link"].contains(command.id) || ScreenshotCommand(rawValue: command.id) != nil
             var exactTitle = false
             var categoryName = false
             if isCategory && !trimmed.isEmpty {
@@ -535,8 +427,6 @@ extension LauncherModel {
                 } else if command.rawTitle.localizedStandardContains(trimmed)
                     || command.localizedTitle.localizedStandardContains(trimmed)
                     || matcher.matchesKeywordPrefix(keyword)
-                    || snippetCommand.map({ matcher.matches(in: $0.aliases) }) == true
-                    || calendarCommand.map({ matcher.matches(in: $0.aliases) }) == true
                     || matchesBuiltInCommandAlias(id: command.id, matcher: matcher) {
                     categoryName = true
                 } else if let pinyinQuery {
@@ -553,10 +443,7 @@ extension LauncherModel {
                     }
                 }
             }
-            guard exact || categoryName,
-                  command.id != "browserHistory" || canSearchBrowserHistory,
-                  command.id != "bookmark" || canSearchBookmarks,
-                  command.id != "tabs" || tabCoordinator != nil else { continue }
+            guard exact || categoryName else { continue }
             let result = SearchResult(source: .keyword, target: TargetRef(kind: "search-command", identifier: command.id),
                                       title: command.localizedTitle, actions: [.open], score: 100)
             if exact { exactMatches.append(result) }
@@ -568,14 +455,6 @@ extension LauncherModel {
 
     private func matchesBuiltInCommandAlias(id: String, matcher: BuiltInCommandMatcher) -> Bool {
         let aliases: [String] = switch id {
-        case "browserHistory":
-            ["history", "browser history", "browsing history", "浏览历史", "历史记录"]
-        case "bookmark":
-            ["bookmark", "bookmarks", "search bookmarks", "chrome bookmarks", "书签"]
-        case "tabs":
-            ["tab", "tabs", "chrome tabs", "search tabs", "open tabs", "标签页"]
-        case "colorPicker":
-            ["color picker", "colour picker", "eyedropper", "取色"]
         case "screenshotArea":
             ["screenshot", "capture", "snip", "截屏", "区域截图", "窗口截图"]
         case "screenshotFullScreen":
@@ -586,18 +465,10 @@ extension LauncherModel {
             ["ocr", "text recognition", "extract text", "文字识别", "识别文字", "取字"]
         case "screenshotPin":
             ["pin", "pin image", "float", "贴图", "置顶图片"]
-        case "colorHistory":
-            ["color history", "颜色历史"]
-        case "link", "quickLinks", AppModel.quicklinkCreate.0, AppModel.scriptCreate.0:
+        case "link", "quickLinks", AppModel.quicklinkCreate.0:
             AppModel.commandAliases(for: id)
         case "clipboard":
             ["clipboard", "clipboard history", "search clipboard"]
-        case "script-history":
-            ["script run history", "脚本历史"]
-        case "script-search":
-            ["search script commands", "scripts", "搜索脚本"]
-        case "shortcuts":
-            ["shortcut", "shortcuts", "apple shortcuts", "search shortcuts"]
         case "plugins":
             ["plugin", "plugins", "search plugins"]
         case "calculator":
@@ -612,87 +483,22 @@ extension LauncherModel {
             ["files", "search files"]
         case "applications":
             ["applications", "apps", "search apps"]
-        case "contacts-create":
-            ["新建联系人", "添加联系人", "创建联系人", "create contact", "new contact", "add contact", "contacts"]
-        case "contacts-manage":
-            ["管理联系人", "联系人设置", "manage contacts", "contacts settings"]
-        case "contacts":
-            ["contact", "contacts", "search contacts", "联系人", "通讯录", "通訊錄", "聯絡人"]
-        case "menuItems":
-            ["menus", "menu items", "app menu", "search menu"]
         default:
             []
         }
         return matcher.matches(in: aliases)
     }
 
-    func sampleColor(afterHiding: Bool) async -> OpenRouteOutcome {
-        if afterHiding { try? await Task.sleep(for: .milliseconds(250)) }
-        guard !Task.isCancelled else { return .cancelled }
-        guard app.preferences.colorPickerEnabled else { return .featureDisabled(.colorPicker) }
-        guard app.isSearchCommandEnabled("colorPicker") else { return .commandDisabled("colorPicker", settingsTab: "colorPicker") }
-        guard !ToolService.isSamplingScreenColor else { return .busy }
-        let format = app.preferences.screenColorFormat
-        return await withCheckedContinuation { continuation in
-            ToolService.pickScreenColor(format: format, shouldCopy: { [app] in
-                app.isSearchCommandEnabled("colorPicker")
-            }, onCopy: { [app] color in
-                app.colorHistory.recordCopiedColor(color, formatted: color.formatted(format))
-            }) { copied in
-                guard let copied else { continuation.resume(returning: .cancelled); return }
-                continuation.resume(returning: copied ? .completed : .failed(L10n.text("无法复制所选颜色，请重试。")))
-            }
-        }
-    }
-
-    func pickScreenColor(afterHiding: Bool) {
-        guard app.isSearchCommandEnabled("colorPicker") else { return }
-        Task {
-            if case .failed(let message) = await sampleColor(afterHiding: afterHiding) {
-                WindowRoomHUD.shared.show(message, kind: .error)
-            }
-        }
-    }
-
     func executeSearchCommand(_ r: SearchResult) {
         recordSearchCommandUsage(commandID: r.target.identifier, title: r.title)
         guard AppModel.searchCommands.contains(where: { $0.0 == r.target.identifier }),
               app.isSearchCommandEnabled(r.target.identifier) else { return }
-        if r.target.identifier == AppModel.scriptCreate.0 {
-            performScriptOperation(.create)
-            return
-        }
         if r.target.identifier == AppModel.quicklinkCreate.0 {
             activeForm = .quicklink(QuicklinkForm(direct: false))
             return
         }
-        if let calendar = CalendarCommand(rawValue: r.target.identifier) {
-            openCalendar(calendar, text: pendingCommandArgument)
-            return
-        }
-        if r.target.identifier == ContactsCommand.create.rawValue {
-            createContact()
-            return
-        }
-        if r.target.identifier == ContactsCommand.manage.rawValue {
-            manageContacts()
-            return
-        }
-        if r.target.identifier == SnippetCommand.create.rawValue {
-            editSnippet(nil, text: snippetPasteTarget.selectedText())
-            return
-        }
-        if r.target.identifier == SnippetCommand.manage.rawValue {
-            manageSnippets()
-            return
-        }
         if r.target.identifier == "clipboard" {
             enterClipboardScope(query: pendingCommandArgument)
-            return
-        }
-        if r.target.identifier == "colorPicker" {
-            onHide()
-            pickScreenColor(afterHiding: true)
             return
         }
         if let screenshotCommand = ScreenshotCommand(rawValue: r.target.identifier) {
@@ -702,10 +508,6 @@ extension LauncherModel {
         }
         if let category = LauncherFilter(commandID: r.target.identifier) {
             setFilter(category, query: pendingCommandArgument)
-            return
-        }
-        if ["tabs", "bookmark", "browserHistory"].contains(r.target.identifier) {
-            enterBrowserSearch(r.target.identifier, query: pendingCommandArgument)
             return
         }
         enterScopedCommand(r.target.identifier, query: pendingCommandArgument)
@@ -723,23 +525,9 @@ extension LauncherModel {
         update()
     }
 
-    // Explicit launches must still enter the requested scope after its keyword is cleared.
-    func enterBrowserSearch(_ id: String, query: String) {
-        switch id {
-        case "tabs" where canSearchTabs: inputState.enterTabs(query)
-        case "browserHistory" where canSearchBrowserHistory: inputState.enterBrowserHistory(query)
-        case "bookmark" where canSearchBookmarks: inputState.enterBookmarks(query)
-        default: return
-        }
-        update()
-    }
-
     func defaultBuiltInSearchCommands() -> [SearchResult] {
         return AppModel.searchCommands.compactMap { command in
-            guard app.isSearchCommandEnabled(command.0),
-                  command.0 != "browserHistory" || canSearchBrowserHistory,
-                  command.0 != "bookmark" || canSearchBookmarks,
-                  command.0 != "tabs" || tabCoordinator != nil else { return nil }
+            guard app.isSearchCommandEnabled(command.0) else { return nil }
             return SearchResult(
                 source: .keyword,
                 target: TargetRef(kind: "search-command", identifier: command.0),
@@ -799,8 +587,7 @@ extension LauncherModel {
         batches = []
         isSearching = true
         remainingSearchProviders = 1
-        // Same rule as scoped browser search: rows from the previous query must not stay
-        // actionable while the replacement folder query is still debouncing.
+        // Rows from the previous query must not stay actionable while the replacement folder query is still debouncing.
         direct = []
         publish()
         searchTask = Task { [weak self] in
@@ -829,65 +616,19 @@ extension LauncherModel {
         }
     }
 
-    func searchScopedBrowser(_ text: String) {
-        let searchingTabs = inputState.tabs
-        let searchingHistory = isBrowserHistoryScope
-        let scopedCoordinator = searchingHistory ? historyCoordinator : (searchingTabs ? tabCoordinator : bookmarkCoordinator)
-        let revision = inputRevision
-        direct = []
-        let hasText = !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        if searchingTabs, searchProviders == nil, scopedCoordinator != nil,
-           let warmTabs = chrome.searchCached(hasText ? text : "", limit: LauncherFilter.categoryLimit) {
-            batches = [SearchBatch(queryID: QueryID(0), provider: .chromeTab, results: warmTabs)]
-            remainingSearchProviders = 0
-            isSearching = false
-            publish()
-            return
-        }
-        isSearching = scopedCoordinator != nil
-        remainingSearchProviders = isSearching ? 1 : 0
-        // Bookmarks and cache-missed tabs resolve asynchronously. Publish the empty state
-        // right away so the previous query's rows cannot be read as the new query's answer,
-        // and cannot be opened with Return while the debounce or the provider is still running.
-        batches = []
-        publish()
-        guard isSearching, let coordinator = scopedCoordinator else { return }
-        searchTask = Task { [weak self] in
-            do { if hasText { try await Task.sleep(for: .milliseconds(60)) } }
-            catch { return }
-            guard let self, !Task.isCancelled, revision == self.inputRevision else { return }
-            coordinator.query(text, allowEmpty: true) { [weak self] batch in
-                // A batch that arrives after the query moved on belongs to a superseded
-                // search and must never replace the newer query's rows.
-                guard let self, revision == self.inputRevision,
-                      searchingHistory ? self.isBrowserHistoryScope : (searchingTabs ? self.inputState.tabs : self.inputState.bookmarks),
-                      self.inputState.text == text else { return }
-                self.batches = [batch]
-                self.remainingSearchProviders = 0
-                self.isSearching = false
-                self.publish()
-            }
-        }
-    }
-
     func retainedBatches(for query: String) -> [SearchBatch] {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let normalizedQuery = FuzzyMatch.normalize(text)
         guard !normalizedQuery.isEmpty else { return [] }
         let pinyinQuery = PinyinMatcher.normalizeQuery(text)
-        let webQuery = FuzzyMatch.WebQuery(text)
         // Reuse concrete targets that still match the new input. Query-dependent
         // actions (links, keyword URLs, AI prompts) are always rebuilt separately.
         return batches.compactMap { previous in
             guard searchSources.contains(previous.provider),
-                  [.app, .file, .bookmark, .chromeTab, .shortcut].contains(previous.provider) else { return nil }
+                  [.app, .file].contains(previous.provider) else { return nil }
             var batch = previous
             batch.results = batch.results.filter { result in
-                if [.bookmark, .chromeTab].contains(result.source) {
-                    guard let webQuery else { return false }
-                    return FuzzyMatch.webMatches(webQuery, title: result.title, url: result.subtitle)
-                }
-                return FuzzyMatch.score(normalizedQuery: normalizedQuery, pinyinQuery: pinyinQuery, in: result.title) != nil
+                FuzzyMatch.score(normalizedQuery: normalizedQuery, pinyinQuery: pinyinQuery, in: result.title) != nil
             }
             return batch
         }
@@ -952,72 +693,4 @@ extension LauncherModel {
             if response == .alertFirstButtonReturn { self.onQuit() }
         }
     }
-
-    func switchChromeTab(_ r: SearchResult) {
-        guard let target = BrowserTabTarget(r.target.identifier) else { return }
-        let expected = r.subtitle
-        chromeSwitchTask?.cancel()
-        let revision = inputRevision
-        chromeSwitchTask = Task {
-            guard app.isSearchCommandEnabled("tabs"), isCurrentAction(revision) else { return }
-            do {
-                try await LauncherChromeBridge(browsers: app.browserSearch.tabSources).activate(target, expectedURL: expected)
-                guard isCurrentAction(revision) else { return }
-                onHide()
-            } catch {
-                guard isCurrentAction(revision) else { return }
-                status = L10n.text("标签已变化或已关闭，请重新搜索。")
-                chrome.invalidate()
-            }
-        }
-    }
-
-    func runShortcut(_ name: String) {
-        Task { _ = await performShortcut(name) }
-    }
-
-    func performShortcut(_ name: String) async -> OpenRouteOutcome {
-        guard !app.preferences.hiddenShortcutNames.contains(name) else { return .notFound }
-        recordShortcutUsage(name)
-        onHide()
-        for await state in ToolService.runLauncherShortcut(name: name) {
-            switch state {
-            case .started: break
-            case .completed(let output):
-                let message = output.isEmpty
-                    ? L10n.format("快捷指令 %@ 已完成", name)
-                    : L10n.format("快捷指令 %@：%@", name, output)
-                WindowRoomHUD.shared.show(message, kind: .success)
-                return .completed
-            case .failed(let message):
-                WindowRoomHUD.shared.show(L10n.format("快捷指令 %@ 失败：%@", name, message), kind: .error)
-                return .failed(message)
-            }
-        }
-        return .cancelled
-    }
-
-    // MARK: Terminal (explicit `>` only)
-
-    func runTerminal(_ command: String) {
-        guard !command.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        terminalTask?.cancel()
-        let cwd = URL(filePath: app.settings.terminalWorkingDirectory)
-        let application = terminalApplication
-        let revision = inputRevision
-        terminalTask = Task {
-            defer { if !Task.isCancelled { terminalTask = nil } }
-            guard isCurrentAction(revision) else { return }
-            do {
-                try await terminalOpener(command, cwd, application)
-                guard isCurrentAction(revision) else { return }
-                onHide()
-            } catch {
-                guard isCurrentAction(revision) else { return }
-                status = error.localizedDescription
-            }
-        }
-    }
-
-    func stopTerminal() { app.terminal.stop() }
 }

@@ -8,7 +8,6 @@ import Testing
 /// Each case owns a distinct group. Check the leader, intermediate shell and
 /// TERM-resistant grandchild, including zombies still visible to kill(pid, 0).
 struct ProcessStormTests {
-    enum Runner: CaseIterable, Sendable { case plugin, script }
     enum Stop: CaseIterable, Sendable { case timeout, cancel, crash }
 
     @Test func quitClosesAdmissionAndJoinsRunningCommands() async throws {
@@ -79,8 +78,8 @@ struct ProcessStormTests {
         #expect(start.duration(to: .now) < .seconds(3))
     }
 
-    @Test(arguments: Runner.allCases, Stop.allCases)
-    func inheritedDescriptors(_ runner: Runner, _ stop: Stop) async throws {
+    @Test(arguments: Stop.allCases)
+    func inheritedDescriptors(_ stop: Stop) async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -96,15 +95,8 @@ struct ProcessStormTests {
         """
         let timeout = stop == .timeout ? Double.random(in: 2.0...2.4) : 8.0
         let task = Task {
-            switch runner {
-            case .plugin:
-                let result = try await PluginProcess.command("/bin/sh", ["-c", script], seconds: timeout)
-                #expect(stop == .crash && result.exitCode != 0)
-            case .script:
-                let result = try await ScriptCommandRunner.run(
-                    ScriptCommand(title: "Storm", script: "#!/bin/sh\n" + script), timeout: timeout)
-                #expect(stop == .crash && result.exitCode != 0)
-            }
+            let result = try await PluginProcess.command("/bin/sh", ["-c", script], seconds: timeout)
+            #expect(stop == .crash && result.exitCode != 0)
         }
         defer { task.cancel() }
         var pids: [pid_t] = []

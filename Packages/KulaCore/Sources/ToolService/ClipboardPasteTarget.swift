@@ -67,7 +67,7 @@ public struct ClipboardPasteTarget {
         return Self(application: target, focusState: target.map { focusedInput(in: $0) } ?? .nonInput)
     }
 
-    /// Read only on an explicit snippet action. Do not issue Cmd-C or touch the pasteboard.
+    /// Read only on an explicit plugin action. Do not issue Cmd-C or touch the pasteboard.
     public func selectedText() -> String {
         if isLocal {
             guard localInputIsAvailable, let localEditor, !(localEditor.delegate is NSSecureTextField) else { return "" }
@@ -122,7 +122,7 @@ public struct ClipboardPasteTarget {
         return focusState != .nonInput ? .posted : .noInputFocus
     }
 
-    /// Marker attached to synthetic keyboard events posted by Asky so the snippet event tap ignores them.
+    /// Marker attached to synthetic keyboard events posted by Asky.
     public nonisolated static let syntheticEventUserData: Int64 = 0x41534B59
 
     /// `.posted` means the shortcut was delivered, not that the receiving app accepted its content.
@@ -130,7 +130,7 @@ public struct ClipboardPasteTarget {
         await paste(expectedChangeCount: expectedChangeCount, validateFocus: { true })
     }
 
-    /// Pastes and optionally moves the caret left to satisfy a `{cursor}` snippet placeholder.
+    /// Pastes and optionally moves the caret left to the position a plugin asked for.
     public func pasteText(
         expectedChangeCount: Int,
         cursorStepsFromEnd: Int? = nil,

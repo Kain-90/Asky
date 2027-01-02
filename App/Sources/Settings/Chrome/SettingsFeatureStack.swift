@@ -12,16 +12,10 @@ struct SettingsFeatureStack: View {
             case .search: SearchExtensionSettingsView(app: app)
             case .clipboard: ClipboardExtensionSettingsView(app: app)
             case .screenshot: ScreenshotSettingsView(app: app)
-            case .commands, .apps, .quicklinks, .shortcutAliases:
+            case .commands, .apps, .quicklinks:
                 CommandsAndAliasesSettingsView(app: app, selectedTab: tab.commandsTab)
-            case .scriptCommands: ScriptCommandsSettingsView(app: app)
             case .calculator: CalculatorSettingsView(app: app)
-            case .colorPicker: SearchFeatureSettingsView(app: app, feature: .colorPicker)
-            case .chrome, .builtIn: SearchFeatureSettingsView(app: app, feature: .browserSearch)
-            case .calendar: CalendarExtensionSettingsView(app: app)
-            case .contacts: ContactsExtensionSettingsView(app: app)
-            case .snippets: SnippetsExtensionSettingsView(app: app)
-            case .terminal: TerminalExtensionSettingsView(app: app)
+            case .builtIn: WebSearchSettingsView(app: app)
             case .extensions:
                 if let id = router.selectedPlugin?.id,
                    let plugin = app.uiPlugins.first(where: { $0.id == id }) {

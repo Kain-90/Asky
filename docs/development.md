@@ -38,11 +38,10 @@ ASKY_BUILD_JOBS=3 ASKY_SERIAL_TESTS=1 ./scripts/check.sh --app  # 资源紧张�
 ./scripts/run-stress.sh --tier quick --suite all
 ./scripts/run-stress.sh --suite ui --app-configuration Release  # 需先在同一 DerivedData 构建 Release，测量截图美化、设置切页、开关和滚动
 
-# 设置、菜单栏与配置备份离屏回归（使用隔离的内存凭据）
+# 设置与菜单栏离屏回归（使用隔离的内存凭据）
 python3 App/Tests/run-settings-regression.py --status-menu          # 菜单栏项、快捷键、勾选状态与构建耗时
 python3 App/Tests/run-settings-regression.py --form-polish          # 九种语言表单布局、渐进模糊与 2× 浅深色对照图
 python3 App/Tests/run-settings-regression.py --settings-interactions # 设置侧栏、搜索结果、二级页与欢迎引导
-python3 App/Tests/run-configuration-backup-regression.py            # 全部与部分配置恢复
 ```
 
 其余原生回归检查（部分交互检查需要系统输入事件权限）：
@@ -61,11 +60,9 @@ python3 App/Tests/run-launcher-window-regression.py --accessories
 python3 App/Tests/run-launcher-window-regression.py --command-icons
 python3 App/Tests/run-launcher-window-regression.py --file-preview
 python3 App/Tests/run-launcher-window-regression.py --file-preview --system-keys --capture
-python3 App/Tests/run-launcher-terminal-regression.py
 python3 App/Tests/run-launcher-calculation-regression.py
 python3 App/Tests/run-launcher-window-regression.py --system-app-names
 python3 App/Tests/run-launcher-window-regression.py --alias-routing
-python3 App/Tests/run-launcher-window-regression.py --bookmarks
 python3 App/Tests/run-launcher-window-regression.py --plugins
 python3 App/Tests/run-clipboard-regression.py
 python3 App/Tests/run-clipboard-regression.py --pagination
@@ -96,7 +93,7 @@ python3 App/Tests/run-application-termination-regression.py
 
 Debug 主应用可用 `open -n build/DerivedData/Build/Products/Debug/Asky.app --args --test-clipboard` 打开固定的正式剪贴板面板，用于跨应用拖放验收；可通过 `ASKY_CLIPBOARD_TEST_QUERY` 环境变量筛选测试卡片。该模式只记录拖拽类型、数量及接受结果，不记录内容或路径。验证前退出其他 Asky 实例，尤其是 `/Applications/Asky.app` 的旧版本，避免快捷键竞争及误测旧面板。
 
-使用 `open -n build/DerivedData/Build/Products/Debug/Asky.app --args --test-confirmations` 依次预览插件和日历的共用系统确认弹窗。每项确认或取消后进入下一项，随后预览插件安装与错误提示，完成后退出；不执行真实工具。
+使用 `open -n build/DerivedData/Build/Products/Debug/Asky.app --args --test-confirmations` 依次预览插件共用的系统确认弹窗。每项确认或取消后进入下一项，随后预览插件安装与错误提示，完成后退出；不执行真实工具。
 
 应用内确认和提示共用带 Asky 图标的原生系统弹窗。操作确认默认展示自然语言动作与关键内容，工具名和完整参数放在可展开的“操作详情”中；系统权限窗口与文件选择器保持系统样式。
 
@@ -182,9 +179,9 @@ brew audit --cask niall-young/asky/asky
 
 ### 首次启动与欢迎引导
 
-Release 和 Debug 均在全新安装首次启动时展示五步引导。创建 `AppModel` 前检查已有数据库和应用偏好，升级用户自动跳过。完成、关闭或成功导入后，`hasCompletedOnboarding` 会写入本机偏好。中途退出后，下次启动仍会显示引导。测试和离屏回归不会触发自动展示。
+Release 和 Debug 均在全新安装首次启动时展示四步引导。创建 `AppModel` 前检查已有数据库和应用偏好，升级用户自动跳过。完成或关闭后，`hasCompletedOnboarding` 会写入本机偏好。中途退出后，下次启动仍会显示引导。测试和离屏回归不会触发自动展示。
 
-仅 Debug 版提供菜单栏「预览欢迎引导」。预览从欢迎页开始，修改快捷键、登录项或导入备份会影响实际设置。`--status-menu` 回归分别在定义和未定义 `DEBUG` 时编译应用委托，验证菜单项和操作。
+仅 Debug 版提供菜单栏「预览欢迎引导」。预览从欢迎页开始，修改快捷键或登录项会影响实际设置。`--status-menu` 回归分别在定义和未定义 `DEBUG` 时编译应用委托，验证菜单项和操作。
 
 ---
 
@@ -224,11 +221,10 @@ After the Debug build in [README](../README.md), run targeted offscreen regressi
 ./scripts/run-stress.sh --tier quick --suite all
 ./scripts/run-stress.sh --suite ui --app-configuration Release  # requires a Release build in the same DerivedData; measures capture polish, Settings navigation, toggles, and scrolling
 
-# Offscreen Settings, menu bar, and backup regressions (isolated in-memory credentials)
+# Offscreen Settings and menu bar regressions (isolated in-memory credentials)
 python3 App/Tests/run-settings-regression.py --status-menu          # menu bar items, shortcuts, checkmarks, and layout timing
 python3 App/Tests/run-settings-regression.py --form-polish          # nine-language form layout, progressive scroll blur, and 2× light/dark Metal renders
 python3 App/Tests/run-settings-regression.py --settings-interactions # Settings sidebar, search results, subpages, and onboarding
-python3 App/Tests/run-configuration-backup-regression.py            # full and selective configuration restores
 ```
 
 Additional native regression checks (some interaction checks require system input event permissions):
@@ -247,11 +243,9 @@ python3 App/Tests/run-launcher-window-regression.py --accessories
 python3 App/Tests/run-launcher-window-regression.py --command-icons
 python3 App/Tests/run-launcher-window-regression.py --file-preview
 python3 App/Tests/run-launcher-window-regression.py --file-preview --system-keys --capture
-python3 App/Tests/run-launcher-terminal-regression.py
 python3 App/Tests/run-launcher-calculation-regression.py
 python3 App/Tests/run-launcher-window-regression.py --system-app-names
 python3 App/Tests/run-launcher-window-regression.py --alias-routing
-python3 App/Tests/run-launcher-window-regression.py --bookmarks
 python3 App/Tests/run-launcher-window-regression.py --plugins
 python3 App/Tests/run-clipboard-regression.py
 python3 App/Tests/run-clipboard-regression.py --pagination
@@ -282,7 +276,7 @@ Add `--text-only` to the language regression commands to check settings, errors,
 
 In the Debug app, `open -n build/DerivedData/Build/Products/Debug/Asky.app --args --test-clipboard` opens the pinned production clipboard panel for cross-app drag acceptance testing. Set `ASKY_CLIPBOARD_TEST_QUERY` to filter test cards. This mode logs only the dragged kind, item count, and acceptance result, with no contents or paths. Quit other Asky instances first, especially older copies of `/Applications/Asky.app`, to avoid hotkey conflicts and testing the wrong panel.
 
-Use `open -n build/DerivedData/Build/Products/Debug/Asky.app --args --test-confirmations` to preview the shared system confirmation dialog for plugins and Calendar in sequence. Approving or cancelling advances to the next preview, followed by plugin installation and error alerts. The app exits after the last one. This mode does not execute real tools.
+Use `open -n build/DerivedData/Build/Products/Debug/Asky.app --args --test-confirmations` to preview the shared system confirmation dialogs for plugins in sequence. Approving or cancelling advances to the next preview, followed by plugin installation and error alerts. The app exits after the last one. This mode does not execute real tools.
 
 App-owned confirmations and alerts share native system dialogs with the Asky icon. Operation confirmations show readable actions and key content, with tool names and full arguments in expandable operation details. System permission dialogs and file pickers keep their system presentation.
 
@@ -367,9 +361,9 @@ brew audit --cask niall-young/asky/asky
 
 ### First Launch and the Welcome Tour
 
-Both Release and Debug show the five-step tour on first launch after a fresh install. Asky checks for an existing database and app preferences before creating `AppModel` so upgrades skip the tour. Finishing, closing, or successfully importing a backup sets `hasCompletedOnboarding` in local preferences. An interrupted tour opens again at the next launch. Tests and offscreen regressions skip automatic presentation.
+Both Release and Debug show the four-step tour on first launch after a fresh install. Asky checks for an existing database and app preferences before creating `AppModel` so upgrades skip the tour. Finishing or closing the tour sets `hasCompletedOnboarding` in local preferences. An interrupted tour opens again at the next launch. Tests and offscreen regressions skip automatic presentation.
 
-Only Debug builds offer **Preview Welcome Tour** in the menu bar. Each preview starts at the welcome screen. Changes to shortcuts and login items, as well as backup imports, affect your actual settings. The `--status-menu` regression compiles the app delegate with and without `DEBUG` to check menu items and actions.
+Only Debug builds offer **Preview Welcome Tour** in the menu bar. Each preview starts at the welcome screen. Changes to shortcuts and login items affect your actual settings. The `--status-menu` regression compiles the app delegate with and without `DEBUG` to check menu items and actions.
 
 `--drag-paste-target` uses a separate-process editor that rejects native drops, reads back the pasted result, and checks that Escape cancellation and non-input drops leave the clipboard unchanged.
 

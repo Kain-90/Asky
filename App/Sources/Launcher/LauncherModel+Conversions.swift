@@ -129,8 +129,7 @@ extension LauncherModel {
     }
 
     func copyLauncherResult(_ text: String, for result: SearchResult) {
-        let copied = (result.mayBePrivateTab || result.source == .browserHistory) ? transientCopier(text) : resultCopier(text)
-        guard copied else { return }
+        guard resultCopier(text) else { return }
         if [.calculator, .currency, .conversion].contains(result.source),
            let answer = calculationAnswer(for: result), case .copy(let value) = result.primaryAction {
             // Retain the original input for replay and the conversion result for display.

@@ -41,7 +41,7 @@ enum SettingsCellRegression {
         guard #available(macOS 15, *), !SurfaceCompatibility.useMacOS14Compatibility else { return }
         let permissions = PermissionSettingsModel()
         permissions.states[.accessibility] = .authorized
-        permissions.states[.calendar] = .notDetermined
+        permissions.states[.screenRecording] = .notDetermined
         let page = SettingsForm {
             Section {
                 Toggle(L10n.text("显示菜单栏图标"), isOn: .constant(true))
@@ -53,10 +53,10 @@ enum SettingsCellRegression {
                 PermissionOverviewRow(permission: .accessibility, model: permissions, toast: app.settingsToast)
             }
             Section {
-                PermissionOverviewRow(permission: .calendar, model: permissions, toast: app.settingsToast)
+                PermissionOverviewRow(permission: .screenRecording, model: permissions, toast: app.settingsToast)
             }
             SettingsSection(L10n.text("指令与快捷键"), rowsEnabled: false) {
-                PanelShortcutRow(app: app, panel: .snippets)
+                PanelShortcutRow(app: app, panel: .plugins)
                 LauncherSearchCommandRow(app: app, commandID: "files")
             }
             Section {
@@ -89,43 +89,6 @@ enum SettingsCellRegression {
         print("\(scheme) switch, feature, status, grant, panel, command, picker + button: \(heights) px")
         let row = Int(SettingsMetrics.singleLineRowHeight * 2)
         precondition(heights.allSatisfy { $0 == row }, "Unexpected row heights: \(heights)")
-
-        let export = try await snapshot("backup-export", scheme, BackupExportHeader(
-            selection: .constant(BackupSection.all), export: {})
-            .settingsCardRow().frame(width: SettingsMetrics.detailMinimumWidth))
-        precondition(export.pixelsHigh == row, "Export must remain a single-line row")
-        let imports = try await snapshot("backup-imports", scheme, SettingsForm {
-            Section {
-                BackupImportRow(app: app, raycastOnly: false)
-                BackupImportRow(app: app, raycastOnly: true)
-            }
-        }.frame(width: SettingsMetrics.detailMinimumWidth, height: 180))
-        let base = imports.colorAt(x: 0, y: 10)!.redComponent
-        let pixels = (0..<imports.pixelsHigh).filter {
-            abs(imports.colorAt(x: inset, y: $0)!.redComponent - base) > 0.015
-        }
-        precondition(pixels.count == 2 * row + 1,
-                     "Expected two single-line import rows and one divider: \(pixels.count) px")
-        let middle = pixels[row]
-        precondition(abs(imports.colorAt(x: gap, y: middle)!.redComponent
-                         - imports.colorAt(x: inset, y: middle)!.redComponent) > 0.02,
-                     "Asky and Raycast import rows must be equally tall")
-        precondition(SettingsMetrics.listIconSize == 20 && SettingsMetrics.listIconSpacing == 12)
-        for top in [pixels[0], middle + 1] {
-            let left = Int((SettingsMetrics.contentHorizontalPadding + SettingsMetrics.rowHorizontalPadding) * 2)
-            let center = top + row / 2
-            let background = imports.colorAt(x: gap, y: center)!
-            let ink = ((left - 4)..<gap).filter { x in
-                ((center - 8)...(center + 8)).contains { y in
-                    let color = imports.colorAt(x: x, y: y)!
-                    return abs(color.redComponent - background.redComponent) > 0.05
-                        || abs(color.greenComponent - background.greenComponent) > 0.05
-                        || abs(color.blueComponent - background.blueComponent) > 0.05
-                }
-            }
-            precondition(ink.first == left && ink.last == left + 39, "Expected 40 px logo at \(left), got \(ink)")
-        }
-        print("\(scheme) Asky and Raycast imports: two \(row) px rows at 2x")
 
         let shortcuts = SettingsForm {
             ShortcutsSettingsView(app: app).localSection(.chat)
@@ -197,28 +160,19 @@ enum SettingsCellRegression {
         let toast = app.settingsToast
         let permission = PermissionSettingsModel()
         let failure = L10n.text("组合键已被占用，请换一个")
-        let actions = app.cloudSync.viewActions
-        let normal = iCloudSyncDisplayState.idle
         var baseline: [Range<Int>]?
-        for state in [normal, .syncing, .error("offline"), .permissionDenied("fixture"),
-                      .accountUnavailable("fixture"), .entitlementUnavailable] {
-            let failed = state != normal
-            let available = state == normal || state == .syncing || state == .error("offline")
+        for failed in [false, true] {
             app.hotKeyStatus = failed ? failure : ""
-            app.panelHotKeyStatuses[.snippets] = app.hotKeyStatus
+            app.panelHotKeyStatuses[.plugins] = app.hotKeyStatus
             app.panelHotKeyStatuses[.files] = app.hotKeyStatus
             permission.states[.accessibility] = failed ? .denied : .authorized
-            let sync = iCloudSyncViewState(isEnabled: true, syncSnippets: false,
-                syncSettings: false, displayState: state, backendKind: .iCloudDrive,
-                canEnable: available, lastSyncedAt: nil, pendingCount: failed ? 3 : 0)
             let page = SettingsForm {
                 Section {
                     GlobalShortcutRow(app: app, slot: .launcher)
                     PanelShortcutRow(app: app, panel: .files)
-                    PanelShortcutRow(app: app, panel: .snippets)
+                    PanelShortcutRow(app: app, panel: .plugins)
                     PermissionSettingsRow(permission: .accessibility, model: permission, toast: toast)
                 }
-                iCloudSyncSettingsView(state: sync, actions: actions, router: app.settingsRouter)
             }
             .environment(toast)
             .toggleStyle(.settingsSwitch)
@@ -227,8 +181,8 @@ enum SettingsCellRegression {
             precondition(toast.current == nil, "Passive state changes must be silent")
             let inset = Int((SettingsMetrics.contentHorizontalPadding + SettingsMetrics.rowHorizontalPadding - 1) * 2)
             let spans = cardSpans(bitmap, x: inset)
-            precondition(spans.map(\.count) == [564, 225, 338], "Unexpected card spans: \(spans)")
-            for (span, rows) in zip(spans, [5, 2, 3]) {
+            precondition(spans.map(\.count) == [451], "Unexpected card spans: \(spans)")
+            for (span, rows) in zip(spans, [4]) {
                 for index in 1..<rows {
                     let y = span.lowerBound + index * 113 - 1
                     precondition(abs(bitmap.colorAt(x: inset + 5, y: y)!.redComponent
@@ -237,19 +191,12 @@ enum SettingsCellRegression {
             }
             if let baseline { precondition(spans == baseline, "Shift: \(spans)") }
             else { baseline = spans }
-            state.reportFailure(to: toast, actions: actions)
-            switch state {
-            case .permissionDenied, .accountUnavailable:
-                precondition(toast.current?.kind == .warning && toast.current?.actionTitle != nil)
-            case .error, .entitlementUnavailable: precondition(toast.current?.kind == .error)
-            default: precondition(toast.current == nil)
-            }
             toast.dismiss()
-            print("\(scheme) \(state) 10 rows × 112 px, cards \(spans), delta 0.0 pt")
+            print("\(scheme) failed=\(failed) 4 rows × 112 px, cards \(spans), delta 0.0 pt")
         }
         app.hotKeyStatus = ""
         app.panelHotKeyStatuses.removeValue(forKey: .files)
-        app.panelHotKeyStatuses.removeValue(forKey: .snippets)
+        app.panelHotKeyStatuses.removeValue(forKey: .plugins)
     }
 
     /// Compose native rows without starting a provider probe or opening a folder.
@@ -397,10 +344,7 @@ enum SettingsCellRegression {
             let directory = SettingsFolderLabel(title: String(repeating: "Long folder name / ", count: 20))
             let directoryImage = try await snapshot(nil, scheme, directory.settingsCardRow().frame(width: 260))
             precondition(directoryImage.pixelsHigh == 112, "Folder paths must stay on a single 56 pt row")
-            try await capture("backup", title: BackupSection.commands.title,
-                BackupToggle(section: .commands, selection: .constant([.commands]),
-                    detail: L10n.format("自定义指令 %d 项\n别名 %d 项", 12, 3)))
-            let longTitle = L10n.text("系统权限和文件夹访问授权仅在本机有效")
+            let longTitle = L10n.text("区域、窗口与长图截图，支持标注、贴图和取字")
             try await capture("wrapped", title: longTitle, SettingsIconLabel {
                 LauncherFunctionIcon(kind: .plugin).settingsListIcon()
                 SettingsRowLabel(title: longTitle)

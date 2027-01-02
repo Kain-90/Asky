@@ -7,8 +7,6 @@ extension SettingsInteractionRegression {
     /// Exercise the actual controls in a fixed-width detail pane, without posting pointer events.
     private struct PrecisionPane: View {
         let app: AppModel
-        let snapshot: UsageSnapshot
-        let day: UsageDay
         let scheme: ColorScheme
         @FocusState private var focus: String?
 
@@ -32,7 +30,7 @@ extension SettingsInteractionRegression {
                         .settingsCardSurface()
                     }
                     section {
-                        Text(L10n.text("快捷脚本"))
+                        Text(L10n.text("插件目录", table: .plugins))
                     } rows: {
                         SettingsDialogCard {
                             SettingsListAddRow {}.settingsCardRow()
@@ -48,8 +46,8 @@ extension SettingsInteractionRegression {
                     section {
                         Text(L10n.text("指令与快捷键"))
                     } rows: {
-                        SettingsCommandRow(title: SettingsTab.calendar.title) {
-                            SettingsRowLabel(title: SettingsTab.calendar.title)
+                        SettingsCommandRow(title: SettingsTab.calculator.title) {
+                            SettingsRowLabel(title: SettingsTab.calculator.title)
                         } controls: {
                             SettingsAliasField(placeholder: L10n.text("别名"), accessibilityLabel: L10n.text("别名"),
                                 identifier: nil, initialValue: "", width: SettingsMetrics.aliasInputWidth,
@@ -59,13 +57,6 @@ extension SettingsInteractionRegression {
                             Toggle("", isOn: .constant(true)).toggleStyle(SettingsCheckboxStyle())
                         }
                         .settingsCardRow().settingsCardSurface()
-                    }
-                    section {
-                        Text(L10n.text("每日使用量"))
-                    } rows: {
-                        UsageGrid(snapshot: snapshot)
-                            .environment(\.previewUsageDay, day.date)
-                            .padding(16).settingsCardSurface()
                     }
                 }
                 .padding(.horizontal, 24)
@@ -91,31 +82,6 @@ extension SettingsInteractionRegression {
     }
 
     static func precision(_ app: AppModel) async throws {
-        let calendar = Calendar(identifier: .gregorian)
-        let date = calendar.date(from: DateComponents(year: 2026, month: 12, day: 27))!
-        let records = (0..<140).map { index in
-            UsageDay(date: calendar.date(byAdding: .day, value: index - 139, to: date)!,
-                     launcher: index * 17 % 23, questions: index * 11 % 13)
-        }
-        let snapshot = UsageSnapshot(records: records, period: .all, page: 0, now: date)
-        let day = snapshot.days[97]
-        for name in ["zh-Hans", "zh-Hant", "en", "ja", "ko", "fr", "es", "pt"] {
-            let locale = Locale(identifier: name)
-            let title = day.date.formatted(Date.FormatStyle(date: .long, time: .omitted, locale: locale))
-            let counts = day.usageMetrics.map {
-                TooltipMetric(label: $0.label, value: Int.max.formatted(.number.locale(locale)))
-            }
-            let tip = TooltipBubble(text: title, metrics: counts)
-            let measured = NSHostingView(rootView: tip).fittingSize
-            let heading = NSHostingView(rootView: Text(verbatim: title).font(.system(size: 14, weight: .semibold))).fittingSize
-            let widestRow = NSHostingView(rootView: HStack(spacing: 36) {
-                Text(verbatim: "Launcher")
-                Text(verbatim: counts[1].value).fontWeight(.semibold).monospacedDigit()
-            }.font(.system(size: 13))).fittingSize
-            guard measured.width >= max(heading.width, widestRow.width) + 31, measured.width <= 320 else {
-                throw Failure("Clipped usage count or date in \(name) at \(measured)")
-            }
-        }
         let original = SurfaceCompatibility.state.liquidGlassEnabled
         defer { SurfaceCompatibility.state.liquidGlassEnabled = original }
         for glass in [true, false] {
@@ -125,24 +91,20 @@ extension SettingsInteractionRegression {
                 guard let legacy = fallback as? LegacySurfaceContainerView,
                       legacy.effectView.blendingMode == .behindWindow else { throw Failure("Legacy surface") }
             }
-            let bubble = NSHostingView(rootView: day.usageTooltip).fittingSize
-            guard bubble.width >= 184, bubble.height >= 116, bubble.height < 160 else {
-                throw Failure("Heatmap size \(bubble)")
-            }
+            let bubble = NSHostingView(rootView: TooltipBubble(text: "~/Documents/Skills")).fittingSize
             let pane = CGSize(width: SettingsMetrics.detailMinimumWidth, height: SettingsMetrics.windowMinimumSize.height)
             for y in stride(from: 56, through: Int(pane.height) - 1, by: 1) {
                 for x in [0, pane.width / 2, pane.width - 20] {
                     let tile = CGRect(x: x, y: CGFloat(y), width: 20, height: 20)
-                    let frame = CGRect(origin: SettingsTooltip.origin(for: bubble, target: tile, size: pane, breakdown: true),
+                    let frame = CGRect(origin: SettingsTooltip.origin(for: bubble, target: tile, size: pane),
                                        size: bubble)
                     guard frame.minY >= 56, frame.maxY <= pane.height, frame.minX >= 0, frame.maxX <= pane.width,
                           !frame.intersects(tile) else { throw Failure("Tooltip \(frame) vs \(tile)") }
                 }
             }
-            print("USAGE \(day.usageTooltip.text) \(day.usageMetrics) \(bubble) glass=\(glass)")
             let host = NSHostingView(rootView: HStack(spacing: 0) {
-                PrecisionPane(app: app, snapshot: snapshot, day: day, scheme: .light)
-                PrecisionPane(app: app, snapshot: snapshot, day: day, scheme: .dark)
+                PrecisionPane(app: app, scheme: .light)
+                PrecisionPane(app: app, scheme: .dark)
             }.environment(\.displayScale, 2))
             let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1040, height: 800),
                                   styleMask: .borderless, backing: .buffered, defer: false)

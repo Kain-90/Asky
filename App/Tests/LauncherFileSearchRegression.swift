@@ -28,7 +28,7 @@ private enum LauncherFileSearchRegression {
                         // The default **/tmp/** rule would exclude the isolated fixture itself.
                         app.settings.excludedDirectories = []
                     }
-                    let model = LauncherModel(app: app, chromeBookmarkAccessAllowed: false)
+                    let model = LauncherModel(app: app)
                     let controller = offscreen ? nil : LauncherController(model: model)
                     if offscreen { model.prepareForPresentation() }
                     controller?.show()

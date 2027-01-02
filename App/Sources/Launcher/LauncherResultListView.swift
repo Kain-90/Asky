@@ -1,5 +1,6 @@
 import AppKit
 import Contracts
+import ScreenshotCore
 import SwiftUI
 import Theme
 import ToolService
@@ -12,7 +13,6 @@ private protocol HoverableLauncherRow: View {
 extension ResultRow: HoverableLauncherRow {}
 extension AnswerPairView: HoverableLauncherRow {}
 extension TimeZoneResultRow: HoverableLauncherRow {}
-extension MenuItemResultRow: HoverableLauncherRow {}
 
 private extension HoverableLauncherRow {
     func trackingHover(enabled: Bool) -> some View {
@@ -70,19 +70,6 @@ struct LauncherResultListView: View {
             }
             return rows
         }
-        if model.isMenuSearchBrowsing {
-            var flattened: [Row] = []
-            var previous: SearchResult?
-            // Only merge adjacent paths. A submenu can interrupt its parent menu.
-            for (index, result) in visible {
-                if let title = Self.menuHeader(for: result, after: previous) {
-                    flattened.append(.header(id: "menu-section:\(result.id)", title: title))
-                }
-                flattened.append(.result(index: index, value: result))
-                previous = result
-            }
-            return flattened
-        }
         guard let sections = model.groupedResultSections else {
             return visible.map { .result(index: $0.offset, value: $0.element) }
         }
@@ -94,12 +81,7 @@ struct LauncherResultListView: View {
         }
     }
 
-    private var snippetPreviewHeight: CGFloat {
-        model.selectedSnippetPreview == nil ? 0 : 96
-    }
-    private var footerHeight: CGFloat {
-        LauncherLayout.actionBarHeight + snippetPreviewHeight
-    }
+    private var footerHeight: CGFloat { LauncherLayout.actionBarHeight }
     private var bottomPadding: CGFloat { LauncherLayout.listBottomPadding + footerHeight }
 
     var body: some View {
@@ -131,26 +113,19 @@ struct LauncherResultListView: View {
         let header = showsRecent ? L10n.text("最近项目", table: .launcher)
             : (model.filter == .quickLinks ? L10n.text("快速链接") : nil)
         let results = visibleResults
-        let startsWithInitial = results.first?.contact?.browseSection != nil
         return HStack(spacing: 0) {
             ScrollViewReader { proxy in
                 LauncherScrollView(footerHeight: footerHeight, origin: "launcher-results-origin") {
                     LazyVStack(spacing: LauncherLayout.rowSpacing) {
                         if let header { sectionHeader(header) }
                         ForEach(Array(results.enumerated()), id: \.element.id) { i, r in
-                            if let initial = r.contact?.browseSection,
-                               i == 0 || results[i - 1].contact?.browseSection != initial {
-                                sectionHeader(initial)
-                            }
                             ResultRow(
                                 result: r,
                                 selected: i == model.selection,
                                 keyword: model.keyword(for: r),
                                 commandTag: model.commandTag(for: r),
                                 pluginIcon: model.pluginResultIcon(r),
-                                terminalApplication: model.terminalApplication,
                                 quicklink: model.quicklink(for: r),
-                                sample: model.colorEntry(for: r)?.color,
                                 compact: true
                             ).trackingHover(enabled: hoverEnabled)
                             .contentShape(Rectangle())
@@ -170,7 +145,7 @@ struct LauncherResultListView: View {
                                 }
                             )
                             .accessibilityElement(children: .combine)
-                            .accessibilityLabel(r.launcherRowAccessibilityLabel)
+                            .accessibilityLabel(r.launcherRowTitle)
                             .accessibilityAddTraits(i == model.selection ? [.isSelected, .isButton] : [.isButton])
                             .accessibilityAction {
                                 model.selection = i
@@ -180,7 +155,7 @@ struct LauncherResultListView: View {
                         }
                     }
                     .padding(.horizontal, LauncherLayout.listHorizontalPadding)
-                    .padding(.top, header == nil && !startsWithInitial ? LauncherLayout.listTopPadding : 0)
+                    .padding(.top, header == nil ? LauncherLayout.listTopPadding : 0)
                     .padding(.bottom, bottomPadding)
                 }
                 .onChange(of: model.query) { _, _ in
@@ -220,12 +195,6 @@ struct LauncherResultListView: View {
         .frame(height: max(0, maxHeight))
     }
 
-    private var rowCategory: ResultRow.Category {
-        if model.isBookmarkScope || model.isTabScope || model.isBrowserHistoryScope { return .browser }
-        if model.filter == .shortcuts { return .command }
-        return .standard
-    }
-
     @ViewBuilder
     private var singleColumnBody: some View {
         let rows = self.rows
@@ -236,7 +205,7 @@ struct LauncherResultListView: View {
         let topPadding: CGFloat = (showsPendingHeader || startsWithHeader) ? 0 : LauncherLayout.listTopPadding
         ScrollViewReader { proxy in
             LauncherScrollView(footerHeight: footerHeight,
-                               fadeEnd: model.isMenuSearch || model.hasAnswerCard ? 0.8 : ScrollEdgeFade.footerClearFraction,
+                               fadeEnd: model.hasAnswerCard ? 0.8 : ScrollEdgeFade.footerClearFraction,
                                origin: "launcher-results-origin") {
                 LazyVStack(spacing: 0) {
                     if isRootEmptyQuery {
@@ -252,23 +221,11 @@ struct LauncherResultListView: View {
                                     AnswerPairView(model: model, selected: i == model.selection).trackingHover(enabled: hoverEnabled)
                                 } else if r.source == .timeZone {
                                     TimeZoneResultRow(model: model, result: r, selected: i == model.selection).trackingHover(enabled: hoverEnabled)
-                                } else if r.target.kind == "application-menu-item" {
-                                    MenuItemResultRow(
-                                        applicationPath: model.menuSearchApplicationPath,
-                                        title: r.title,
-                                        menuPath: r.subtitle,
-                                        showsPath: !model.isMenuSearchBrowsing,
-                                        shortcutBadge: model.menuItemShortcutLabel(for: r),
-                                        selected: i == model.selection
-                                    ).trackingHover(enabled: hoverEnabled)
                                 } else {
                                     ResultRow(result: r, selected: i == model.selection, keyword: model.keyword(for: r),
                                               commandTag: model.commandTag(for: r),
                                               pluginIcon: model.pluginResultIcon(r),
-                                              terminalApplication: model.terminalApplication,
                                               quicklink: model.quicklink(for: r),
-                                              category: rowCategory,
-                                              historyGrant: model.historyGrant(for: r),
                                               alias: model.configuredAlias(for: r)).trackingHover(enabled: hoverEnabled)
                                 }
                             }
@@ -289,7 +246,7 @@ struct LauncherResultListView: View {
                                 }
                             )
                             .accessibilityElement(children: .combine)
-                            .accessibilityLabel(i == 0 && model.hasAnswerCard ? model.answerCardLabel : r.launcherRowAccessibilityLabel)
+                            .accessibilityLabel(i == 0 && model.hasAnswerCard ? model.answerCardLabel : r.launcherRowTitle)
                             .accessibilityAddTraits(i == model.selection ? [.isSelected, .isButton] : [.isButton])
                             .accessibilityAction {
                                 model.selection = i
@@ -304,12 +261,7 @@ struct LauncherResultListView: View {
                 .padding(.horizontal, LauncherLayout.listHorizontalPadding)
             }
             .overlay(alignment: .bottom) {
-                VStack(spacing: 0) {
-                    if let preview = model.selectedSnippetPreview {
-                        SnippetPreviewCard(text: preview)
-                    }
-                    LauncherActionBar(model: model)
-                }
+                LauncherActionBar(model: model)
             }
             .frame(height: max(0, maxHeight))
             .onChange(of: model.query) { _, _ in
@@ -326,12 +278,6 @@ struct LauncherResultListView: View {
                 else { proxy.scrollTo(model.results[s].id, anchor: .center) }
             }
         }
-    }
-
-    static func menuHeader(for result: SearchResult, after previous: SearchResult?) -> String? {
-        guard result.target.kind == "application-menu-item", !result.subtitle.isEmpty,
-              result.subtitle != previous?.subtitle else { return nil }
-        return result.subtitle
     }
 }
 
@@ -363,31 +309,14 @@ struct LauncherResultSections {
     private static func baseSection(for result: SearchResult) -> String {
         if result.target.kind.hasPrefix("plugin-") { return L10n.text("插件", table: .plugins) }
         if QuitAskyCommand.isResult(result) { return title(.app) }
-        if result.target.kind == "search-command", BuiltInSearchFeature.owner(of: result.target.identifier) == .colorPicker { return L10n.text("取色") }
-        if result.target.kind == "search-command", BuiltInSearchFeature.owner(of: result.target.identifier) == .screenshot { return L10n.text("截图") }
-        if result.target.kind == "search-command", ContactsCommand(rawValue: result.target.identifier) != nil {
-            return L10n.text("联系人", table: .launcher)
-        }
-        if ScriptLauncherDomain.owns(result) || ScriptLauncherDomain.isSearchEntry(result) {
-            return L10n.text("快捷脚本")
-        }
-        if result.target.kind == "snippet" ||
-            (result.target.kind == "search-command" && SnippetCommand(rawValue: result.target.identifier) != nil) {
-            return L10n.text("文本片段")
-        }
-        if result.target.kind == SettingsPageCommands.resultKind {
-            return SettingsPageCommands.groupTitle
-        }
-        if result.target.kind == "application-menu-item" || result.target.kind == "application-menu-permission" {
-            return L10n.text("应用菜单", table: .launcher)
-        }
-        if ["search-command", "tab-search", LauncherModel.bookmarkSearchKind, LauncherModel.browserHistorySearchKind, LauncherModel.fileSearchKind].contains(result.target.kind) {
+        if result.target.kind == "search-command", ScreenshotCommand(rawValue: result.target.identifier) != nil { return L10n.text("截图") }
+        if ["search-command", LauncherModel.fileSearchKind].contains(result.target.kind) {
             return L10n.text("搜索指令")
         }
         if ["keyword-match", "quicklink-keyword-match", "launcher-alias"].contains(result.target.kind) { return L10n.text("别名匹配") }
         if ["quicklink", "quicklink-expanded"].contains(result.target.kind) { return L10n.text("快速链接") }
         switch result.source {
-        case .app, .link, .bookmark: return title(.app)
+        case .app, .link: return title(.app)
         default: return title(result.source)
         }
     }
@@ -397,14 +326,8 @@ struct LauncherResultSections {
         case .app: L10n.text("APP 应用")
         case .file: L10n.text("文件文档")
         case .link: L10n.text("链接")
-        case .bookmark: L10n.text("书签")
-        case .browserHistory: L10n.text("浏览器历史记录", table: .launcher)
-        case .chromeTab: L10n.text("标签页", table: .launcher)
-        case .contact: L10n.text("联系人", table: .launcher)
-        case .shortcut: L10n.text("快捷指令")
         case .keyword: L10n.text("默认搜索")
         case .calculator, .conversion, .currency, .timeZone: L10n.text("计算与换算")
-        case .terminal: L10n.text("终端命令")
         case .clipboard: L10n.text("剪贴板")
         }
     }

@@ -368,13 +368,9 @@ final class PluginUISession {
             case "open":
                 if let url = URL(string: action.value), ToolService.openLauncherURL(url) { model.onHide() }
             case "paste" where source.plugin.manifest.capabilities?.contains("paste") == true:
-                let trailing = action.cursor.map { action.value.dropFirst($0) }
-                let rendered = SnippetRenderResult(text: action.value, cursorStepsFromEnd: trailing?.count,
-                    cursorUTF16Offset: action.cursor.map { action.value.prefix($0).utf16.count },
-                    trailingUTF16Count: trailing?.utf16.count)
-                model.deliver(rendered, to: model.snippetPasteTarget, copy: false)
+                model.paste(PluginTextPaste(text: action.value, cursor: action.cursor), into: model.pasteTarget)
             case "selection.read" where source.plugin.manifest.capabilities?.contains("selection.read") == true:
-                transient["selection"] = model.snippetPasteTarget.selectedText()
+                transient["selection"] = model.pasteTarget.selectedText()
                 send("action", value: action.value)
             case "clipboard.read" where source.plugin.manifest.capabilities?.contains("clipboard.read") == true:
                 transient["clipboard"] = ClipboardAccess.currentPlainText()
@@ -386,7 +382,7 @@ final class PluginUISession {
                 transient["clipboard"] = store.textClip(at: offset - 1 + skip) ?? ""
                 send("action", value: action.value)
             case "application.read":
-                transient["application"] = model.snippetPasteTarget.destinationName ?? ""
+                transient["application"] = model.pasteTarget.destinationName ?? ""
                 send("action", value: action.value)
             case "callback": send("action", value: action.value)
             default: model.status = L10n.text("操作未完成", table: .plugins)

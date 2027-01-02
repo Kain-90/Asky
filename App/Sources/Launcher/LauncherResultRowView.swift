@@ -83,102 +83,13 @@ private extension View {
     }
 }
 
-struct MenuItemResultRow: View {
-    let applicationPath: String?
-    let title: String
-    let menuPath: String
-    let showsPath: Bool
-    let shortcutBadge: String?
-    let selected: Bool
-    var hovered = false
-
-    var body: some View {
-        HStack(spacing: LauncherLayout.iconSpacing) {
-            Group {
-                if let applicationPath {
-                    LauncherSystemArtwork(request: .file(path: applicationPath), fallback: .menuItems, isApplicationRow: true)
-                } else {
-                    LauncherFunctionIcon(kind: .menuItems)
-                }
-            }
-            .resultRowIcon()
-            .accessibilityHidden(true)
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(title)
-                    .font(LauncherTypography.rowTitle)
-                    .foregroundStyle(ThemeColor.kText)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .layoutPriority(1)
-                if showsPath, !menuPath.isEmpty {
-                    Text(menuPath)
-                        .font(LauncherTypography.rowSubtitle)
-                        .foregroundStyle(ThemeColor.kTextSubtlest)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .frame(minWidth: 84, alignment: .leading)
-                        .help(menuPath)
-                }
-            }
-            Spacer(minLength: 0)
-            if let shortcutBadge, !shortcutBadge.isEmpty {
-                LauncherActionKeyCap(value: shortcutBadge, size: .compact)
-                    .fixedSize()
-            }
-        }
-        .padding(.horizontal, LauncherLayout.rowHorizontalPadding)
-        .frame(height: LauncherLayout.rowHeight)
-        .background(selected ? AnyShapeStyle(ThemeColor.kBackgroundSelected) :
-                        hovered ? AnyShapeStyle(ThemeColor.kBackgroundHover) : AnyShapeStyle(.clear),
-                    in: RoundedRectangle(cornerRadius: LauncherLayout.rowCornerRadius))
-        .contentShape(RoundedRectangle(cornerRadius: LauncherLayout.rowCornerRadius))
-    }
-}
-
 extension SearchResult {
     // Exact alias matches store the trigger in the title and the app name in the subtitle.
     private var isAppAlias: Bool { target.kind == "launcher-alias" && primaryAction == .open }
     fileprivate var launcherRowSource: SearchSource { isAppAlias ? .app : source }
 
-    var launcherRowAccessibilityLabel: String {
-        guard contact?.isMyCard == true else { return launcherRowTitle }
-        return launcherRowTitle + ", " + L10n.text("我的名片", table: .launcher)
-    }
-
     var launcherRowTitle: String {
-        if isAppAlias && !subtitle.isEmpty { return subtitle }
-        // Browser providers use the full URL as the title for untitled pages.
-        if source == .browserHistory || source == .bookmark || source == .chromeTab,
-           title.isEmpty || title == subtitle,
-           let host = URL(string: subtitle)?.host, !host.isEmpty {
-            return host
-        }
-        return title
-    }
-}
-
-struct ContactAvatar: View {
-    let title: String
-    let thumbnail: Data?
-    var size = LauncherLayout.rowIconSize
-
-    var body: some View {
-        Group {
-            if let thumbnail, let image = NSImage(data: thumbnail) {
-                Image(nsImage: image).resizable().scaledToFill()
-            } else {
-                Circle().fill(ThemeColor.kBackgroundNeutral)
-                    .overlay {
-                        let initial = title.first { $0.isLetter || $0.isNumber } ?? title.first ?? "?"
-                        Text(String(initial).uppercased())
-                            .font(.system(size: size / 2, weight: .medium))
-                            .foregroundStyle(ThemeColor.kText)
-                    }
-            }
-        }
-        .frame(width: size, height: size)
-        .clipShape(Circle())
-        .accessibilityHidden(true)
+        isAppAlias && !subtitle.isEmpty ? subtitle : title
     }
 }
 
@@ -189,24 +100,16 @@ struct ResultRow: View {
     var commandTag: String? = nil
     var pluginIcon: LauncherFunctionIcon.Kind? = nil
     var shortcutBadge: String? = nil
-    var terminalApplication = LauncherTerminalApplication.system
     var quicklink: Quicklink? = nil
-    enum Category { case standard, browser, command }
-    var category = Category.standard
-    var historyGrant: Data?
+    /// Onboarding shows the alias at the trailing edge instead of the result type.
+    var showsType = true
     var alias: String?
-    var sample: ScreenColor?
     var compact = false
     var hovered = false
     @State private var loaded: Loaded?
-    @State private var loadedFavicon: NSImage?
 
     private var isQuicklinkResult: Bool {
         quicklink != nil || LauncherModel.isQuicklinkKind(result.target.kind)
-    }
-
-    private var isMenuPermissionResult: Bool {
-        result.target.kind == "application-menu-permission"
     }
 
     private struct Loaded {
@@ -215,38 +118,17 @@ struct ResultRow: View {
     }
 
     private var artworkRequest: LauncherArtworkRequest? {
-        if category == .browser { return nil }
-        if result.target.kind.hasPrefix("plugin-") || result.target.kind == "search-command" || result.target.kind == "snippet" || result.target.kind == SettingsPageCommands.resultKind || result.target.kind == "application-menu-permission" || QuitAskyCommand.isResult(result) { return nil }
+        if result.target.kind.hasPrefix("plugin-") || result.target.kind == "search-command" || QuitAskyCommand.isResult(result) { return nil }
         if isQuicklinkResult { return nil }
         switch result.launcherRowSource {
         case .app: return .file(path: result.target.identifier)
         case .file: return result.target.kind == LauncherModel.fileSearchKind ? nil : .file(path: result.target.identifier, includeType: true)
-        case .shortcut: return .application(bundleID: "com.apple.shortcuts")
-        case .terminal: return .application(bundleID: terminalApplication.rawValue)
-        case .bookmark, .keyword:
-            if result.source == .keyword, let keyword, CommandIcon.Brand(rawValue: keyword) != nil { return nil }
-            if result.target.kind == "launcher-alias", case .runShortcut = result.primaryAction {
-                return .application(bundleID: "com.apple.shortcuts")
-            }
-            if result.target.kind == "bookmark-search" { return nil }
+        case .keyword:
+            if let keyword, CommandIcon.Brand(rawValue: keyword) != nil { return nil }
             if case .openURL(let url) = result.primaryAction { return .browser(url) }
             return nil
         default: return nil
         }
-    }
-
-    /// Site icon source for browser rows that have no bundled brand artwork.
-    /// Tabs that may come from a private window (Safari, Dia) never load remote or cached favicons.
-    static func siteIconURL(for result: SearchResult, category: Category) -> URL? {
-        guard category == .browser, !result.mayBePrivateTab,
-              let url = URL(string: result.subtitle),
-              ["https", "http"].contains(url.scheme?.lowercased() ?? ""), url.host != nil,
-              CommandIcon.siteKeyword(for: url) == nil else { return nil }
-        return url
-    }
-
-    private var siteIconURL: URL? {
-        Self.siteIconURL(for: result, category: category)
     }
 
     private var presentation: LauncherRowPresentation? {
@@ -257,25 +139,15 @@ struct ResultRow: View {
 
     var body: some View {
         HStack(spacing: LauncherLayout.iconSpacing) {
-            icon.resultRowIcon(isLogo: sample == nil && result.contact == nil && result.source != .currency
+            icon.resultRowIcon(isLogo: result.source != .currency
                 && (result.source != .file || result.target.kind == LauncherModel.fileSearchKind))
-            if category == .browser {
-                browserTitle
-            } else if compact {
+            if compact {
                 Text(primaryTitle)
                     .font(LauncherTypography.rowTitle)
-                    .minimumScaleFactor(sample == nil ? 1 : 0.8)
                     .lineLimit(1)
                     .truncationMode(result.source == .file ? .middle : .tail)
                     .foregroundStyle(ThemeColor.kText)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if result.contact?.isMyCard == true {
-                    Text(typeLabel)
-                        .font(LauncherTypography.rowAccessory)
-                        .foregroundStyle(ThemeColor.kTextSubtlest)
-                        .lineLimit(1)
-                        .fixedSize()
-                }
             } else {
                 let badgeText = typeLabel
                 let subtitle = resolvedInlineSubtitle(typeText: badgeText)
@@ -301,7 +173,7 @@ struct ResultRow: View {
                             .help(subtitle)
                             .layoutPriority(0)
                     }
-                    if category != .command, let titleTag, !titleTag.isEmpty {
+                    if showsType, let titleTag, !titleTag.isEmpty {
                         LauncherCommandTag(text: titleTag, emphasized: selected)
                             .fixedSize()
                             .layoutPriority(1)
@@ -314,12 +186,7 @@ struct ResultRow: View {
                         LauncherActionKeyCap(value: shortcutBadge, size: .compact)
                             .fixedSize()
                     }
-                    if category == .command {
-                        if let trailingTag = resolvedTrailingAliasTag, !trailingTag.isEmpty {
-                            LauncherCommandTag(text: trailingTag, emphasized: selected)
-                                .fixedSize()
-                        }
-                    } else {
+                    if showsType {
                         CappedWidthLayout(maxWidth: 160) {
                             Text(badgeText)
                                 .font(LauncherTypography.rowAccessory)
@@ -327,6 +194,9 @@ struct ResultRow: View {
                                 .lineLimit(1)
                                 .truncationMode(.tail)
                         }
+                    } else if let commandTag, !commandTag.isEmpty {
+                        LauncherCommandTag(text: commandTag, emphasized: selected)
+                            .fixedSize()
                     }
                 }
                 .layoutPriority(2)
@@ -344,66 +214,10 @@ struct ResultRow: View {
             guard !Task.isCancelled, let value else { return }
             loaded = Loaded(request: request, presentation: value)
         }
-        .task(id: siteIconURL) {
-            loadedFavicon = nil
-            guard let url = siteIconURL else { return }
-            if result.source == .browserHistory {
-                // History never enters the shared URL cache or network favicon fallback.
-                guard let browser = SearchBrowser.source(for: result), browser != .safari, let historyGrant else { return }
-                let icons = await ChromiumFaviconService.loadIcons(for: [url], browser: browser,
-                    root: browser.bookmarkRoot, accessBookmark: historyGrant, cacheResults: false)
-                guard !Task.isCancelled else { return }
-                loadedFavicon = icons[url.absoluteString].flatMap(NSImage.init(data:))
-                return
-            }
-            if let cached = ChatLinkService.shared.cachedFavicon(for: url) {
-                loadedFavicon = NSImage(data: cached)
-                return
-            }
-            let data = await ChatLinkService.shared.favicon(for: url)
-            guard !Task.isCancelled else { return }
-            loadedFavicon = data.flatMap(NSImage.init(data:))
-        }
-    }
-
-    @ViewBuilder private var browserTitle: some View {
-        HStack(spacing: 8) {
-            Text(result.launcherRowTitle)
-                .font(LauncherTypography.rowTitle)
-                .foregroundStyle(ThemeColor.kText)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .help(result.subtitle)
-            if let browser = SearchBrowser.source(for: result) {
-                LauncherActionIconView(icon: .application(bundleID: browser.bundleID), size: 16)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(browser.name)
-                    .help(browser.name)
-            }
-        }
-    }
-
-    // Bundled brands first, then the site's own favicon (cached or fetched), then the source icon.
-    // Tabs that may come from a private window (Safari, Dia) always use the generic tab icon.
-    @ViewBuilder private var browserIcon: some View {
-        if result.mayBePrivateTab {
-            LauncherFunctionIcon(kind: .tabs)
-        } else {
-            let url = URL(string: result.subtitle)
-            let cached = result.source == .browserHistory ? nil : url.flatMap { ChatLinkService.shared.cachedFavicon(for: $0) }.flatMap(NSImage.init(data:))
-            if let url, let key = CommandIcon.siteKeyword(for: url) {
-                CommandIcon(keyword: key)
-            } else if let image = loadedFavicon ?? cached {
-                Image(nsImage: image).resizable().scaledToFit().frame(width: 20, height: 20)
-            } else {
-                LauncherFunctionIcon(kind: result.source == .browserHistory ? .browserHistory : (result.source == .bookmark ? .bookmark : .tabs))
-            }
-        }
     }
 
     private var primaryTitle: String {
-        isQuicklinkResult || isMenuPermissionResult || keyword == nil || result.target.kind == "snippet"
+        isQuicklinkResult || keyword == nil
             ? result.launcherRowTitle
             : result.title.components(separatedBy: "：").first ?? result.title
     }
@@ -411,12 +225,6 @@ struct ResultRow: View {
     private var resolvedTitleTag: String? {
         guard result.target.kind != "quicklink-expanded" else { return nil }
         let candidate = commandTag ?? (result.launcherRowSource == .app ? alias : keyword)
-        guard let candidate, !candidate.isEmpty else { return nil }
-        return candidate
-    }
-
-    private var resolvedTrailingAliasTag: String? {
-        let candidate = alias ?? commandTag
         guard let candidate, !candidate.isEmpty else { return nil }
         return candidate
     }
@@ -433,16 +241,12 @@ struct ResultRow: View {
         if isQuicklinkResult {
             return quicklink?.targetKind == .localPath ? result.subtitle : nil
         }
-        if isMenuPermissionResult || result.source == .contact {
-            return result.subtitle
-        }
         switch result.target.kind {
-        case "snippet", "plugin-command", "plugin-page":
+        case "plugin-command", "plugin-page":
             return result.subtitle
         case "search-command":
             return Self.searchCommandGroupSubtitle(for: result.target.identifier)
-        case LauncherModel.fileSearchKind, "tab-search",
-             LauncherModel.bookmarkSearchKind, LauncherModel.browserHistorySearchKind:
+        case LauncherModel.fileSearchKind:
             return result.subtitle
         case "url" where result.source == .keyword,
              "keyword-match" where result.source == .keyword:
@@ -485,34 +289,18 @@ struct ResultRow: View {
     }
 
     private static func searchCommandGroupSubtitle(for commandID: String) -> String? {
-        if SnippetCommand(rawValue: commandID) != nil {
-            return L10n.text("文本片段", table: .launcher)
-        }
-        if ContactsCommand(rawValue: commandID) != nil {
-            return L10n.text("联系人", table: .launcher)
-        }
-        if CalendarCommand(rawValue: commandID) != nil {
-            return L10n.text("日历")
-        }
-        if AppModel.scriptCommandIDs.contains(commandID) { return L10n.text("快捷脚本") }
         if AppModel.quicklinkCommandIDs.contains(commandID) {
             return L10n.text("快速链接", table: .launcher)
         }
         switch commandID {
         case "clipboard": return L10n.text("剪贴板", table: .launcher)
-        case "colorPicker", "colorHistory": return L10n.text("取色")
         case "screenshotArea", "screenshotFullScreen", "screenshotScroll", "screenshotOCR", "screenshotPin": return L10n.text("截图")
-        case "tabs": return L10n.text("标签页", table: .launcher)
-        case "bookmark": return L10n.text("书签", table: .launcher)
-        case "browserHistory": return L10n.text("浏览器历史记录", table: .launcher)
         case "link": return L10n.text("链接", table: .launcher)
         case "calculator", "conversion", "currency", "calculatorHistory":
             return L10n.text("计算与换算")
         case "files": return L10n.text("文件文档")
         case "applications": return L10n.text("APP 应用")
-        case "shortcuts": return L10n.text("快捷指令", table: .launcher)
         case "plugins": return L10n.text("插件", table: .plugins)
-        case "menuItems": return L10n.text("应用菜单", table: .launcher)
         default: return nil
         }
     }
@@ -533,19 +321,6 @@ struct ResultRow: View {
         if result.target.kind == "search-command" {
             return L10n.text("命令", table: .launcher, comment: "Result type")
         }
-        if result.target.kind == "script" { return L10n.text("快捷脚本") }
-        if result.target.kind == "snippet" {
-            return L10n.text("文本片段", table: .launcher, comment: "Result type")
-        }
-        if result.target.kind == SettingsPageCommands.resultKind {
-            return SettingsPageCommands.groupTitle
-        }
-        if result.target.kind == "application-menu-permission" {
-            return L10n.text("系统权限", table: .launcher, comment: "Result type")
-        }
-        if result.target.kind == "terminal-command" {
-            return L10n.text("终端命令", table: .launcher, comment: "Result type")
-        }
         switch result.launcherRowSource {
         case .app:
             return "App"
@@ -553,20 +328,6 @@ struct ResultRow: View {
             return presentation?.fileType ?? L10n.text("文件", table: .launcher, comment: "Result type")
         case .link:
             return L10n.text("链接", table: .launcher, comment: "Result type")
-        case .browserHistory:
-            return L10n.text("浏览器历史记录", table: .launcher, comment: "Result type")
-        case .bookmark:
-            return L10n.text("书签", table: .launcher, comment: "Result type")
-        case .contact:
-            if result.contact?.isMyCard == true {
-                return L10n.text("我的名片", table: .launcher)
-            }
-            if result.contact == nil {
-                return L10n.text("系统权限", table: .launcher, comment: "Result type")
-            }
-            return L10n.text("联系人", table: .launcher, comment: "Result type")
-        case .chromeTab:
-            return L10n.text("标签页", table: .launcher, comment: "Result type")
         case .clipboard:
             return L10n.text("剪贴板", table: .launcher, comment: "Result type")
         case .keyword:
@@ -579,34 +340,18 @@ struct ResultRow: View {
             return L10n.text("汇率", table: .launcher, comment: "Result type")
         case .timeZone:
             return L10n.text("时区", table: .launcher, comment: "Result type")
-        case .terminal:
-            return L10n.text("终端命令", table: .launcher, comment: "Result type")
-        case .shortcut:
-            return L10n.text("快捷指令", table: .launcher, comment: "Result type")
         }
     }
 
     @ViewBuilder private var icon: some View {
-        if category == .browser {
-            browserIcon
-        } else if let sample {
-            ColorRowSwatch(color: sample.previewColor)
-        } else if result.target.kind == "calculator-history" {
+        if result.target.kind == "calculator-history" {
             LauncherFunctionIcon(kind: .calculatorHistory)
         } else if result.target.kind.hasPrefix("plugin-") {
             LauncherFunctionIcon(kind: pluginIcon ?? .plugin)
-        } else if result.target.kind == "snippet" {
-            LauncherListGlyph(symbol: Snippet.listGlyph)
-        } else if result.target.kind == "script" {
-            LauncherListGlyph(symbol: ScriptLauncherDomain.listGlyph)
-        } else if result.target.kind == SettingsPageCommands.resultKind {
-            LauncherFunctionIcon(kind: .settingsPage(result.target.identifier))
         } else if result.target.kind == "search-command" {
             LauncherFunctionIcon(kind: .searchCommand(result.target.identifier))
         } else if result.target.kind == LauncherModel.fileSearchKind {
             LauncherFunctionIcon(kind: .files)
-        } else if result.target.kind == "application-menu-permission" {
-            LauncherFunctionIcon(kind: .menuItems)
         } else if QuitAskyCommand.isResult(result) {
             LauncherFunctionIcon(kind: .quit)
         } else {
@@ -619,18 +364,6 @@ struct ResultRow: View {
         case .app, .file:
             systemIcon(fallback: result.source == .file ? .files : .applications,
                        isApplication: result.launcherRowSource == .app)
-        case .shortcut:
-            systemIcon(fallback: .shortcuts)
-        case .contact:
-            if let contact = result.contact {
-                ContactAvatar(title: result.title, thumbnail: contact.thumbnailImageData)
-            } else {
-                LauncherFunctionIcon(kind: .searchCommand("contacts"))
-            }
-        case .chromeTab:
-            LauncherFunctionIcon(kind: .tabs)
-        case .terminal:
-            systemIcon(fallback: .applications)
         case .currency:
             if let flag = CurrencyPresentation.flag(for: result.target.identifier) {
                 Text(flag).font(.system(size: LauncherLayout.rowIconSize))
@@ -646,26 +379,20 @@ struct ResultRow: View {
             LauncherFunctionIcon(kind: .calculator)
         case .conversion:
             LauncherFunctionIcon(kind: .conversion)
-        case .bookmark, .keyword:
+        case .keyword:
             if isQuicklinkResult {
                 if let quicklink {
                     QuicklinkArtwork(item: quicklink)
                 } else {
                     LauncherFunctionIcon(kind: .quickLinks)
                 }
-            } else if result.source == .keyword, let keyword, CommandIcon.Brand(rawValue: keyword) != nil {
+            } else if let keyword, CommandIcon.Brand(rawValue: keyword) != nil {
                 CommandIcon(keyword: keyword)
-            } else if result.target.kind == "launcher-alias", case .runShortcut = result.primaryAction {
-                systemIcon(fallback: .shortcuts)
-            } else if result.target.kind == "bookmark-search" {
-                LauncherFunctionIcon(kind: .bookmark)
             } else if case .openURL = result.primaryAction {
-                systemIcon(fallback: result.source == .bookmark ? .bookmark : .link)
+                systemIcon(fallback: .link)
             } else {
-                LauncherFunctionIcon(kind: result.source == .bookmark ? .bookmark : .link)
+                LauncherFunctionIcon(kind: .link)
             }
-        case .browserHistory:
-            LauncherFunctionIcon(kind: .browserHistory)
         case .clipboard:
             LauncherFunctionIcon(kind: .clipboard)
         }
@@ -702,71 +429,6 @@ private struct CappedWidthLayout: Layout {
             anchor: .trailing,
             proposal: ProposedViewSize(width: cappedWidth, height: bounds.height)
         )
-    }
-}
-
-struct SnippetPreviewCard: View {
-    let text: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(L10n.text("片段预览", table: .launcher, comment: "Snippet preview header"))
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(ThemeColor.kTextSubtlest)
-            AskyScrollView {
-                Text(text.isEmpty ? " " : text)
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(ThemeColor.kText)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-        .padding(.horizontal, LauncherLayout.rowHorizontalPadding)
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: 84)
-        .background(ThemeColor.kBackgroundNeutral, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .padding(.horizontal, LauncherLayout.listHorizontalPadding)
-        .padding(.bottom, 6)
-    }
-}
-
-struct TerminalOutputView: View {
-    let session: TerminalSession
-    let stop: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("> \(session.command)").font(.system(.body, design: .monospaced)).lineLimit(1)
-                Spacer()
-                if let code = session.exitCode {
-                    Text(L10n.format("退出码 %@", String(code))).textStyle(.secondary)
-                        .foregroundStyle(code == 0 ? ThemeColor.kTextPositive : ThemeColor.kTextNegative)
-                } else {
-                    Button(L10n.text("停止"), action: stop)
-                }
-            }
-            .frame(height: 26)
-            .contentShape(Rectangle())
-            .zIndex(1)
-            LauncherScrollView(headerHeight: 32, continuousText: true) {
-                Text(session.output.isEmpty ? " " : session.output)
-                    .font(.system(size: 12, design: .monospaced))
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .frame(height: 260)
-            if let spilled = session.spilled {
-                Button {
-                    NSWorkspace.shared.activateFileViewerSelecting([spilled])
-                } label: {
-                    Text(L10n.format("完整输出已保存：%@", spilled.lastPathComponent))
-                        .fileNameLineLimit(1)
-                }
-                .buttonStyle(.link)
-            }
-        }
-        .padding(12)
     }
 }
 

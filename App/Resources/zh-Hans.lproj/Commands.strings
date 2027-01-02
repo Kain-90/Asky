@@ -1,6 +1,5 @@
 // Commands, Aliases & Quicklinks settings localization strings.
 
-"暂无快捷指令" = "暂无快捷指令";
 "请选择" = "请选择";
 "不能包含空格，不区分大小写。" = "不能包含空格，不区分大小写";
 "选择应用…" = "选择应用";

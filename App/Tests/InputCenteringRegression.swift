@@ -3,7 +3,7 @@ import LocalStore
 import SwiftUI
 import Theme
 
-extension ScriptCommandsRegression {
+extension LauncherSurfacesRegression {
     private final class OffscreenInputWindow: NSWindow {
         override var canBecomeKey: Bool { true }
     }

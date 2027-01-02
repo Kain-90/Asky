@@ -58,9 +58,6 @@ struct LauncherFunctionIcon: View {
         let symbol: String
         let background: Color
         let gradientEnd: Color?
-        /// Settings header exports include the white canvas outside the tile.
-        let clipsAssetToTile: Bool
-        let needsDarkSurfaceRim: Bool
 
         private init(_ key: String?, _ symbol: String, _ background: Color, gradientEnd: Color? = nil, logo: NSImage? = nil) {
             self.gradientEnd = gradientEnd
@@ -68,48 +65,24 @@ struct LauncherFunctionIcon: View {
             self.assetName = key.map { "Launcher-" + $0 }
             self.symbol = symbol
             self.background = background
-            self.clipsAssetToTile = false
-            self.needsDarkSurfaceRim = false
         }
 
-        private init(assetName: String, symbol: String, background: Color,
-                     clipsAssetToTile: Bool, needsDarkSurfaceRim: Bool) {
+        private init(assetName: String, symbol: String, background: Color) {
             self.gradientEnd = nil
             self.logo = nil
             self.assetName = assetName
             self.symbol = symbol
             self.background = background
-            self.clipsAssetToTile = clipsAssetToTile
-            self.needsDarkSurfaceRim = needsDarkSurfaceRim
         }
 
         static let applications = Kind("applications", "app.badge", ToolIconPalette.blue)
         static let files = Kind("files", "folder", ToolIconPalette.orange)
-        static let menuItems = Kind("menuItems", "line.2.horizontal", ToolIconPalette.blue)
-        static let tabs = Kind("tabs", "layout_4_line", ToolIconPalette.purple)
-        static let browserHistory = Kind("browserHistory", "arrow.counterclockwise", ToolIconPalette.blue)
-        static let bookmark = Kind("bookmark", "bookmark", ToolIconPalette.orange)
         static let link = Kind("link", "link", ToolIconPalette.teal)
-        static let scriptHistory = Kind("script-history", "arrow.counterclockwise", ToolIconPalette.red)
-        static let scriptSearch = Kind("script-search", "brackets-angle", ToolIconPalette.red)
-        static let scriptCreate = Kind("script-create", "chevron.left.forwardslash.chevron.right", ToolIconPalette.red)
         static let quicklinkCreate = Kind("quicklink-create", "link", ToolIconPalette.purple)
         static let quickLinks = Kind("quickLinks", "link", ToolIconPalette.purple)
-        static let shortcuts = Kind("shortcuts", "command", ToolIconPalette.pink)
-        static let calendar = Kind("calendar", "calendar", ToolIconPalette.pink)
-        static let calendarCreate = Kind("calendar-create", "calendar", ToolIconPalette.pink)
-        static let calendarSearch = Kind("calendar-search", "calendar", ToolIconPalette.pink)
-        static let snippets = Kind("snippets", "text.document", ToolIconPalette.teal)
-        static let snippetManage = Kind("snippet-manage", "text.document", ToolIconPalette.teal)
-        static let contacts = Kind("contacts", "person.crop.circle", ToolIconPalette.blue)
-        static let contactsCreate = Kind("contacts-create", "person.crop.circle", ToolIconPalette.blue)
-        static let contactsManage = Kind("contacts-manage", "person.crop.circle", ToolIconPalette.blue)
-        static let snippetCreate = Kind("snippet-create", "text.document", ToolIconPalette.teal)
         static let plugin = Kind("plugin", "tool", ToolIconPalette.blue)
         static let plugins = Kind("plugins", "puzzlepiece.extension", ToolIconPalette.purple)
         static let quit = Kind("quit-asky", "power", ToolIconPalette.red)
-        static let colorPicker = Kind("colorPicker", "eyedropper", ToolIconPalette.pink)
-        static let colorHistory = Kind("colorHistory", "eyedropper", ToolIconPalette.pink)
         static let screenshotArea = Kind("screenshotArea", "photo", ToolIconPalette.blue)
         static let screenshotFullScreen = Kind("screenshotFullScreen", "display", ToolIconPalette.blue)
         static let screenshotScroll = Kind("screenshotScroll", "arrow.up.and.down", ToolIconPalette.indigo)
@@ -121,20 +94,10 @@ struct LauncherFunctionIcon: View {
         static let currency = Kind("currency", "arrow.left.arrow.right", ToolIconPalette.cyan)
         static let timeZone = Kind("timeZone", "arrow.left.arrow.right", ToolIconPalette.cyan)
         static let clipboard = Kind("clipboard", "doc.on.clipboard", ToolIconPalette.cyan)
-        static let settingsPageFallback = Kind(nil, "gearshape", ToolIconPalette.blue)
 
         static func permissionFallback(_ symbol: String, asset: String? = nil) -> Self {
             guard let asset else { return Kind(nil, symbol, ToolIconPalette.teal) }
-            return Kind(assetName: asset, symbol: symbol, background: ToolIconPalette.teal,
-                        clipsAssetToTile: false, needsDarkSurfaceRim: false)
-        }
-
-        /// Settings page commands reuse the module header artwork shown in Settings.
-        static func settingsPage(_ identifier: String) -> Self {
-            guard let tab = SettingsTab(rawValue: identifier) else { return .settingsPageFallback }
-            return Kind(assetName: tab.headerIconAsset, symbol: "gearshape",
-                        background: ToolIconPalette.blue, clipsAssetToTile: true,
-                        needsDarkSurfaceRim: tab.iconNeedsDarkSurfaceRim)
+            return Kind(assetName: asset, symbol: symbol, background: ToolIconPalette.teal)
         }
 
         static func pluginCommand(_ command: PluginCommand?, logo: NSImage?) -> Self {
@@ -148,8 +111,6 @@ struct LauncherFunctionIcon: View {
         static func searchCommand(_ id: String) -> Self {
             switch id {
             case "clipboard": .clipboard
-            case "colorPicker": .colorPicker
-            case "colorHistory": .colorHistory
             case "screenshotArea": .screenshotArea
             case "screenshotFullScreen": .screenshotFullScreen
             case "screenshotScroll": .screenshotScroll
@@ -159,29 +120,12 @@ struct LauncherFunctionIcon: View {
             case "conversion": .conversion
             case "currency": .currency
             case "calculatorHistory": .calculatorHistory
-            case "contacts": .contacts
-            case "contacts-create": .contactsCreate
-            case "contacts-manage": .contactsManage
-            case "menuItems": .menuItems
-            case "tabs": .tabs
-            case "bookmark": .bookmark
-            case "browserHistory": .browserHistory
             case "link": .link
             case "quickLinks": .quickLinks
             case "quicklink-create": .quicklinkCreate
-            case "script-history": .scriptHistory
-            case "script-search": .scriptSearch
-            case "script-create": .scriptCreate
-            case "calendar": .calendar
-            case "calendar-create": .calendarCreate
-            case "calendar-search": .calendarSearch
-            case "snippets": .snippets
-            case "snippet-create": .snippetCreate
-            case "snippet-manage": .snippetManage
             case "plugins": .plugins
             case "files": .files
             case "applications": .applications
-            case "shortcuts": .shortcuts
             default: .plugin
             }
         }
@@ -196,27 +140,11 @@ struct LauncherFunctionIcon: View {
 
     let kind: Kind
     @Environment(\.launcherCommandIconScale) private var commandScale
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         Group {
             if let image = kind.logo ?? kind.assetName.flatMap({ NSImage(named: $0) }) {
-                if kind.clipsAssetToTile {
-                    Image(nsImage: image).renderingMode(.original).resizable().scaledToFit()
-                        .frame(width: LauncherIconTile.size, height: LauncherIconTile.size)
-                        .clipShape(RoundedRectangle(cornerRadius: LauncherIconTile.toolCornerRadius,
-                                                    style: .circular))
-                        .overlay {
-                            if kind.needsDarkSurfaceRim, scheme == .dark {
-                                RoundedRectangle(cornerRadius: LauncherIconTile.toolCornerRadius,
-                                                 style: .circular)
-                                    .strokeBorder(.white.opacity(0.22),
-                                                  lineWidth: min(1, 0.65 * LauncherIconTile.size / 16))
-                            }
-                        }
-                } else {
-                    Image(nsImage: image).renderingMode(.original).resizable().scaledToFit()
-                }
+                Image(nsImage: image).renderingMode(.original).resizable().scaledToFit()
             } else {
                 ZStack {
                     let tile = LauncherIconClip(radius: LauncherIconTile.toolCornerRadius)
@@ -244,7 +172,5 @@ extension LauncherFunctionIcon.Kind: Equatable {
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.assetName == rhs.assetName && lhs.symbol == rhs.symbol
             && lhs.background == rhs.background && lhs.gradientEnd == rhs.gradientEnd && lhs.logo === rhs.logo
-            && lhs.clipsAssetToTile == rhs.clipsAssetToTile
-            && lhs.needsDarkSurfaceRim == rhs.needsDarkSurfaceRim
     }
 }

@@ -21,9 +21,9 @@ from build_app import build
 P0 = ("clipboard", "launcher")
 SUITES = {"clipboard": ["clipboard"], "launcher": ["launcher"],
           "files": [], "storage": [], "screenshot": ["table"], "plugins": [], "soak": ["windows", "mixed"],
-          "ui": ["interaction"], "scripts": ["scripts"]}
+          "ui": ["interaction"]}
 # Earlier reports have no measurements for these additions within existing suites.
-ADDED_IN_047 = ("storage.engine.sync.", "screenshot.app.table.", "soak.app.mixed.")
+ADDED_IN_047 = ("screenshot.app.table.", "soak.app.mixed.")
 POLICY = """(version 1)
 (allow default)
 (deny network-outbound (remote ip "*:*"))
@@ -79,7 +79,7 @@ def run(binary, tier, group, layer, case, artifacts=None):
                     os.killpg(proc.pid, signal.SIGKILL)
                 except ProcessLookupError:
                     pass
-                survivors = cleanup_session(proc.pid) if group in ("plugins", "screenshot", "scripts") else set()
+                survivors = cleanup_session(proc.pid) if group in ("plugins", "screenshot") else set()
         if survivors:
             raise RuntimeError(f"{prefix} leaked process groups {survivors}")
         if artifacts and not proc.returncode:
@@ -247,7 +247,7 @@ def main():
             parser.error("--app-configuration Release requires --suite ui")
         report["system"]["build"]["app"] = "Release objects + swiftc -O"
     scratch = ROOT / "build/stress-runner/core"
-    if any(g not in ("soak", "ui", "scripts") for g in groups):
+    if any(g not in ("soak", "ui") for g in groups):
         subprocess.run(["swift", "build", "--scratch-path", str(scratch), "-c", "release",
                         "--product", "asky-stress"], cwd=CORE, check=True)
     if "screenshot" in groups:
@@ -259,7 +259,7 @@ def main():
     start = time.monotonic()
     for group in groups:
         begin = time.monotonic()
-        if group not in ("soak", "ui", "scripts"):
+        if group not in ("soak", "ui"):
             report["scenarios"].extend(run(engine, args.tier, group, "engine", group))
         for case in SUITES[group]:
             report["scenarios"].extend(run(bundle, args.tier, group, "app", case, dest if group == "ui" else None))

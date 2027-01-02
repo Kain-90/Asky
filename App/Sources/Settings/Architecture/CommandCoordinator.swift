@@ -1,12 +1,10 @@
 import DirectActions
 import Foundation
-import Router
+import ScreenshotCore
 import ToolService
 
 enum KeywordOwner: Equatable {
-    case launcher(String), terminal, alias(UUID), quicklink(UUID)
-    case settingsPage(String)
-    case script(String), plugin(String), snippet(String?)
+    case launcher(String), alias(UUID), quicklink(UUID), plugin(String)
 }
 
 @MainActor
@@ -14,9 +12,6 @@ struct CommandCoordinator {
     let app: AppModel
 
     func validateKeyword(_ value: String, for owner: KeywordOwner) -> String? {
-        if owner == .terminal, !LauncherInputState.isValidTerminalKeyword(value) {
-            return NSLocalizedString("指令不能为空或包含空格。", comment: "")
-        }
         if value.isEmpty {
             if case .launcher = owner { return NSLocalizedString("指令不能为空或包含空格。", comment: "") }
             return nil
@@ -24,33 +19,11 @@ struct CommandCoordinator {
         guard !value.contains(where: \.isWhitespace) else {
             return NSLocalizedString("别名不能包含空格", comment: "")
         }
-        // Text expansion runs without a result picker, so only snippets compete with each other.
-        if case .snippet(let id) = owner, app.snippets.contains(where: {
-            $0.id != id && $0.normalizedKeyword.caseInsensitiveCompare(value) == .orderedSame
-        }) {
-            return NSLocalizedString("该别名已被其他文本片段使用", comment: "")
-        }
         return nil
-    }
-
-    func saveAlias(_ raw: String, for owner: KeywordOwner) -> Result<String, CommandValidationError> {
-        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let problem = validateKeyword(value, for: owner) { return .failure(.invalid(problem)) }
-        let alias = value.isEmpty ? nil : value
-        switch owner {
-        case .script(let id): app.preferences.scriptAliases[id] = alias
-        case .settingsPage(let id): app.preferences.settingsPageAliases[id] = alias
-        default: preconditionFailure("Expected a command alias")
-        }
-        return .success(value)
     }
 
     func launcherKeywordProblem(_ value: String, excludingCommandID id: String) -> String? {
         validateKeyword(value, for: .launcher(id))
-    }
-
-    func terminalKeywordProblem(_ value: String) -> String? {
-        validateKeyword(value, for: .terminal)
     }
 
     func aliasProblem(_ name: String, excludingAliasID id: UUID) -> String? {
@@ -70,7 +43,6 @@ struct CommandCoordinator {
             || AppModel.searchCommands.contains { matches(app.commandKeyword($0.0)) && app.isSearchCommandEnabled($0.0) }
             || app.keywords.commands.contains { matches($0.keyword) }
             || app.preferences.aliases.contains { matches($0.alias) && app.preferences.isAliasEnabled($0) }
-            || matches(app.settings.terminalCommandKeyword)
     }
 
     static func quicklinkErrorMessage(_ error: QuicklinkError) -> String {
@@ -98,9 +70,8 @@ struct CommandCoordinator {
     func saveLauncherKeyword(_ raw: String, for id: String) -> Result<String, CommandValidationError> {
         let value = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         // An explicit empty string unbinds the trigger. Removing the override restores it.
-        if value.isEmpty, id == "menuItems" || GlobalHotKeySlot.allCases.contains(where: { $0.commandID == id })
-            || ContactsCommand(rawValue: id) != nil
-            || PanelCommand.tools.contains(where: { $0.id == id }) || BuiltInSearchFeature.owner(of: id) != nil {
+        if value.isEmpty, GlobalHotKeySlot.allCases.contains(where: { $0.commandID == id })
+            || PanelCommand.tools.contains(where: { $0.id == id }) || ScreenshotCommand(rawValue: id) != nil {
             app.preferences.commandKeywords[id] = ""
             return .success("")
         }
@@ -124,20 +95,6 @@ struct CommandCoordinator {
         let changed = app.preferences.commandKeywords[id] != nil
         app.preferences.commandKeywords.removeValue(forKey: id)
         return .success((defaultValue, changed))
-    }
-
-    func saveSnippetKeyword(_ raw: String, for id: String) -> Result<String, CommandValidationError> {
-        guard var snippet = app.snippetStore.snippet(id: id) else {
-            return .failure(.invalid(L10n.text("片段已更改，请重新打开", table: .snippets)))
-        }
-        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard value != snippet.normalizedKeyword else { return .success(value) }
-        if let problem = app.snippetKeywordProblem(value, excludingSnippetID: id) {
-            return .failure(.invalid(problem))
-        }
-        snippet.keyword = value
-        app.upsertSnippet(snippet)
-        return .success(value)
     }
 }
 

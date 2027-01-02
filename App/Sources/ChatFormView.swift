@@ -35,39 +35,6 @@ enum ChatFormPalette {
 }
 
 
-/// Separate triggers let each picker fit beside its field in a short form.
-struct FormDateTimeInput: View {
-    let id: String
-    let label: String
-    @Binding var selection: Date
-    var active = true
-
-    var body: some View {
-        let date = ChatForm.Field(id: id + "-date", type: .date, label: label + " " + L10n.text("日期"),
-                                  required: true, components: nil)
-        let time = ChatForm.Field(id: id + "-time", type: .time, label: label + " " + L10n.text("时间"),
-                                  required: true, components: [.hour, .minute])
-        HStack(spacing: 12) {
-            FormTemporalInput(field: date, value: Binding(
-                get: { ChatForm.dateString(selection) },
-                set: { value in
-                    guard let day = ChatForm.date(value),
-                          let updated = CalendarMonthPicker.selecting(day, preservingTimeFrom: selection, calendar: .current) else { return }
-                    selection = updated
-                }
-            ), active: active)
-            FormTemporalInput(field: time, value: Binding(
-                get: { time.temporalString(time.initialTemporalValues(now: selection)) },
-                set: { value in
-                    guard let parts = time.temporalValues(value),
-                          let updated = time.combinedInstant(date: selection, time: parts) else { return }
-                    selection = updated
-                }
-            ), active: active)
-        }
-    }
-}
-
 /// The owning form chooses defaults and validation. The controls and anchored panels are shared.
 struct FormTemporalInput: View {
     let field: ChatForm.Field

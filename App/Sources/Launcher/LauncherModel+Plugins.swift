@@ -109,13 +109,34 @@ extension LauncherModel {
                      actions: [.open], score: 100)
     }
 
+    func paste(_ paste: PluginTextPaste, into target: ClipboardPasteTarget) {
+        let prepared = target.prepare()
+        guard prepared == .posted else {
+            paste.copy()
+            onHide()
+            if prepared == .accessibilityRequired {
+                showToast(L10n.text("已复制；自动粘贴需要辅助功能权限"), kind: .warning)
+            } else {
+                showToast(L10n.text("已复制"), kind: .success)
+            }
+            return
+        }
+        onWillHide()
+        onHide()
+        Task { @MainActor in
+            if await paste.paste(into: target) != .posted {
+                paste.copy()
+                WindowRoomHUD.shared.show(L10n.text("已复制"), kind: .warning)
+            }
+        }
+    }
+
     func enterPluginCommand(_ value: String) -> Bool {
         guard quicklinkScope == nil, pluginScope == nil, filter == .all, folderScope == nil, !inputState.hasScope,
               let separator = value.firstIndex(where: \.isWhitespace) else { return false }
         let token = String(value[..<separator])
         // Existing user-defined and built-in triggers always keep their meaning.
-        guard token != app.settings.terminalCommandKeyword,
-              !app.keywords.commands.contains(where: { $0.keyword.caseInsensitiveCompare(token) == .orderedSame }),
+        guard !app.keywords.commands.contains(where: { $0.keyword.caseInsensitiveCompare(token) == .orderedSame }),
               !AppModel.searchCommands.contains(where: { app.isSearchCommandEnabled($0.0) && app.commandKeyword($0.0).caseInsensitiveCompare(token) == .orderedSame }),
               !app.preferences.quicklinks.contains(where: { $0.normalizedKeyword?.caseInsensitiveCompare(token) == .orderedSame }),
               !app.preferences.aliases.contains(where: { $0.alias.caseInsensitiveCompare(token) == .orderedSame && app.preferences.isAliasEnabled($0) }) else { return false }

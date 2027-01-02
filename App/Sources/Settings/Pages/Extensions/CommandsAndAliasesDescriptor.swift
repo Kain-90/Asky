@@ -6,21 +6,16 @@ import Router
 struct CommandsAndAliasesExtensionDescriptor: SettingsExtensionDescriptor {
     let id = SettingsExtensionID.commands
     let titleKey = "搜索指令"
-    let subtitleKey = "搜索指令、内置网站指令、应用与快捷指令别名"
+    let subtitleKey = "搜索指令、内置网站指令与应用别名"
     var iconAsset: String { SettingsTab.commands.iconAsset }
 
     func legacyTabID(router: SettingsRouter) -> String {
-        (router.commandsTab == .app || router.commandsTab == .shortcut)
-            ? SettingsPage.aliases.rawValue
-            : SettingsPage.keywords.rawValue
+        router.commandsTab == .app ? SettingsPage.aliases.rawValue : SettingsPage.keywords.rawValue
     }
 
     private func searchCommandPresentation(_ id: String, app: AppModel) -> (breadcrumb: String, iconAsset: String) {
         let launcherCrumb = SettingsSidebarGroup.launcher.title
         let featureCrumb = SettingsSidebarGroup.features.title
-        if CalendarCommand(rawValue: id) != nil {
-            return ("\(featureCrumb) › \(SettingsTab.calendar.title)", SettingsTab.calendar.iconAsset)
-        }
         switch id {
         case "clipboard":
             return ("\(featureCrumb) › \(SettingsTab.clipboard.title)", SettingsTab.clipboard.iconAsset)
@@ -28,24 +23,12 @@ struct CommandsAndAliasesExtensionDescriptor: SettingsExtensionDescriptor {
             return ("\(featureCrumb) › \(SettingsTab.search.title)", SettingsTab.search.iconAsset)
         case "calculator", "conversion", "currency", "calculatorHistory":
             return ("\(featureCrumb) › \(SettingsTab.calculator.title)", SettingsTab.calculator.iconAsset)
-        case "contacts", "contacts-create", "contacts-manage":
-            return ("\(featureCrumb) › \(SettingsTab.contacts.title)", SettingsTab.contacts.iconAsset)
-        case _ where AppModel.scriptCommandIDs.contains(id):
-            return ("\(launcherCrumb) › \(SettingsTab.scriptCommands.title)", SettingsTab.scriptCommands.iconAsset)
-        case "snippets", "snippet-create", "snippet-manage":
-            return ("\(featureCrumb) › \(SettingsTab.snippets.title)", SettingsTab.snippets.iconAsset)
-        case "colorPicker", "colorHistory":
-            return ("\(featureCrumb) › \(SettingsTab.colorPicker.title)", SettingsTab.colorPicker.iconAsset)
         case "screenshotArea", "screenshotFullScreen", "screenshotScroll", "screenshotOCR", "screenshotPin":
             return ("\(featureCrumb) › \(SettingsTab.screenshot.title)", SettingsTab.screenshot.iconAsset)
-        case "bookmark", "tabs", "browserHistory":
-            return ("\(featureCrumb) › \(SettingsTab.chrome.title)", SettingsTab.chrome.iconAsset)
         case "applications":
             return ("\(launcherCrumb) › \(CommandsAndAliasesTab.app.title)", SettingsTab.apps.iconAsset)
         case _ where AppModel.quicklinkCommandIDs.contains(id):
             return ("\(launcherCrumb) › \(CommandsAndAliasesTab.quicklinks.title)", SettingsTab.quicklinks.iconAsset)
-        case "shortcuts":
-            return ("\(launcherCrumb) › \(CommandsAndAliasesTab.shortcut.title)", SettingsTab.shortcutAliases.iconAsset)
         default:
             return ("\(launcherCrumb) › \(CommandsAndAliasesTab.search.title)", iconAsset)
         }
@@ -53,16 +36,15 @@ struct CommandsAndAliasesExtensionDescriptor: SettingsExtensionDescriptor {
 
     func searchItems(app: AppModel, hubBreadcrumb: String) -> [SettingsSearchItem] {
         let crumb = SettingsSidebarGroup.launcher.title
+        let featureCrumb = SettingsSidebarGroup.features.title
         var items: [SettingsSearchItem] = []
         for item in app.availableSearchCommands {
             let keyword = app.commandKeyword(item.0)
             let presentation = searchCommandPresentation(item.0, app: app)
             var keywords = [item.0, item.1, item.2, keyword]
             keywords += AppModel.commandAliases(for: item.0)
-            if item.0 == "script-history" { keywords.append("Script Run History") }
             if item.0 == "calculatorHistory" { keywords += LauncherModel.legacyHistoryTitles }
-            if let calendar = CalendarCommand(rawValue: item.0) { keywords += calendar.aliases }
-            if let panel = (PanelCommand.snippetCommands + PanelCommand.searches + PanelCommand.standalone + PanelCommand.calendarCommands).first(where: { $0.id == item.0 }) {
+            if let panel = (PanelCommand.searches + PanelCommand.standalone).first(where: { $0.id == item.0 }) {
                 keywords += [panel.localizedTitle, "快捷键", "hotkey", "shortcut"]
                 if let shortcut = panel.hotKey(in: app.preferences) { keywords.append(shortcut.label) }
             }
@@ -80,8 +62,8 @@ struct CommandsAndAliasesExtensionDescriptor: SettingsExtensionDescriptor {
             items.append(SettingsSearchItem(
                 id: "cmd-builtin-\(cmd.keyword)",
                 title: L10n.text(cmd.name),
-                breadcrumb: "\(SettingsTab.chrome.title) › \(L10n.text("内置网页搜索", table: .plugins))",
-                iconAsset: SettingsTab.chrome.iconAsset,
+                breadcrumb: "\(featureCrumb) › \(SettingsTab.builtIn.title)",
+                iconAsset: SettingsTab.builtIn.iconAsset,
                 keywords: [cmd.keyword, cmd.name, keyword, "快捷键", "hotkey", "shortcut", app.preferences.searchCommandHotKeys?[cmd.keyword]?.label ?? ""],
                 destination: .commands(tab: .builtIn, editCommandID: cmd.keyword)
             ))
@@ -105,18 +87,14 @@ struct CommandsAndAliasesExtensionDescriptor: SettingsExtensionDescriptor {
             ))
         }
         for alias in app.preferences.aliases {
-            let display = alias.kind == "app"
-                ? URL(filePath: alias.target).deletingPathExtension().lastPathComponent
-                : alias.target
-            let tab: CommandsAndAliasesTab = alias.kind == "app" ? .app : .shortcut
+            let display = AliasDraft.displayName(alias.target)
             items.append(SettingsSearchItem(
                 id: "alias-\(alias.id.uuidString)",
                 title: alias.alias.isEmpty ? display : "\(display) (\(alias.alias))",
-                breadcrumb: "\(crumb) › \(tab.title)",
-                iconAsset: tab.sidebarTab.iconAsset,
-                keywords: [display, alias.alias, alias.kind, alias.kind == "app"
-                           ? app.preferences.applicationHotKey(forPath: alias.target)?.label ?? "" : alias.hotKey?.label ?? ""],
-                destination: .commands(tab: tab, highlightID: "alias-" + alias.id.uuidString)
+                breadcrumb: "\(crumb) › \(CommandsAndAliasesTab.app.title)",
+                iconAsset: SettingsTab.apps.iconAsset,
+                keywords: [display, alias.alias, alias.kind, app.preferences.applicationHotKey(forPath: alias.target)?.label ?? ""],
+                destination: .commands(tab: .app, highlightID: "alias-" + alias.id.uuidString)
             ))
         }
         return items
