@@ -24,9 +24,6 @@ packages:
   MarkdownUI:
     url: https://github.com/gonzalezreal/swift-markdown-ui
     exactVersion: 2.4.1
-  SwiftMath:
-    url: https://github.com/mgriebling/SwiftMath
-    exactVersion: 1.7.3
   KulaCore:
     path: Packages/KulaCore
 targets:
@@ -149,27 +146,14 @@ targets:
           set -eu
           /bin/rm -rf "${TARGET_BUILD_DIR:?}/${PLUGINS_FOLDER_PATH:?}/BrowserSearchSafari.appex"
           /bin/rm -rf "${TARGET_BUILD_DIR:?}/${UNLOCALIZED_RESOURCES_FOLDER_PATH:?}/DiaExtension"
+          /bin/rm -rf "${TARGET_BUILD_DIR:?}/${UNLOCALIZED_RESOURCES_FOLDER_PATH:?}/SwiftMath_SwiftMath.bundle"
           /bin/rm -f "${TARGET_BUILD_DIR:?}/${EXECUTABLE_FOLDER_PATH:?}/asky-dia"
           /bin/rm -f "${TARGET_BUILD_DIR:?}/${EXECUTABLE_FOLDER_PATH:?}/asky-mcp"
           /bin/rm -f "${TARGET_BUILD_DIR:?}/${EXECUTABLE_FOLDER_PATH:?}/kulahere-mcp"
-      - name: Remove unused math fonts
-        basedOnDependencyAnalysis: false
-        # SwiftMath ships twelve fonts. Formulas only use its default, Latin Modern.
-        script: |
-          set -eu
-          bundle="${TARGET_BUILD_DIR:?}/${UNLOCALIZED_RESOURCES_FOLDER_PATH:?}/SwiftMath_SwiftMath.bundle"
-          fonts="$bundle/Contents/Resources/mathFonts.bundle"
-          [ -f "$fonts/latinmodern-math.otf" ] && [ -f "$fonts/latinmodern-math.plist" ] || {
-            echo "error: SwiftMath moved its default font; update this script." >&2; exit 1; }
-          /usr/bin/find "$fonts" -type f \( -name '*.otf' -o -name '*.plist' -o -name '*.py' \) \
-            ! -name 'latinmodern-math.*' ! -name Info.plist -delete
-          # The app signature covers this folder; a signature made before the removal would not match.
-          /bin/rm -rf "${bundle:?}/Contents/_CodeSignature"
     dependencies:
       - target: AskyPluginRuntime
         embed: true
       - package: MarkdownUI
-      - package: SwiftMath
       - package: KulaCore
         products: [Contracts, Theme, Router, DirectActions, Resources, LocalStore, ToolService,
                    Search, Adapters, ScreenshotCore, CloudSync]

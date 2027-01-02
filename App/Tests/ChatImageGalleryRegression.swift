@@ -38,7 +38,7 @@ struct ChatImageGalleryRegression {
         for code in ["```md\n\(image)\n\(source)\n```", "~~~~md\n\(image)\n\(source)\n~~~~", "    \(image)", "- 列表项\n  \(image)"] {
             precondition(ChatImageGalleryContent.parts(code) == [.markdown(code)])
         }
-        for text in ["正文 \(image)", "`\(image)`", "![公式](asky-math://formula)", "![文件](file:///tmp/image.png)"] {
+        for text in ["正文 \(image)", "`\(image)`", "![自定义](custom://image)", "![文件](file:///tmp/image.png)"] {
             precondition(ChatImageGalleryContent.parts(text) == [.markdown(text)])
         }
         guard case .images(let multiple) = ChatImageGalleryContent.parts(image + " " + image2).first else { fatalError() }

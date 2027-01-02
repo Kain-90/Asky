@@ -46,7 +46,6 @@ bundle = artifacts / "ImagePreviewRegression.app/Contents"
 (bundle / "MacOS").mkdir(parents=True, exist_ok=True)
 (bundle / "Resources").mkdir(exist_ok=True)
 copy_core_resources(products, bundle / "Resources")
-shutil.copytree(products / "SwiftMath_SwiftMath.bundle", bundle / "Resources/SwiftMath_SwiftMath.bundle", dirs_exist_ok=True)
 executable = bundle / "MacOS/ImagePreviewRegression"
 executable.unlink(missing_ok=True)
 shutil.copy2(binary, executable)

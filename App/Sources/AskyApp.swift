@@ -329,7 +329,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         launcher?.hide()
         ClipboardAccess.purgeAllCaches()
         ToolService.purgeIconCaches()
-        ChatMathRenderer.purgeCache()
         LauncherActionAppIconCache.purge()
         ScreenshotBackdropStore.shared.purge()
         PreviewGradients.purge()

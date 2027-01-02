@@ -18,7 +18,6 @@ enum ChatCardTokens {
     static let sourceInset: CGFloat = 6
     static let sourceRowInset = edgeInset - sourceInset
     static let galleryTile: CGFloat = 220
-    static let gallerySnapshotRadius: CGFloat = 10
     static let richBlockInset: CGFloat = 14
     static let richActionSize: CGFloat = 24
     static let shareCanvasRadius: CGFloat = 28

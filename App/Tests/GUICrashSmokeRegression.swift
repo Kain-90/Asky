@@ -321,7 +321,7 @@ enum GUICrashSmokeRegression {
         }.joined(separator: "\n")
 
         let richMarkdown = """
-        # Deep Markdown & Math Stress Test
+        # Deep Markdown Stress Test
 
         \(deepQuote)
 
@@ -330,7 +330,7 @@ enum GUICrashSmokeRegression {
         | Col A | Col B | Col C |
         | --- | --- | --- |
         | Alpha | `inline_code()` | https://example.com/path中文后缀 |
-        | Beta | $$E = mc^2$$ | $\\alpha + \\beta = \\gamma$ |
+        | Beta | **bold** | ~~struck~~ |
 
         ```swift
         func greet() { print("hello") }
@@ -429,13 +429,6 @@ enum GUICrashSmokeRegression {
         }
         window.close()
 
-        // Oversized math sourceImage fallback (no lockFocus / bounded dimensions)
-        let hugeFormula = String(repeating: "\\frac{a+b}{c+d} + ", count: 1200)
-        let mathImg = ChatMathRenderer.sourceImage(hugeFormula, color: .labelColor)
-        precondition(mathImg.size.width > 0 && mathImg.size.width <= 4096,
-                     "ChatMathRenderer.sourceImage size out of bounds: \(mathImg.size)")
-
-
         // SettingsMultilineTextEditor empty placeholder draw smoke
         let (promptWin, promptHost) = makeHostWindow(
             rootView: SettingsMultilineTextEditor(
@@ -451,7 +444,7 @@ enum GUICrashSmokeRegression {
         pumpRunLoop(0.08)
         promptWin.close()
 
-        print("  [PASS] SettingsView all \(SettingsTab.allCases.count) tabs + ChatMath + SettingsMultilineTextEditor")
+        print("  [PASS] SettingsView all \(SettingsTab.allCases.count) tabs + SettingsMultilineTextEditor")
     }
 
     private static func checkHiddenRecorder() {
