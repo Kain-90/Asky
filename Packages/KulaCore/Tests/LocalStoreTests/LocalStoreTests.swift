@@ -159,48 +159,6 @@ func tempRoot() -> URL {
         #expect(row.string("presentation_json") == nil)
     }
 
-    @Test func mcpInstanceLookupByHashOnly() throws {
-        let s = try LocalStore(inMemoryWithRoot: tempRoot())
-        let m = MCPInstanceStore(s)
-        let inst = MCPInstance(name: "Claude", enabled: true, sources: [.calendar])
-        try m.save(inst, credentialHash: "abc")
-        #expect(m.instance(credentialHash: "abc")?.id == inst.id)
-        #expect(m.instance(credentialHash: "nope") == nil)
-        #expect(MCPInstance(name: "x").enabled == false && MCPInstance(name: "x").readOnly)
-    }
-
-    @Test func mcpClientApplicationSurvivesMigrationAndRename() throws {
-        let json = #"{"id":"old","name":"cli","enabled":true,"readOnly":true,"sources":[],"createdAt":0}"#
-        let legacy = try JSONDecoder().decode(MCPInstance.self, from: Data(json.utf8))
-        #expect(legacy.appPath == nil && legacy.bundleIdentifier == nil)
-
-        let root = tempRoot()
-        defer { try? FileManager.default.removeItem(at: root) }
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        let db = try Database(path: root.appendingPathComponent("kulahere.sqlite").path)
-        for migration in Schema.migrations.prefix(20) { try db.execute(migration) }
-        try db.execute("PRAGMA user_version = 20")
-        try db.run("""
-            INSERT INTO mcp_instances(id, name, enabled, read_only, sources, credential_hash, created_at)
-            VALUES('old', 'cli', 1, 1, '[]', 'old-hash', 0)
-            """)
-        let clients = MCPInstanceStore(try LocalStore(root: root))
-        let old = try #require(clients.instance(credentialHash: "old-hash"))
-        #expect(old.name == "cli" && old.appPath == nil && old.bundleIdentifier == nil)
-
-        var app = MCPInstance(name: "Windsurf", appPath: "/Applications/Windsurf.app", bundleIdentifier: "test.windsurf")
-        try clients.save(app, credentialHash: "new-hash")
-        #expect(clients.instance(credentialHash: "new-hash")?.appPath == app.appPath)
-        app.name = "asky-windsurf"
-        app.readOnly = false
-        try clients.update(app)
-        let reopened = MCPInstanceStore(try LocalStore(root: root))
-        let saved = try #require(reopened.all().first { $0.id == app.id })
-        #expect(saved.name == "asky-windsurf" && !saved.readOnly)
-        #expect(saved.appPath == app.appPath && saved.bundleIdentifier == app.bundleIdentifier)
-        #expect(reopened.instance(credentialHash: "old-hash")?.id == old.id)
-    }
-
     @Test func activityExpiryPurges() throws {
         let s = try LocalStore(inMemoryWithRoot: tempRoot())
         let a = ActivityStore(s)
@@ -333,7 +291,8 @@ func tempRoot() -> URL {
         // Fresh rebuilt database is immediately usable across stores.
         recovered.store.setSetting("after.recover", "healthy")
         #expect(recovered.store.setting("after.recover") == "healthy")
-        let note = try NotepadStore(store: recovered.store).createNote(content: "Recovered note")
-        #expect(NotepadStore(store: recovered.store).notes().map(\.id) == [note.id])
+        let snippets = SnippetStore(recovered.store)
+        snippets.upsert(Snippet(id: "recovered", name: "Recovered", content: "Recovered snippet"))
+        #expect(snippets.all().map(\.id) == ["recovered"])
     }
 }

@@ -1,7 +1,6 @@
 "全部" = "Tout";
 "应用" = "Applications";
 "文件" = "Fichiers";
-"快捷方式" = "Liens rapides";
 "快捷指令" = "Raccourcis";
 "链接" = "Lien";
 "书签" = "Favori";
@@ -53,24 +52,10 @@
 
 "窗口" = "Fenêtres";
 
-"关闭窗口" = "Fermer la fenêtre";
-
-"切换到上一块屏幕" = "Déplacer vers l’écran précédent";
-"切换到下一块屏幕" = "Déplacer vers l’écran suivant";
 "将答案放入搜索栏" = "Placer le résultat dans la barre de recherche";
 "拷贝计算" = "Copier le calcul";
-"最小化窗口" = "Réduire la fenêtre";
-"隐藏 App" = "Masquer l’app";
-"退出 App" = "Quitter l’app";
-"已最小化" = "Réduite";
 "窗口分屏" = "Fractionnement de fenêtre";
-"左半屏" = "Moitié gauche";
-"右半屏" = "Moitié droite";
-"上半屏" = "Moitié supérieure";
-"下半屏" = "Moitié inférieure";
-"最大化" = "Maximiser";
 "居中" = "Centrer";
-"恢复窗口" = "Restaurer la fenêtre";
 
 /* Snippets */
 "文本片段" = "Extrait";
@@ -83,12 +68,8 @@
 "已复制片段" = "Extrait copié";
 "需要辅助功能权限，已复制片段" = "Autorisation d'accessibilité requise ; extrait copié";
 
-"系统动作" = "Action système";
-"系统开关" = "Commutateur système";
 "已开启" = "Activé";
 "已关闭" = "Désactivé";
-"已连接" = "Connecté";
-"未连接" = "Déconnecté";
 "不可用" = "Indisponible";
 "开启" = "Activer";
 "关闭" = "Désactiver";
@@ -114,7 +95,6 @@
 "该应用没有可用的菜单项" = "Cette application n’a aucun élément de menu disponible";
 "没有匹配的菜单项" = "Aucun élément de menu correspondant";
 "执行应用菜单需要辅助功能权限，请在系统设置中允许 Asky" = "L’autorisation Accessibilité est requise pour exécuter un élément de menu. Autorisez Asky dans Réglages Système";
-"窗口分屏与场景" = "Disposition des fenêtres et scènes";
 "全部类型" = "Tous les types";
 "仅文本" = "Textes";
 "仅图片" = "Images";

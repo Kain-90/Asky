@@ -578,25 +578,6 @@ private enum LauncherFormRegression {
             precondition(app.preferences.quicklinks.last?.iconSymbol == nil)
             precondition(WindowRoomHUD.shared.current?.message == L10n.text("已保存快速链接", table: .commands))
             app.preferences.quicklinks.removeAll()
-            app.preferences.windowManagementEnabled = true
-            let room = WindowRoomCaptureForm(app: app, direct: false) {
-                [WindowRoomCapturedWindow(id: "sample", bundleIdentifier: "com.apple.Safari",
-                    applicationName: "Safari", applicationPath: "/Applications/Safari.app", windowTitle: "Asky",
-                    frame: CGRect(x: 0, y: 0, width: 720, height: 900), display: .primary,
-                    displayName: "Display", normalizedRect: .init(x: 0, y: 0, width: 0.5, height: 1),
-                    isFullScreen: false, appRank: 0)]
-            }
-            model.activeForm = .capture(room)
-            try await capture("room")
-            precondition(room.canSave && room.selectedIDs == ["sample"])
-            room.name = " Project "
-            room.hideOtherWindows = true
-            precondition(press(kVK_Return, .command) && model.activeForm == nil)
-            precondition(app.preferences.windowRooms.last?.name == "Project")
-            precondition(app.preferences.windowRooms.last?.hideOtherWindows == true)
-            precondition(app.preferences.windowRooms.last?.items.count == 1)
-            app.preferences.windowRooms.removeAll()
-
             let contact = ContactForm(direct: false)
             model.activeForm = .contact(contact)
             try await capture("contact")

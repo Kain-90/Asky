@@ -539,7 +539,7 @@ public actor PluginManager {
     private func definition(_ t: PluginTool, plugin: String) -> ToolDefinition {
         ToolDefinition(name: "plugin_\(plugin)__\(t.name)", summary: t.description, inputSchema: t.inputSchema,
                        source: .plugins, effect: t.effect, writeKind: t.effect == .write ? .handoff : nil,
-                       confirmation: t.confirmation, externallyExposable: true, agentExposable: false)
+                       confirmation: t.confirmation, agentExposable: false)
     }
     public func definitions() -> [ToolDefinition] {
         var defs: [ToolDefinition] = []
@@ -553,7 +553,7 @@ public actor PluginManager {
     }
     func adapter(named name: String, origin: CallerOrigin) -> (any ToolAdapter)? {
         switch origin {
-        case .launcher, .mcp: break
+        case .launcher: break
         case .agent: return nil
         }
         for p in records where p.enabled && !p.needsConfiguration {

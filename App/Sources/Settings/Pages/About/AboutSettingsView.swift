@@ -9,9 +9,8 @@ struct AboutSettingsView: View {
         SettingsPageScaffold(tab: .about, title: "Asky") {
             SettingsForm {
                 Section {
-                    AboutUpdateRow(updater: app.updater, toast: app.settingsToast)
-                        .settingsHighlightTarget("about-updates", router: app.settingsRouter)
-                    Toggle(NSLocalizedString("自动更新", comment: ""), isOn: $app.preferences.automaticUpdates)
+                    AboutVersionRow()
+                        .settingsHighlightTarget("about-version", router: app.settingsRouter)
                     StarRepositoryRow()
                 }
                 SettingsSection(L10n.text("关于作者")) {

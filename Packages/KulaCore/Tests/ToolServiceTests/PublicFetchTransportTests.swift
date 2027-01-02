@@ -849,35 +849,9 @@ private func headerValue(_ head: String, _ name: String) -> String? {
         #expect(keepsInjectedTransfer, "the injected transfer travels with the stamp")
     }
 
-    @Test func planWebPageImageServiceStampsItsRequestWithTheInjectedTransfer() async throws {
+    @Test func planServesAPageThroughThePinnedTransport() async throws {
         let host = Self.uniqueHost("page")
         let page = try #require(URL(string: "https://\(host)/article"), Comment(rawValue: host))
-        let photo = try #require(URL(string: "https://\(host)/photo.jpg"), Comment(rawValue: host))
-        let transfer = RecordingTransfer { attempt, _ in stubResult(200, url: attempt.url) }
-        let policy = Self.policy([host: [Self.approved]])
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [CaptureProtocol.self]
-        let session = URLSession(configuration: configuration)
-
-        let images = try await WebPageImageService.images(from: page.absoluteString, session: session,
-                                                          policy: policy, transfer: transfer, probe: { _ in
-            [photo: ChatImageService.ImageDimensions(width: 1280, height: 853)]
-        })
-        #expect(images.map(\.url) == [photo.absoluteString])
-
-        let captured = try #require(CaptureProtocol.store.requests(for: host).first)
-        let stamp = try #require(URLProtocol.property(forKey: PublicFetchStamp.propertyKey, in: captured)
-                                 as? PublicFetchStamp)
-        #expect(stamp.maxBodyBytes == 2 * 1024 * 1024)
-        #expect(stamp.policy.allows(page))
-        let keepsInjectedTransfer = (stamp.transfer as AnyObject) === (transfer as AnyObject)
-        #expect(keepsInjectedTransfer)
-    }
-
-    @Test func planWebPageImageServiceServesItsPageThroughThePinnedTransport() async throws {
-        let host = Self.uniqueHost("page")
-        let page = try #require(URL(string: "https://\(host)/article"), Comment(rawValue: host))
-        let photo = try #require(URL(string: "https://\(host)/photo.jpg"), Comment(rawValue: host))
         let transfer = RecordingTransfer { attempt, _ in
             stubResult(200, headers: ["Content-Type": "text/html; charset=utf-8"],
                        body: "<html><head><title>标题</title></head><body><img src=\"/photo.jpg\" alt=\"照片\"></body></html>",
@@ -888,11 +862,9 @@ private func headerValue(_ head: String, _ name: String) -> String? {
         configuration.protocolClasses = [PinnedPublicFetchProtocol.self]
         let session = URLSession(configuration: configuration)
 
-        let images = try await WebPageImageService.images(from: page.absoluteString, session: session,
-                                                          policy: policy, transfer: transfer, probe: { _ in
-            [photo: ChatImageService.ImageDimensions(width: 1280, height: 853)]
-        })
-        #expect(images.map(\.url) == [photo.absoluteString])
+        let stamp = Self.stamp(policy, transfer, maxBodyBytes: 2 * 1024 * 1024)
+        let (data, _) = try await session.data(for: URLRequest(url: page).stamped(stamp))
+        #expect(String(decoding: data, as: UTF8.self).contains("标题"))
 
         let attempt = try #require(transfer.recordedAttempts.first)
         #expect(attempt.address == Self.approved, "the page is fetched from the approved address")

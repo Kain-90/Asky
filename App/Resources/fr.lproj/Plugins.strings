@@ -20,12 +20,8 @@
 "发现 %d 个插件更新" = "%d mises à jour de modules disponibles";
 "本地" = "Local";
 "浏览器" = "Navigateurs";
-"书签已授权" = "Signets autorisés";
 "书签搜索" = "Signets";
 "标签页搜索" = "Onglets";
-"允许读取书签…" = "Autoriser";
-"更改文件夹…" = "Modifier";
-"首次搜索时授权" = "Autoriser à la recherche";
 "开启 %@ 标签页搜索？" = "Activer la recherche dans les onglets de %@ ?";
 "%@ 可能会将无痕浏览中的标签页一并提供给 Asky。标签页信息仅用于本机搜索，不会保存到历史记录或提供给 AI" = "%@ peut inclure les onglets de navigation privée. Asky utilise les données des onglets uniquement pour la recherche locale, sans les enregistrer dans l’historique ni les transmettre à l’IA.";
 "请先打开 %@，再授权" = "Ouvrez %@ avant d’autoriser l’accès";
@@ -37,5 +33,4 @@
 "启用插件" = "Activer les extensions";
 "暂无已启用的插件" = "Aucune extension activée";
 "历史记录搜索" = "Recherche dans l’historique";
-"未找到历史记录文件" = "Fichier d’historique introuvable";
 "无法读取历史记录" = "Impossible de lire l’historique";

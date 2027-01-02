@@ -126,7 +126,7 @@ class NeutralActionMenuTests(unittest.TestCase):
             let sample = "role: .destructive"
             Button("删除") {}.foregroundStyle(ThemeColor.kText)
             Text(error).foregroundStyle(ThemeColor.kTextNegative)
-            let permission: MCPToolPermission = .destructive
+            let permission: PluginToolPermission = .destructive
             alert.hasDestructiveAction = false
             var moreMenu: some View { ActionMenuRows { ActionMenuButton(title: title, icon: .glyph("trash")) {} } }
             content.popover(isPresented: $show) { Text(detail) }
@@ -501,19 +501,18 @@ class LauncherLinkTests(unittest.TestCase):
             (0, 'return .init(.command, "files", query: id)', 'return .init(.command, "ghost", query: id)'),
             (1, 'case AppModel.scriptCreate.0:', 'case "missing":'),
             (9, '("tabs",', '("future",'),
-            (0, 'case .systemSetting:', 'case .unused:'),
+            (0, 'case .tabSearch:', 'case .unused:'),
             (0, 'asky://settings/', 'asky://unhandled/'),
-            (1, 'case .windowCommand:', 'case .missing:'),
-            (1, 'case .windowCommand:', 'case .windowCommand: return nil'),
+            (1, 'case .snippet:', 'case .missing:'),
+            (1, 'case .snippet:', 'case .snippet: return nil'),
             (12, 'case app, file,', 'case future, app, file,'),
             (2, 'matches(.copyCommandLink)', 'false'),
             (3, 'case shortcut, application', 'case shortcut, application, future'),
             (4, 'case "screenshot":', 'case "missing":'),
-            (4, 'case "note":', 'case "removed":'),
             (5, 'AskyCommandLink.Kind.allCases', '[]'),
             (5, 'case .plugin:', 'case .missing:'),
             (7, 'commandDispatcher.open(link)', 'return'),
-            (8, 'SystemActionCatalog.all', '[]'),
+            (8, 'SettingsPageCommands.allTabs', '[]'),
         ):
             with self.subTest(before=before):
                 path = self.root / rules._LINK_FILES[index]
@@ -678,10 +677,10 @@ class ScanTargetTests(unittest.TestCase):
     def test_relocated_components_and_duplicate_basenames(self):
         for rel, snippet, check in [
             ('Packages/KulaCore/Sources/DirectActions/Other/Terminal.swift', 'let p = Process()', rules.check_toolservice_boundary),
-            ('App/Sources/Notepad/Bubbles.swift', 'struct X: View { var body: some View { Data(contentsOf: url) } }', rules.check_toolservice_boundary),
+            ('App/Sources/Onboarding/Bubbles.swift', 'struct X: View { var body: some View { Data(contentsOf: url) } }', rules.check_toolservice_boundary),
             ('App/Sources/Settings/Plugins/UI.swift', 'executeTool()', rules.check_plugin_settings_isolation),
-            ('App/Sources/Notepad/SurfaceWindow.swift', 'NSGlassEffectView()', rules.check_glass_surface_invariants),
-            ('App/Sources/Notepad/BrandColor.swift', 'Color(red: 0, green: 0, blue: 0)', rules.check_color_token_discipline),
+            ('App/Sources/Onboarding/SurfaceWindow.swift', 'NSGlassEffectView()', rules.check_glass_surface_invariants),
+            ('App/Sources/Onboarding/BrandColor.swift', 'Color(red: 0, green: 0, blue: 0)', rules.check_color_token_discipline),
             ('App/Sources/HotKeyManager.swift', 'func syncAll() { try HotKey() }', rules.check_shortcut_coordination_invariants),
             ('App/Sources/GeneratedFileActions.swift', 'NSWorkspace.shared.open(url)', rules.check_wkwebview_preview_security),
             ('App/Sources/Launcher/Controls.swift', 'struct TagPicker: View { let i = k % xs.count }', rules.check_menu_navigation_and_settings_bindings),
@@ -778,7 +777,7 @@ class RepoRulesTests(unittest.TestCase):
                 'let bad = Image(systemName: "moon.stars")\n',
                 encoding='utf-8',
             )
-            ext = root / 'App/Sources/Settings/Pages/Extensions/WindowRoomSettingsViews.swift'
+            ext = root / 'App/Sources/Settings/Pages/Extensions/ExampleSettingsView.swift'
             ext.parent.mkdir(parents=True)
             ext.write_text('let bad = Image(systemName: "terminal")\n', encoding='utf-8')
             manifest = root / 'scripts/mingcute-icons.json'
@@ -786,14 +785,9 @@ class RepoRulesTests(unittest.TestCase):
             manifest.write_text('{"symbols": {"folder": "folder"}}\n', encoding='utf-8')
             mingcute = root / 'App/Sources/MingCute.swift'
             mingcute.write_text('enum MingCute { static let assets = [\n        "folder": "MingCute-folder",\n    ] }\n', encoding='utf-8')
-            sa = root / 'Packages/KulaCore/Sources/ToolService/SystemActionCatalog.swift'
-            sa.parent.mkdir(parents=True)
-            sa.write_text('let a = SystemAction(sfSymbol: "unmapped.icon")\n', encoding='utf-8')
             errs = rules.check_launcher_icon_invariants(root)
             self.assertTrue(any('LauncherFunctionIcon.swift' in e and 'Image(systemName:)' in e for e in errs))
-            self.assertTrue(any('WindowRoomSettingsViews.swift' in e and 'Image(systemName:)' in e for e in errs))
-            self.assertTrue(any('unmapped.icon' in e and 'mingcute-icons.json' in e for e in errs))
-            self.assertTrue(any('unmapped.icon' in e and 'MingCute.swift' in e for e in errs))
+            self.assertTrue(any('ExampleSettingsView.swift' in e and 'Image(systemName:)' in e for e in errs))
 
     def test_e6_homebrew_cask(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1091,10 +1085,10 @@ class RepoRulesTests(unittest.TestCase):
                 lang_dir = res / f'{lang}.lproj'
                 lang_dir.mkdir(parents=True)
                 (lang_dir / 'Localizable.strings').write_text('"计数 %d" = "Count %d";\n', encoding='utf-8')
-                (lang_dir / 'SystemActions.strings').write_text('"深色模式" = "Dark Mode";\n', encoding='utf-8')
+                (lang_dir / 'Snippets.strings').write_text('"新建片段" = "New Snippet";\n', encoding='utf-8')
             swift = root / 'App/Sources/Sample.swift'
             swift.parent.mkdir(parents=True)
-            swift.write_text('let title = L10n.text("深色模式", table: .systemActions)\n', encoding='utf-8')
+            swift.write_text('let title = L10n.text("新建片段", table: .snippets)\n', encoding='utf-8')
             self.assertEqual(rules.check_app_localization_parity(root), [])
 
     def test_e13_textview_cursor_guard_catches_raw_and_unguarded_subclasses(self):
@@ -1249,7 +1243,7 @@ class RepoRulesTests(unittest.TestCase):
                 '}\n',
                 encoding='utf-8',
             )
-            ext = root / 'App/Sources/Settings/Pages/Extensions/WindowManagementSettingsView.swift'
+            ext = root / 'App/Sources/Settings/Pages/Extensions/ExampleSettingsView.swift'
             ext.parent.mkdir(parents=True)
             ext.write_text('let b = SettingsIconButton(systemImage: "xmark") {}\n', encoding='utf-8')
             errs = rules.check_shortcut_coordination_invariants(root)
@@ -1299,10 +1293,9 @@ class RepoRulesTests(unittest.TestCase):
             ek.write_text('ek.store.fetchReminders(matching: pred) { rs in _ = rs }\n', encoding='utf-8')
             (root / 'project.yml').write_text('name: Asky\n', encoding='utf-8')
             errs = rules.check_concurrency_and_plist_safety(root)
-            self.assertEqual(len(errs), 3)
+            self.assertEqual(len(errs), 2)
             self.assertTrue(any('@Sendable' in e for e in errs))
             self.assertTrue(any('NSAutoFillRequiresTextContentTypeForOneTimeCodeOnMac' in e for e in errs))
-            self.assertTrue(any('NSBluetoothAlwaysUsageDescription' in e for e in errs))
 
     def test_e20_unlocalized_errors_and_core_keys(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1367,17 +1360,6 @@ class SwiftSafetyTests(unittest.TestCase):
         '''), [])
         self.assertEqual(self.check('class Editor: NSTextView { override func didChangeText() {} }',
                                     'Packages/KulaCore/Sources/Test.swift'), [])
-
-    def test_e21_notepad_delegation_needs_a_real_guard(self):
-        self.assertEqual(len(self.check('''
-            class NotepadTextView: NSTextView {
-                override func didChangeText() {
-                    super.didChangeText()
-                    applyTypographyToStorage()
-                }
-                func applyTypographyToStorage() { markdown.render(in: self) }
-            }
-        ''', 'App/Sources/Notepad/NotepadEditorView.swift')), 1)
 
     def test_e22_both_positions_and_string_inference(self):
         errors = self.check('''
@@ -1490,7 +1472,7 @@ class SwiftSafetyTests(unittest.TestCase):
                 p.standardOutput = Pipe()
                 p.waitUntilExit()
             }
-        ''', 'MCPBridge/Sources/Runner.swift')
+        ''', 'App/Sources/Runner.swift')
         self.assertEqual(len(errors), 2)
         self.assertIn('[E23] drain standardError', errors[0])
         self.assertIn('[E23] drain standardOutput', errors[1])
@@ -1656,14 +1638,14 @@ class RuntimeSafetyTests(unittest.TestCase):
         self.assertEqual(rules.check_cooperative_pool_blocking(self.root), [])
 
     def test_e27_e29_source_roots_and_test_exclusion(self):
-        for folder in ['App/Sources', 'Packages/KulaCore/Sources', 'MCPBridge/Sources', 'App/Tests']:
+        for folder in ['App/Sources', 'Packages/KulaCore/Sources', 'App/Tests']:
             self.swift('Task { p.waitUntilExit() }; Darwin.kill(pid, SIGKILL)', f'{folder}/ProcessSupport.swift')
         e27_errors = rules.check_cooperative_pool_blocking(self.root)
-        self.assertEqual(len(e27_errors), 3, e27_errors)
+        self.assertEqual(len(e27_errors), 2, e27_errors)
         self.assertFalse(any('Tests/' in e for e in e27_errors))
         e29_errors = rules.check_subprocess_tree_termination(self.root)
-        # 3 files x (raw kill + non-allowlisted waitUntilExit) = 6 errors; Tests/ excluded.
-        self.assertEqual(len(e29_errors), 6, e29_errors)
+        # 2 files x (raw kill + non-allowlisted waitUntilExit) = 4 errors; Tests/ excluded.
+        self.assertEqual(len(e29_errors), 4, e29_errors)
         self.assertFalse(any('Tests/' in e for e in e29_errors))
 
     def test_e28_checks_both_entry_points_and_each_nested_file_url(self):
@@ -1865,7 +1847,7 @@ class RuntimeSafetyTests(unittest.TestCase):
             }
         }''', 'App/Sources/AskyApp.swift')
         self.swift('func run(_ p: Process) { p.waitUntilExit() }', 'Packages/KulaCore/Sources/ToolService/AdHocRunner.swift')
-        self.swift('func run(_ p: Process) { p.waitUntilExit() }', 'Packages/KulaCore/Sources/ToolService/SystemActionSupport.swift')
+        self.swift('func run(_ p: Process) { p.waitUntilExit() }', 'Packages/KulaCore/Sources/DirectActions/Shortcuts.swift')
         errors = rules.check_subprocess_tree_termination(self.root)
         self.assertEqual(len(errors), 2, errors)
         self.assertTrue(any('AskyApp.swift:' in e for e in errors))

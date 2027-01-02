@@ -3,24 +3,15 @@
 "Asky 无法打开本地数据" = "O Asky não pôde abrir os dados locais";
 "Asky 设置" = "Ajustes do Asky";
 "Chrome 标签与书签" = "Abas e favoritos do Chrome";
-"Chrome 标签页" = "Abas do Chrome";
-"MCP 客户端" = "Clientes MCP";
 "Markdown 回复" = "Resposta em Markdown";
 "不可用" = "Indisponível";
 "不执行" = "Não Executar";
-"个人记忆" = "Memória pessoal";
 "书签" = "Favoritos";
 "仅允许写入，需要完全访问" = "Somente gravação. É necessário acesso total.";
 "拒绝" = "Recusar";
-"追加" = "Anexar";
 "输入" = "Entrada";
-"页面地址" = "URL";
 "说明" = "Detalhes";
-"收件人" = "Destinatário";
 "删除文本片段" = "Excluir trecho";
-"删除笔记" = "Excluir nota";
-"删除快速链接" = "Excluir link rápido";
-"执行系统操作" = "Executar ação do sistema";
 "保存" = "Salvar";
 "停止" = "Parar";
 "全选" = "Selecionar Tudo";
@@ -36,7 +27,6 @@
 "剪贴板" = "Área de Transferência";
 "剪贴板历史" = "Histórico da Área de Transferência";
 "原始图片已不可用" = "A imagem original não está mais disponível";
-"发送消息" = "Enviar mensagem";
 "取消" = "Cancelar";
 "取消置顶" = "Desafixar";
 "只读" = "Somente leitura";
@@ -49,14 +39,8 @@
 "图片" = "Imagem";
 "备忘录" = "Notas";
 "复制" = "Copiar";
-"复制文字或图片后会显示在这里" = "Textos e imagens copiados aparecerão aqui";
-"复制配置" = "Copiar Configuração";
 "外观" = "Aparência";
-"外部 MCP" = "MCP Externo";
 "失败" = "Falhou";
-"MCP 实例" = "Instâncias MCP";
-"实例名称" = "Nome da instância";
-"留空则命名为“%@”" = "Em branco = “%@”";
 "尚未请求" = "Não solicitado";
 "屏幕录制" = "Gravação de Tela";
 "工作目录" = "Diretório de trabalho";
@@ -88,7 +72,6 @@
 "打开系统设置" = "Abrir Ajustes do Sistema";
 "拷贝" = "Copiar";
 "按目标应用授权，首次使用时请求" = "Autorizado por aplicativo de destino; solicitado no primeiro uso";
-"授权的备忘录文件夹" = "Pastas Autorizadas do Notas";
 "提醒事项" = "Lembretes";
 "搜索书签" = "Buscar favoritos";
 "搜索剪贴板内容" = "Buscar conteúdo da área de transferência";
@@ -107,15 +90,8 @@
 "暂无剪贴板历史" = "Sem histórico da área de transferência";
 "未执行" = "Não executado";
 "未授权，请到系统设置开启" = "Não autorizado. Ative nos Ajustes do Sistema.";
-"未监听" = "Não escutando";
 "未知来源" = "Origem desconhecida";
-"本地连接" = "Conexão Local";
 "标签已变化或已关闭，请重新搜索。" = "A aba foi alterada ou fechada. Pesquise novamente.";
-"检查中…" = "Verificando";
-"检查完成" = "Verificação concluída";
-"智能配置" = "Configurações de IA";
-"正在检查…" = "Verificando";
-"正在请求…" = "Solicitando";
 "没有匹配的内容" = "Nenhum conteúdo correspondente";
 "浅色" = "Claro";
 "深色" = "Escuro";
@@ -127,7 +103,6 @@
 "启动器输入法" = "Fonte de entrada do inicializador";
 "不切换" = "Não alterar";
 "显示菜单栏图标" = "Mostrar ícone na barra de menus";
-"监听中" = "Escutando";
 "确认执行" = "Confirmar e Executar";
 "稍后" = "Mais tarde";
 "等待确认" = "Aguardando confirmação";
@@ -142,15 +117,12 @@
 "自动化" = "Automação";
 "计算与换算" = "Cálculos e Conversões";
 "记录剪贴板历史" = "Registrar histórico da área de transferência";
-"记忆" = "Memória";
 "设置…" = "Ajustes";
-"请求授权" = "Solicitar Acesso";
 "跟随系统" = "Seguir o Sistema";
 "退出 Asky" = "Encerrar Asky";
 "尚未添加搜索目录" = "Nenhuma pasta de busca adicionada ainda";
 "选择要加入文件搜索范围的文件夹。" = "Escolha uma pasta para incluir nas buscas de arquivos.";
 "通用" = "Geral";
-"通知" = "Notificações";
 "通讯录" = "Contatos";
 "重做" = "Refazer";
 "链接" = "Links";
@@ -158,8 +130,6 @@
 "快捷键 %@，点击录制" = "Atalho %@; clique para gravar";
 "退出码 %@" = "Código de saída %@";
 "完整输出已保存：%@" = "Saída completa salva: %@";
-"本地连接启动失败：%@" = "Falha ao iniciar a conexão local: %@";
-"对话" = "Conversa";
 
 "指令" = "Comandos";
 
@@ -195,24 +165,15 @@
 "开源项目" = "Código Aberto";
 "在 GitHub 查看项目" = "Ver Projeto no GitHub";
 "前往" = "Ir";
-"软件更新" = "Atualização de Software";
 "安装新版本？" = "Instalar a nova versão?";
 "安装并重新打开" = "Instalar e Reabrir";
-"尚未检查更新" = "Ainda não verificado";
 "已是最新版本" = "O Asky está atualizado";
 "查看发布说明" = "Ver Notas da Versão";
 "检查更新" = "Buscar Atualizações";
-"正在下载…" = "Baixando";
-"正在校验…" = "Verificando";
 "正在安装…" = "Instalando";
-"自动更新" = "Atualizações Automáticas";
-"重启并更新" = "Reiniciar e Atualizar";
 "无法连接 GitHub：%@" = "Não foi possível conectar ao GitHub: %@";
-"GitHub 上还没有可用的发布版本。" = "Ainda não há nenhuma versão disponível no GitHub.";
-"最新发布版本中没有适用于 macOS 的安装包。" = "A versão mais recente não tem um pacote para macOS.";
 "安装包校验失败，已停止安装。" = "A verificação do pacote falhou. A instalação foi interrompida.";
 "安装包中没有有效的 Asky.app。" = "O pacote não contém um Asky.app válido.";
-"请先将 Asky.app 移到“应用程序”文件夹并重新打开，再安装更新。" = "Mova o Asky.app para a pasta Aplicativos e reabra-o antes de instalar atualizações.";
 "没有权限写入 %@，无法替换旧版本。" = "Sem permissão para gravar em %@, não é possível substituir a versão antiga.";
 "安装失败：%@" = "Falha na instalação: %@";
 
@@ -233,8 +194,6 @@
 "安装插件" = "Instalar Plugin";
 "仓库链接" = "Repositório";
 "安装" = "Instalar";
-"官方" = "Oficial";
-"需要配置" = "Configuração Necessária";
 "配置" = "Configurar";
 "更新" = "Atualizar";
 "回退" = "Reverter";
@@ -265,14 +224,10 @@
 
 "复制代码" = "Copiar código";
 
-"已复制代码" = "Código copiado";
-
 "授权 Chrome 书签" = "Permitir favoritos do Chrome";
 "选择浏览器文件夹以读取书签。历史记录搜索默认关闭，仅在开启后在本机只读访问" = "Selecione a pasta do navegador para ler os favoritos. A pesquisa no histórico fica desativada por padrão. Quando ativada, o acesso é local e somente para leitura.";
 "授权" = "Permitir";
 
-"Chrome 书签与链接搜索" = "Busca de favoritos e links do Chrome";
-"授权 Chrome 文件夹后可搜索书签和链接。历史记录搜索默认关闭，仅在开启后在本机只读访问" = "Autorize a pasta do Chrome para pesquisar favoritos e links. A pesquisa no histórico fica desativada por padrão. Quando ativada, o acesso é local e somente para leitura.";
 "未授权，请选择 Chrome 书签文件夹" = "Não autorizado. Selecione a pasta de favoritos do Chrome.";
 "未找到 Chrome 书签目录" = "Pasta de favoritos do Chrome não encontrada.";
 "无法读取 Chrome 书签目录" = "A pasta de favoritos do Chrome está inacessível.";
@@ -282,31 +237,16 @@
 "无法读取所选文件夹中的 Chrome 书签" = "Não é possível ler os favoritos do Chrome na pasta selecionada";
 "请选择 Chrome 文件夹或它的 Default／Profile 个人资料文件夹，再重新授权。" = "Selecione a pasta do Chrome ou sua pasta de perfil Default / Profile e conceda acesso novamente.";
 
-/* Notes folder connection */
-"连接备忘录" = "Conectar Notas";
-"刷新文件夹" = "Atualizar Pastas";
-"打开自动化权限设置" = "Abrir Ajustes de Automação";
-
-"联网搜索" = "Busca na Web";
-
 "完全磁盘访问" = "Acesso Total ao Disco";
-"让 AI 读取短信与 iMessage" = "Permitir que a IA leia SMS e iMessage";
 "最近 %d 天" = "Últimos %d dias";
 "Settings" = "Ajustes";
 "Tools" = "Ferramentas";
-
-"短信读取" = "Leitura de mensagens";
 
 "将通过「%@」插件执行操作。" = "Esta operação será executada pelo plugin “%@”.";
 "允许「%@」执行操作？" = "Permitir que “%@” execute esta operação?";
 "执行这项操作" = "Executar esta operação";
 "修改日程" = "Atualizar este evento";
-"创建提醒事项" = "Criar este lembrete";
-"创建备忘录" = "Criar esta nota";
-"追加备忘录内容" = "Adicionar a esta nota";
-"准备信息草稿" = "Preparar este rascunho de mensagem";
 "运行快捷指令" = "Executar este atalho";
-"切换浏览器标签页" = "Alternar para esta aba do navegador";
 "删除这一项？" = "Apagar este item?";
 "标题" = "Título";
 "正文" = "Corpo";
@@ -332,8 +272,6 @@
 "电子表格内容" = "conteúdo da planilha";
 "完全访问" = "Acesso total";
 "完全访问权限" = "Acesso total";
-
-"模型" = "Modelo";
 
 // Individual exclusion list editor
 "排除的目录名" = "Nomes de pastas excluídas";
@@ -365,10 +303,6 @@
 "日期" = "Data";
 "时间" = "Hora";
 
-"刚刚" = "Agora mesmo";
-
-/* Clipboard layout preference */
-
 /* Launcher quit confirmation */
 "关闭 Asky" = "Encerrar Asky";
 "关闭 Asky？" = "Encerrar o Asky?";
@@ -380,6 +314,7 @@
 /* Command settings search */
 "搜索指令或名称" = "Buscar comandos ou nomes";
 "清除搜索" = "Limpar busca";
+"清除快捷键" = "Limpar atalho";
 
 "指令与快捷键" = "Comandos e atalhos";
 "恢复默认指令" = "Restaurar apelido padrão";
@@ -393,12 +328,7 @@
 "打开 %@" = "Abrir %@";
 "%@：%@" = "%@: %@";
 
-"检查失败" = "Falha na verificação";
-"记忆文件" = "Arquivos de memória";
 "已点亮 Star，感谢支持！" = "Com estrela! Obrigado pelo apoio!";
-"喜欢 Asky？去 GitHub 点个 Star" = "Gostando do Asky? Dê uma estrela no GitHub";
-"你的支持是持续更新的动力" = "Seu apoio ajuda a manter o Asky sempre evoluindo";
-"Star 能让更多人发现这个项目" = "Uma estrela ajuda mais pessoas a descobrir este projeto";
 "查看仓库" = "Ver Repositório";
 "去点 Star" = "Dar Estrela no GitHub";
 "好" = "OK";
@@ -410,10 +340,7 @@
 "结束" = "Término";
 "小时" = "Hora";
 "分钟" = "Minuto";
-"添加地点" = "Adicionar local";
-"添加备注" = "Adicionar notas";
 "备注" = "Notas";
-"创建中…" = "Criando";
 "目标日历" = "Calendário de destino";
 "（未安装）" = " (não instalado)";
 "正在获取汇率…" = "Obtendo taxas de câmbio";
@@ -426,41 +353,22 @@
 "运行：%@" = "Executar: %@";
 "↩ 在终端中运行" = "↩ Executar no Terminal";
 
-"不传入任何内容" = "sem nenhuma entrada";
 "时间为%@" = "agendado para %@";
 "时间为%@至%@" = "de %@ a %@";
 "%@将从「%@」改为「%@」" = "alterar %@ de “%@” para “%@”";
-"到期时间为%@" = "vencimento em %@";
-"追加内容「%@」" = "adicionar “%@”";
-"添加内容「%@」" = "incluir “%@”";
 "改为「%@」" = "substituir por “%@”";
-"草稿内容为「%@」" = "rascunho: “%@”";
-"输入内容为「%@」" = "entrada: “%@”";
 "%@为「%@」" = "%@: “%@”";
 "将在%@中" = "Em %@, ";
 "将修改%@，" = "Atualizar %@: ";
 "将删除%@，" = "Apagar %@: ";
 "将删除%@" = "Apagar %@";
-"将为%@准备信息草稿，" = "Preparar um rascunho de mensagem para %@: ";
-"将运行%@，" = "Executar %@, ";
-"将在 Chrome 中" = "No Chrome, ";
-"内容为「%@」" = "conteúdo: “%@”";
-"新建备忘录「%@」" = "criar nota “%@”";
 "新建日程「%@」" = "criar evento “%@”";
-"页面地址为「%@」" = "URL da página: “%@”";
-"外部应用请求执行这项操作。" = "Um aplicativo externo solicitou esta ação.";
 "此次只修改重复日程中的这一次" = "Apenas esta ocorrência do evento recorrente será atualizada";
 "此次只删除重复日程中的这一次" = "Apenas esta ocorrência do evento recorrente será apagada";
 "以上时间均按%@显示。" = "Todos os horários são exibidos em %@. ";
 "另外还有%d项操作需要你确认。" = "Há mais %d ações aguardando sua confirmação.";
-"新建提醒「%@」" = "criar lembrete “%@”";
 "新建「%@」" = "criar “%@”";
-"切换到「%@」" = "alternar para “%@”";
-"备忘录文件夹" = "pasta do Notas";
 "提醒列表" = "lista de lembretes";
-"快捷指令可能执行其自身定义的任意操作" = "O atalho pode executar qualquer ação definida nele";
-"只会打开草稿，需要你在 Messages 中手动发送" = "Apenas um rascunho será aberto. Envie manualmente no Mensagens";
-"到期时间" = "Vencimento";
 "改为" = "Substituir por";
 "草稿" = "Rascunho";
 
@@ -507,17 +415,7 @@
 
 "删除记录" = "Apagar Registro";
 
-"搜索窗口" = "Buscar Janelas";
-
 "窗口" = "Janelas";
-
-"切换窗口" = "Alternar para Janela";
-
-"没有匹配的窗口" = "Nenhuma janela correspondente";
-
-"请在系统设置中授予 Asky 辅助功能权限后重新搜索窗口" = "Conceda acesso de Acessibilidade ao Asky nos Ajustes do Sistema e busque janelas novamente";
-
-"窗口已关闭或无法切换，请重新搜索" = "A janela foi fechada ou não pôde receber foco. Pesquise novamente.";
 
 "不限时间" = "Sem limite de tempo";
 "已清空计算与换算历史" = "Histórico de cálculos e conversões limpo";
@@ -581,15 +479,7 @@
 
 "秒钟" = "Segundos";
 
-"窗口已关闭或无法操作，请重新搜索" = "A janela foi fechada ou não oferece suporte a esta ação. Pesquise novamente.";
-
 "窗口操作需要辅助功能权限，请在系统设置中允许 Asky" = "As ações de janela exigem acesso de Acessibilidade. Permita o Asky nos Ajustes do Sistema.";
-
-"切换到上一块屏幕" = "Mover para a Tela Anterior";
-"切换到下一块屏幕" = "Mover para a Próxima Tela";
-"当前仅有一块屏幕，无法切换" = "Apenas uma tela está conectada";
-
-"请先退出全屏，再切换屏幕" = "Saia da tela cheia antes de mover para outra tela";
 
 "搜索插件或命令" = "Buscar plugins ou comandos";
 
@@ -597,12 +487,9 @@
 
 "90 天" = "90 dias";
 
-"永久" = "Para sempre";
-
 "清空" = "Limpar";
 "清除" = "Limpar";
 
-/* Conversation avatar palette */
 "蓝色" = "Azul";
 "黄色" = "Amarelo";
 "紫色" = "Roxo";
@@ -617,10 +504,6 @@
 "请在系统设置中允许 Asky 登录时启动。" = "Permita que o Asky abra ao iniciar sessão nos Ajustes do Sistema.";
 "打开登录项设置" = "Abrir Ajustes de Itens de Início";
 "无法确认登录项状态，请在系统设置中检查。" = "Não foi possível confirmar o status do item de início. Verifique nos Ajustes do Sistema.";
-
-/* Chat selection */
-
-"撤销 MCP 授权" = "Revogar";
 
 /* Reply reference navigation */
 
@@ -647,7 +530,6 @@
 "导出 PNG" = "Exportar PNG";
 "图表预览" = "Prévia do diagrama";
 "计算结果" = "Resultado";
-"%d 字" = "%d caract.";
 
 /* Settings module descriptions */
 "设置 Asky 的启动方式、外观和语言" = "Configure a inicialização, a aparência e o idioma do Asky";
@@ -656,8 +538,6 @@
 "用别名或快捷键打开常用应用" = "Abra seus apps favoritos com apelidos ou atalhos";
 "用内置指令打开网站或在站内搜索" = "Use comandos integrados para abrir sites ou pesquisar neles";
 "为启动器中的搜索功能设置别名和快捷键" = "Defina apelidos e atalhos para buscas no inicializador";
-"从启动器切换系统开关或执行常用操作" = "Alterne ajustes do sistema e execute ações pelo inicializador";
-"从启动器直接打开 macOS 的各项系统设置" = "Abra um painel dos Ajustes do Sistema do macOS pelo inicializador";
 "用别名或快捷键直达 Asky 的设置页面" = "Acesse os ajustes do Asky com apelidos ou atalhos";
 "创建自定义链接，快速打开网页或发起搜索" = "Crie links para abrir páginas ou iniciar buscas";
 "在启动器中搜索并运行 Mac 上的快捷指令" = "Encontre e execute os atalhos do Mac pelo inicializador";
@@ -666,10 +546,8 @@
 "拾取屏幕上的颜色，按指定格式复制色值" = "Selecione uma cor na tela e copie o valor no formato escolhido";
 "在启动器中搜索网页、书签、已打开的标签页和历史记录" = "Pesquise na web, nos favoritos, nas abas abertas e no histórico pelo inicializador";
 "搜索 Mac 上的文件和文件夹，选择要索引的目录" = "Busque arquivos no Mac e escolha as pastas a indexar";
-"快速排列窗口，保存并恢复常用布局" = "Organize janelas e salve layouts para restaurá-los depois";
 "在启动器中做计算，换算单位、货币和时区" = "Faça cálculos e converta unidades, moedas e fusos horários";
 "从启动器在常用终端中执行命令" = "Execute comandos no terminal de sua preferência pelo inicializador";
-"让外部客户端连接 Asky，并管理各自的访问权限" = "Conecte clientes externos ao Asky e gerencie o acesso de cada um";
 "安装和更新插件，为 Asky 添加新功能" = "Instale, atualize e gerencie plugins que ampliam os recursos do Asky";
 "导出选定的设置，或从备份中恢复" = "Exporte os ajustes selecionados ou restaure-os de um backup";
 "管理此插件的指令、别名和快捷键" = "Gerencie os comandos, apelidos e atalhos deste plugin";
@@ -686,7 +564,6 @@
 "分享失败" = "Falha ao compartilhar";
 "选择结束时间" = "Escolher horário de término";
 "选择结束日期" = "Escolher data de término";
-"请选择结束时间" = "Escolha um horário de término";
 "今天" = "Hoje";
 "完成" = "Concluído";
 "分享" = "Compartilhar";
@@ -700,7 +577,6 @@
 "搜索货币…" = "Buscar moedas";
 "无匹配结果" = "Nenhum resultado correspondente";
 "数字千分位分隔" = "Separador de Milhares";
-"目标屏幕当前处于全屏状态，无法移入" = "A tela de destino está em tela cheia e não pode receber janelas";
 "需要包含 ⌘、⌥ 或 ⌃" = "Inclua ⌘, ⌥ ou ⌃";
 "与「%@」冲突" = "Conflito com \"%@\"";
 "组合键已被占用，请换一个" = "Este atalho já está em uso";
@@ -714,9 +590,6 @@
 "%d 项" = "%d itens";
 "搜索范围" = "Escopo de busca";
 "隐私保护" = "Proteção de privacidade";
-"无法读取备忘录文件夹，请重试" = "Não foi possível carregar as pastas do Notas. Tente novamente";
-"未选文件夹" = "Nenhuma pasta selecionada";
-"已选 %d 个文件夹" = "%d pastas selecionadas";
 "人设" = "Persona";
 "引用内容" = "Conteúdo citado";
 "返回" = "Voltar";
@@ -726,13 +599,10 @@
 "放大" = "Ampliar";
 "缩小" = "Reduzir";
 "重置缩放" = "Redefinir zoom";
-"代码块" = "Bloco de código";
-"低" = "Baixo";
 "中" = "Médio";
 "高" = "Alto";
 "最高" = "Máximo";
 "按需授权" = "Autorizado sob demanda";
-"请等待当前 AI 任务结束后切换模型" = "Aguarde a conclusão da tarefa de IA atual antes de trocar de modelo.";
 "另存为" = "Salvar como";
 "用默认应用打开" = "Abrir com o app padrão";
 "复制内容" = "Copiar conteúdo";
@@ -749,19 +619,14 @@
 "已恢复默认" = "Restaurado para o padrão";
 "已清空剪贴板历史" = "Histórico da área de transferência limpo";
 "已刷新" = "Atualizado";
-"已连接" = "Conectado";
-"已撤销 MCP 授权" = "Acesso MCP revogado";
 "已清空" = "Limpo";
 "该项已存在" = "Este item já existe";
-"窗口管理" = "Gerenciamento de janelas";
 "窗口分屏" = "Divisão de janelas";
 "需要辅助功能权限" = "Permissão de Acessibilidade necessária";
 "选项" = "Opções";
 "未设置" = "Não definido";
 "前往系统权限" = "Abrir permissões";
 
-"常规" = "Geral";
-"智能" = "Inteligência";
 "系统" = "Sistema";
 "快捷键" = "Atalhos";
 "关于" = "Sobre";
@@ -774,9 +639,7 @@
 "未找到匹配的设置" = "Nenhum ajuste correspondente";
 "已启用" = "Ativado";
 "已停用" = "Desativado";
-"已设 %d 项" = "%d definidos";
 "未找到匹配的功能或指令" = "Nenhuma extensão ou comando correspondente";
-"分屏指令与快捷键" = "Comandos de divisão e atalhos";
 
 "文本片段" = "Snippets";
 "新建文本片段" = "Criar snippet";
@@ -787,7 +650,6 @@
 "别名不能超过 %d 个字符" = "O apelido não pode exceder %d caracteres";
 "该别名已被其他文本片段使用" = "Este apelido já está sendo usado por outro snippet";
 
-"系统动作" = "Ações do sistema";
 "已启用 %d 项" = "%d ativadas";
 
 "搜索快速链接" = "Buscar links rápidos";
@@ -842,20 +704,11 @@
 "恢复方式" = "Modo de restauração";
 "合并保留本机现有项" = "Mesclar mantendo itens locais";
 "快捷展开常用文本" = "Expandir textos frequentes rapidamente";
-"窗口分屏与多窗口场景" = "Divisão de janelas e cenários";
-"常用 macOS 系统开关与动作" = "Ações e alternâncias comuns do macOS";
 "排除的应用" = "Apps excluídos";
-"多窗口场景" = "Cenários de janelas";
-"暂无可见窗口" = "Nenhuma janela visível";
-"暂无窗口" = "Nenhuma janela";
-"删除后无法恢复" = "Esta ação não pode ser desfeita";
 "不含 API Key 与本机权限" = "Não inclui chaves API nem permissões locais";
 "不会影响已保存的 API Key 与系统权限" = "Chaves API salvas e permissões do sistema serão mantidas";
 "导入后需重启 Asky 使语言生效" = "Reinicie o Asky após importar para aplicar o idioma";
 "信息" = "Mensagens";
-"路线时间" = "Tempo de trajeto";
-"未找到文件夹" = "Nenhuma pasta encontrada";
-"尚未连接备忘录" = "Notas não conectado";
 "未找到" = "Não encontrado";
 
 "功能" = "Recursos";
@@ -865,7 +718,6 @@
 "启用文本片段" = "Ativar trechos";
 "设置与快捷键" = "Ajustes e atalhos";
 "剪贴板设置" = "Ajustes da área de transferência";
-"%d 个场景布局" = "Layouts de janelas: %d";
 "导出" = "Exportar";
 "导入" = "Importar";
 "导出备份" = "Exportar backup";
@@ -874,14 +726,11 @@
 "选择文件…" = "Escolher arquivo";
 "不包含" = "Não incluído";
 "已安装的插件" = "Plugins instalados";
-"MCP 授权" = "Autorizações MCP";
 "密码与 API 密钥" = "Senhas e chaves de API";
 "覆盖所选项目" = "Substituir itens selecionados";
 "取消全选" = "Desmarcar tudo";
-"对话历史" = "Histórico de conversas";
 "仅备份剪贴板设置，复制过的内容留在本机" = "Só os ajustes são salvos. O conteúdo copiado fica neste Mac.";
 "换机后需重新安装插件" = "Reinstale os plugins no novo Mac.";
-"新设备需重新授权 MCP 客户端" = "Autorize os clientes MCP novamente no novo Mac.";
 "系统权限和文件夹访问授权仅在本机有效" = "As permissões do sistema e de acesso a pastas valem apenas neste Mac.";
 "备份不读取钥匙串，密钥留在本机" = "O backup não lê as Chaves. As chaves ficam neste Mac.";
 "未安装" = "Não instalado";
@@ -894,80 +743,24 @@
 "始终允许" = "Permitir sempre";
 "指令不可用或已停用" = "Comando indisponível ou desativado";
 "始终允许后，任何应用或网页都能使用此链接" = "Se você permitir sempre, qualquer app ou site poderá usar este link exato.";
-"捕获当前窗口为场景" = "Salvar janelas atuais como cena";
-"无法恢复场景「%@」" = "Não foi possível restaurar a cena “%@”";
 "访问权限" = "Permissões de acesso";
-"上一条回复中断，待发追问未自动发送" = "A resposta anterior foi interrompida; a pergunta em fila não foi enviada automaticamente";
-"场景「%@」暂无窗口条目" = "A cena “%@” não tem itens de janela";
-"已归位 %d 个窗口" = "%d janelas posicionadas";
-"启动 %d 个应用" = "%d apps iniciados";
-"%d 个回退主屏" = "%d na tela principal";
-"%d 个仅移动位置" = "%d apenas movidas";
-"跳过 %d 个全屏" = "%d em tela cheia ignoradas";
-"跳过 %d 个未运行" = "%d não abertos ignorados";
-"%d 个未就绪" = "%d não prontas";
-"隐藏 %d 个其他应用" = "%d outros apps ocultados";
-"没有可调整的窗口" = "Nenhuma janela ajustável";
-"已恢复「%@」：%@" = "“%@” restaurada: %@";
 "微博" = "Weibo";
 "小红书" = "Xiaohongshu";
 "复制链接" = "Copiar link";
-"已保存场景「%@」" = "Cena “%@” salva";
-"删除场景「%@」？" = "Excluir a cena “%@”?";
-"已删除场景「%@」" = "Cena “%@” excluída";
-"%d 个窗口" = "%d janelas";
-"删除场景" = "Excluir cena";
-"从当前窗口新建场景" = "Nova cena a partir das janelas atuais";
-"保存场景" = "Salvar cena";
-"场景名称" = "Nome da cena";
-"例如：Coding、写作" = "ex.: Coding, Escrita";
-"恢复时自动启动未运行的应用" = "Iniciar automaticamente apps fechados ao restaurar";
-"隐藏场景外的其他应用窗口" = "Ocultar janelas de outros apps fora da cena";
-"选择要纳入场景的窗口（已选 %d / %d）" = "Selecione as janelas a incluir (%d / %d selecionadas)";
-"刷新窗口列表" = "Atualizar lista de janelas";
 "全屏" = "Tela cheia";
-"场景 %d" = "Cena %d";
-"无法读取当前桌面窗口，请稍后重试" = "Não foi possível ler as janelas atuais. Tente novamente mais tarde";
-"新建窗口场景" = "Nova cena de janelas";
-"编辑窗口场景" = "Editar cena de janelas";
 "图标" = "Ícone";
-"窗口条目（%d）" = "Itens de janela (%d)";
-"追加当前窗口" = "Adicionar janelas atuais";
 "添加应用" = "Adicionar app";
-"移除条目" = "Remover item";
-"相对比例" = "Proporção relativa";
-"主显示器" = "Tela principal";
-"显示器 %d" = "Tela %d";
-"%@（已断开）" = "%@ (Desconectada)";
-"选择要添加到场景的应用" = "Selecione um app para adicionar à cena";
-"未检测到可捕获的可见应用窗口" = "Nenhuma janela visível detectada para capturar";
-"需要辅助功能权限才能捕获当前桌面窗口" = "É necessária permissão de Acessibilidade para capturar as janelas atuais";
-"无法读取当前桌面窗口" = "Não foi possível ler as janelas atuais";
-"请填写场景名称" = "Insira um nome para a cena";
-"请至少添加一个窗口条目" = "Adicione pelo menos um item de janela";
-"在启动器中显示分屏与场景指令" = "Mostrar comandos de divisão e cenas no lançador";
-"恢复场景" = "Restaurar cena";
-"新建场景" = "Nova cena";
-"将当前桌面多个应用窗口保存为新场景" = "Salvar as janelas atuais da área de trabalho como uma nova cena";
-"窗口场景" = "Cena de janelas";
-"窗口分屏与场景" = "Divisão de janelas e cenas";
 "打开计算" = "Abrir calculadora";
 "打开单位换算" = "Abrir conversor de unidades";
 "打开汇率" = "Abrir conversor de moedas";
 "打开计算与换算历史" = "Abrir histórico de cálculos e conversões";
 "打开文本片段" = "Abrir fragmentos de texto";
-"打开窗口分屏与场景" = "Abrir divisão de janelas e cenas";
-"打开系统动作" = "Abrir ações do sistema";
-"搜索分屏指令或窗口场景" = "Pesquisar comandos de divisão ou cenas";
-"暂无可用的分屏或场景指令" = "Nenhum comando de divisão ou cena disponível";
-"暂无启用的系统动作" = "Nenhuma ação do sistema ativada";
 "在主搜索中显示文件结果" = "Mostrar resultados de arquivos na busca principal";
 "筛选类型" = "Filtrar por tipo";
 "本地索引" = "Índice local";
 "重建索引" = "Reconstruir índice";
 "已触发索引重建" = "Reconstrução do índice iniciada";
 "授权完全磁盘访问以索引桌面、文稿与下载" = "Conceda Acesso Total ao Disco para indexar Mesa, Documentos e Downloads";
-"设置与计算换算" = "Ajustes e calculadora";
 
 // File search ignore patterns & gitignore rules
 "忽略规则" = "Padrões ignorados";
@@ -1039,12 +832,6 @@
 "复制日程" = "Copiar evento";
 "删除日程" = "Excluir evento";
 "请在日历中核实操作结果" = "Confira o resultado no Calendário";
-"记事本" = "Bloco de notas";
-"用快捷键呼出浮窗，快速记录和搜索多篇 Markdown 笔记" = "Abra uma janela flutuante com um atalho para anotar e pesquisar várias notas em Markdown rapidamente";
-"启用记事本" = "Ativar Bloco de notas";
-"打开记事本" = "Abrir Bloco de notas";
-"新建笔记" = "Nova nota";
-"搜索笔记" = "Pesquisar notas";
 "搜索联系人" = "Buscar contatos";
 "新建联系人" = "Criar contato";
 "管理联系人" = "Gerenciar contatos";
@@ -1079,66 +866,12 @@
 "前往 GitHub 仓库" = "Abrir repositório no GitHub";
 "联系作者" = "Entrar em contato com o autor";
 "了解最新版本" = "Ver versão mais recente";
-"启动器与界面操控" = "Iniciador e controle de interface";
-"Asky 内容与效率" = "Conteúdo e produtividade do Asky";
-"Asky 操控与状态" = "Controle e status do Asky";
-"个人敏感数据" = "Dados pessoais sensíveis";
-"默认关闭，按需为该实例单独开启" = "Desativado por padrão; ative por instância conforme necessário";
-"扩展与联网" = "Extensões e acesso à internet";
-"Apple 与系统原生" = "Apple e apps nativos";
-"Asky MCP" = "Asky MCP";
-"允许外部 Agent 通过本地 MCP 协议查询与操作 Asky，所有能力均按实例独立开关，写入操作均需原生确认" = "Permite que agentes externos consultem e operem o Asky via MCP local. Cada capacidade é controlada por instância e gravações sempre exigem confirmação nativa";
-"已开启 %d/%d" = "%d/%d ativas";
-"全部关闭" = "Desativar tudo";
-"全部开启" = "Ativar tudo";
-"启用 Asky MCP" = "Ativar Asky MCP";
-"连接应用" = "Conectar aplicativo";
-"已连接的应用" = "Aplicativos conectados";
-"每个应用拥有独立凭据，可单独切换只读或断开连接；写入操作始终需要原生确认" = "Cada aplicativo recebe seu próprio token para alternar somente leitura ou desconectar separadamente. Gravações sempre exigem confirmação nativa";
-"已自动连接 %@" = "Conectado automaticamente ao %@";
-"已断开连接" = "Desconectado";
-"允许写入（需确认）" = "Permitir gravação (com confirmação)";
-"切换为只读" = "Alternar para somente leitura";
 "查看详情" = "Ver detalhes";
 "客户端配置" = "Configuração do cliente";
-"访问凭据" = "Credencial de acesso";
-"连接管理" = "Gerenciar conexão";
-"重新写入配置" = "Regravar configuração";
-"断开连接" = "Desconectar";
-"选择外部 Agent，Asky 将自动写入对应 MCP 配置并完成连接" = "Escolha um agente externo e o Asky gravará automaticamente a configuração MCP";
-"重新连接" = "Reconectar";
-"允许写操作" = "Permitir gravação";
-"关闭时仅可读取；开启后每次写入都会先请你确认" = "Quando desativada, a opção permite apenas leitura. Quando ativada, o Asky pede confirmação a cada gravação";
-"该应用已支持一键连接，请切换到“常用应用”直接配置" = "Conecte este app com um clique em “Apps populares”";
-"已存在同名应用，请使用其他名称" = "Já existe um app com este nome. Escolha outro";
 "常用应用" = "Apps populares";
-"自定义应用" = "App personalizado";
-"为任意支持 MCP 的外部 Agent 生成独立凭据与配置" = "Gere uma credencial e uma configuração exclusivas para qualquer agente externo compatível com MCP";
 "应用程序" = "Aplicativo";
-"连接名称" = "Nome da conexão";
-"例如 asky-windsurf" = "Ex. asky-windsurf";
-"请在关闭前复制配置，粘贴到目标应用的 MCP 设置中" = "Antes de fechar, copie a configuração e cole-a nos ajustes de MCP do aplicativo";
 "字段" = "Campos";
-"配置格式" = "Formato da configuração";
-"命令路径" = "Caminho do comando";
-"环境变量" = "Variável de ambiente";
-"凭据" = "Credencial";
 "复制失败，请重试" = "Não foi possível copiar. Tente novamente";
-"试试这样用" = "Experimente estes comandos";
-"连接本机的 %@。能用哪些内容，由你在 Asky MCP 共享列表里决定" = "Conecte-se a %@ neste Mac. Escolha o que compartilhar na lista de compartilhamento do Asky MCP";
-"旧凭据已失效，请在关闭前复制新配置" = "A credencial anterior não é mais válida. Copie a nova configuração antes de fechar";
-"搜索本周末的本地展览" = "Pesquise exposições locais neste fim de semana";
-"在备忘录里找一下旅行清单" = "Encontre minha lista de viagem no Notas da Apple";
-"列出可用的 Mac 系统动作" = "Liste as ações do sistema disponíveis no Mac";
-"已重新写入配置" = "Configuração regravada";
-"重新生成配置" = "Gerar nova configuração";
-"在 Asky 记事本里找一下会议安排" = "Procure a agenda de reuniões no bloco de notas do Asky";
-"在 Asky 文本片段里找一下邮件签名" = "Encontre minha assinatura de e-mail nos trechos do Asky";
-"列出我在 Asky 保存的快速链接" = "Liste os links rápidos que salvei no Asky";
-"查看我今天下午的日程" = "Mostre minha agenda de hoje à tarde";
-"列出今天到期的提醒事项" = "Liste os lembretes que vencem hoje";
-"在剪贴板历史里找一下最近复制的链接" = "Encontre o último link copiado no histórico da área de transferência";
-"已复制示例提示词" = "Exemplo copiado";
 "“%@”" = "“%@”";
 "自动返回首页" = "Voltar ao início";
 "立即" = "Imediatamente";
@@ -1176,12 +909,6 @@
 "右上角" = "Superior direito";
 "左下角" = "Inferior esquerdo";
 "右下角" = "Inferior direito";
-"已保存 %@" = "Salvo: %@";
-"已复制并保存截图" = "Captura copiada e salva";
-"已复制截图" = "Captura copiada";
-"已复制识别文字" = "Texto reconhecido copiado";
-"已贴图置顶" = "Fixado na tela";
-"已链接 %@" = "%@ vinculado";
 "应用窗口" = "Janela do app";
 "截图包含鼠标指针" = "Incluir cursor do mouse";
 "截图捕获失败，请重试" = "Falha ao capturar a tela, tente novamente";
@@ -1191,7 +918,6 @@
 "未找到可捕获的应用窗口" = "Nenhuma janela capturável encontrada";
 "未检测到可用显示器" = "Nenhuma tela disponível detectada";
 "未识别到文字" = "Nenhum texto reconhecido";
-"滚动截长图功能将在下一阶段上线" = "A captura com rolagem chegará na próxima etapa";
 "窗口截图保留阴影" = "Incluir sombra da janela";
 "贴图置顶" = "Fixar na tela";
 "选择" = "Escolher";
@@ -1201,10 +927,8 @@
 "预览浮窗停留时长" = "Duração da prévia";
 "不透明度: %d%%" = "Opacidade: %d%%";
 "缩放: %d%%" = "Zoom: %d%%";
-"点击重置为 100%" = "Clique para redefinir para 100%";
 
 "编辑标注" = "Editar anotações";
-"选择标注" = "Selecionar anotação";
 "矩形" = "Retângulo";
 "圆角矩形" = "Retângulo arredondado";
 "椭圆" = "Elipse";
@@ -1228,7 +952,6 @@
 "文字背景" = "Fundo do texto";
 "截图合成失败" = "Não foi possível gerar a captura de tela";
 "美化" = "Estilizar";
-"启用美化" = "Ativar estilo";
 "重置" = "Redefinir";
 "渐变" = "Gradientes";
 "壁纸" = "Fundos";
@@ -1249,13 +972,9 @@
 "内边距" = "Margem";
 "圆角" = "Raio dos cantos";
 "内圆角" = "Raio dos cantos internos";
-"外圆角" = "Raio dos cantos externos";
 "阴影强度" = "Intensidade da sombra";
 "阴影模糊" = "Desfoque da sombra";
-"内衬边距" = "Margem interna";
 "背景柔焦" = "Desfoque do fundo";
-"颗粒" = "Granulação";
-"自适应主色" = "Usar cores da captura";
 "桌面壁纸" = "Fundo da mesa";
 "柔焦桌面壁纸" = "Fundo da mesa desfocado";
 "深色网格" = "Grade escura";
@@ -1317,8 +1036,6 @@
 "复制选中" = "Copiar seleção";
 "复制框选" = "Copiar áreas";
 "复制全部" = "Copiar tudo";
-"已复制选中文字" = "Texto selecionado copiado";
-"已复制全部文字" = "Todo o texto foi copiado";
 
 /* Screenshot Scroll Capture */
 "准备捕获" = "Preparando captura";
@@ -1327,7 +1044,6 @@
 "请放慢滚动" = "Role mais devagar";
 "已达最大高度" = "Altura máxima atingida";
 "滚动截长图捕获已中断" = "A captura com rolagem foi interrompida";
-"已滚动到底部" = "Chegou ao final";
 "未能生成长图，请重试" = "Não foi possível gerar a captura longa, tente novamente";
 "实时预览" = "Prévia ao vivo";
 "向下滚动以开始拼接" = "Role para baixo para começar";
@@ -1336,21 +1052,16 @@
 "重新开始" = "Recomeçar";
 "标注与编辑" = "Anotar e editar";
 
-/* External MCP */
+/* Shared labels */
 "命令" = "Comando";
-"表单编辑" = "Editar formulário";
 "本地" = "Local";
 "工具" = "Ferramentas";
 "参数" = "Argumentos";
-"远程" = "Remoto";
 "值" = "Valor";
 "未启用" = "Desativado";
-"未连接" = "Desconectado";
 "需授权" = "Autorização necessária";
 "写入" = "Escrita";
-"已受阻" = "Bloqueado";
 "请求失败" = "Falha na solicitação";
-"待整理积压" = "Fila acumulada";
 "待处理" = "Pendente";
 "Asky 本地数据库可能已损坏" = "O banco de dados local do Asky pode estar corrompido";
 "为避免数据丢失，Asky 会将损坏的旧数据库完整备份到 CorruptedBackups 文件夹后再重建启动" = "Para evitar perda de dados, o Asky fará backup do banco de dados corrompido na pasta CorruptedBackups antes de recriar e iniciar";
@@ -1358,32 +1069,24 @@
 "在访达中打开数据文件夹" = "Mostrar pasta de dados no Finder";
 "iCloud 同步" = "Sincronização do iCloud";
 "启用 iCloud 同步" = "Ativar a sincronização do iCloud";
-"配置分屏指令与快捷键" = "Configurar comandos de divisão e atalhos";
 "上次同步" = "Última sincronização";
-"待上传" = "Envios pendentes";
 "通过 iCloud 在多台 Mac 之间自动同步所选数据" = "Sincronize automaticamente os dados selecionados entre seus Macs via iCloud";
 "%d 项变更等待同步" = "%d alterações aguardando sincronização";
 "立即同步" = "Sincronizar agora";
 "正在同步" = "Sincronizando";
 "重新检测" = "Verificar novamente";
-"文件夹访问权限" = "Acesso a pastas";
 "打开权限设置" = "Abrir permissões";
 "iCloud 云盘" = "iCloud Drive";
 "打开 iCloud 设置" = "Ajustes do iCloud";
-"同步操作" = "Ações de sincronização";
 "打开目录" = "Abrir pasta";
 "同步内容" = "Itens sincronizados";
 "当前版本暂不支持 iCloud 同步" = "Sincronização do iCloud indisponível nesta compilação";
 "需要 iCloud 云盘访问权限" = "Acesso à pasta do iCloud Drive necessário";
 "请先在系统设置中开启 iCloud 云盘" = "Ative o iCloud Drive nos Ajustes do Sistema primeiro";
-"跨 Mac 自动同步个人数据" = "Sincronize seus dados entre seus Macs";
-"上次同步：刚刚" = "Última sincronização: agora";
-"等待首次同步" = "Aguardando primeira sincronização";
 "同步失败，请稍后重试" = "Falha ao sincronizar. Tente novamente";
 "通用设置" = "Ajustes gerais";
 
 "来源" = "Origem";
-"系统原生" = "No dispositivo (macOS)";
 "快捷脚本" = "Comandos de script";
 "通过别名或快捷键运行本机脚本" = "Execute scripts locais com apelidos ou atalhos de teclado";
 "搜索快捷脚本" = "Buscar comandos de script";
@@ -1439,10 +1142,7 @@
 "%@ %d 项" = "%@ (%d)";
 "跳过 %d 项冲突" = "%d conflitos ignorados";
 "已从 Raycast 导入 %@" = "Importado do Raycast (%@)";
-"MCP 数据来源" = "Fontes de dados do MCP";
 "搜索应用、文件和命令" = "Pesquise apps, arquivos e comandos";
 "拖拽预览图可直接分享到其他应用" = "Arraste a miniatura para compartilhar em outros apps";
-"管理其他应用通过 MCP 对 Asky 的访问权限" = "Gerencie o acesso de outros apps ao Asky via MCP";
 "搜索与剪贴板，一个快捷键呼出" = "Pesquisa e área de transferência em um só atalho";
 "快速操作" = "Ações rápidas";
-"信息读取范围" = "Período de mensagens";

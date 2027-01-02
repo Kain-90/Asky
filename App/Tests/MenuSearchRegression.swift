@@ -160,7 +160,7 @@ private enum MenuSearchRegression {
         hidLauncher = false
         model.onHide = { hidLauncher = true }
         model.menuAccessibilityChecker = { true }
-        model.recordBehindLauncherTarget(ownWindow: nil, externalPID: finderPID)
+        model.recordBehindLauncherTarget(externalPID: finderPID)
         model.menuSnapshotLoader = { _ in
             try await Task.sleep(for: .milliseconds(30))
             return fixtureSnapshot
@@ -215,7 +215,7 @@ private enum MenuSearchRegression {
         // 6. Cancellation when leaving/resetting during an in-flight capture.
         let cancellationFlag = OSAllocatedUnfairLock(initialState: false)
         model.reset()
-        model.recordBehindLauncherTarget(ownWindow: nil, externalPID: finderPID)
+        model.recordBehindLauncherTarget(externalPID: finderPID)
         model.menuSnapshotLoader = { _ in
             do {
                 try await Task.sleep(for: .seconds(5))

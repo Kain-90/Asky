@@ -1014,8 +1014,8 @@ enum ClipboardRegression {
         precondition(controller.items.isEmpty)
         precondition(store.recent(limit: 10).count == 2, "hidden rows must remain recoverable")
         controller.hide()
-        let results = await ClipboardProvider(store: store).search("fixture", limit: 1)
-        precondition(results.map { $0.target.identifier } == [text.id], "launcher filters before limiting")
+        precondition(ClipboardAccess.search(in: store, query: "fixture", limit: 1).map(\.id) == [text.id],
+                     "search filters before limiting")
         let monitor = ClipboardMonitor(app: app)
         monitor.start()
         NSPasteboard.general.clearContents()

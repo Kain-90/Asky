@@ -4,7 +4,6 @@ import ToolService
 import Contracts
 import Search
 import DirectActions
-import MCPLink
 import LocalStore
 import Security
 
@@ -30,7 +29,6 @@ enum ApplicationLanguageRegression {
         let missing = await app.tools.submit(ActionRequest(tool: "missing 工具", arguments: [:], origin: .launcher, intent: .explicitRequest))
         precondition(missing.error?.code == .unknownTool)
         precondition(missing.error?.message == (english ? "Unknown tool: missing 工具" : "未知工具：missing 工具"))
-        precondition(MCPLinkError.appUnavailable.description.hasPrefix(english ? "Asky is not running" : "Asky 未运行"))
         precondition(Keychain.KeychainError.status(errSecUserCanceled).localizedDescription.hasPrefix(english ? "Keychain authorization was cancelled" : "钥匙串授权已取消"))
         do {
             _ = try PluginManifest.resource("../中文.md", at: app.store.root)
@@ -43,22 +41,15 @@ enum ApplicationLanguageRegression {
             ("calendar_create_event", "苹果日历 ·「Work」", ["新建「Review」", "2026-10-18T14:00:00+08:00 – 2026-10-18T15:00:00+08:00", "地点：Room 3"], "与 1 个日程时间重叠"),
             ("calendar_update_event", "日程「Review」", ["开始：2026-10-18T14:00:00+08:00 → 2026-10-18T16:00:00+08:00"], "重复日程：仅修改本次"),
             ("calendar_delete_event", "日程「Review」", ["删除 2026-10-18T14:00:00+08:00 的这次日程"], "重复日程：仅删除本次"),
-            ("notes_create", "Notes「Work」", ["新建「Plan」", "preserve A → B and https://example.com"], nil),
-            ("notes_append", "备忘录「Plan」（Work）", ["追加：preserve A → B"], nil),
-            ("reminders_create", "提醒列表「Work」", ["新建提醒「Report」", "到期：2026-10-18T18:00:00+08:00"], nil),
-            ("messages_prepare_draft", "Messages：Alex", ["草稿：Meet at 3"], "只会打开草稿，需要你在 Messages 中手动发送"),
-            ("shortcuts_run", "快捷指令「Inbox」", ["无输入"], "快捷指令可能执行其自身定义的任意操作"),
-            ("chrome_activate_tab", "Chrome 标签页", ["切换到「Project」", "https://example.com"], nil),
         ]
         for (tool, target, changes, note) in requests {
             let request = ConfirmationRequest(requestID: UUID().uuidString, tool: tool, target: target, changes: changes,
-                note: note, argumentsDigest: "test", origin: .mcp(instanceID: "test"))
+                note: note, argumentsDigest: "test", origin: .launcher)
             let body = ConfirmationCenter.message(for: request, remaining: 2)
-            precondition(body.hasPrefix(english ? "An external app" : "外部应用"))
             if english { precondition(!body.contains { $0.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) } }, body) }
         }
-        let preserved = ConfirmationRequest(requestID: "preserve", tool: "notes_append", target: "备忘录「中文标题」",
-            changes: ["追加：中文内容：A → B"], argumentsDigest: "test", origin: .launcher)
+        let preserved = ConfirmationRequest(requestID: "preserve", tool: "calendar_create_event", target: "苹果日历 ·「中文标题」",
+            changes: ["新建「中文内容：A → B」"], argumentsDigest: "test", origin: .launcher)
         let body = ConfirmationCenter.message(for: preserved, remaining: 0)
         precondition(body.contains("中文标题") && body.contains("中文内容：A → B"))
         guard !textOnly else { return }

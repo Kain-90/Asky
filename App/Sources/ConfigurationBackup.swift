@@ -3,7 +3,6 @@ import Contracts
 import DirectActions
 import Foundation
 import LocalStore
-import MCPGateway
 import Router
 import ToolService
 
@@ -14,7 +13,6 @@ struct BackupAppSettings: Codable, Equatable, Sendable {
     var fileScopes: [String]
     var excludedDirectories: [String]
     var respectGitignore: Bool?
-    var notesFolders: [NotesFolder]
     var clipboardEnabled: Bool
     var calculatorHistoryRetentionDays: Int?
     var clipboardRetentionHours: Int?
@@ -22,16 +20,12 @@ struct BackupAppSettings: Codable, Equatable, Sendable {
     var terminalApplicationID: String?
     var terminalWorkingDirectory: String
     var terminalKeyword: String?
-    var webSearchEnabled: Bool?
-    var advisorReadsMessages: Bool?
-    var messagesLookbackDays: Int?
 
     init(from settings: AppSettings) {
         enabledSources = settings.enabledSources
         fileScopes = settings.fileScopes
         excludedDirectories = settings.excludedDirectories
         respectGitignore = settings.respectGitignore
-        notesFolders = settings.notesFolders
         clipboardEnabled = settings.clipboardEnabled
         calculatorHistoryRetentionDays = settings.calculatorHistoryRetentionDays
         clipboardRetentionHours = settings.clipboardRetentionHours
@@ -39,9 +33,6 @@ struct BackupAppSettings: Codable, Equatable, Sendable {
         terminalApplicationID = settings.terminalApplicationID
         terminalWorkingDirectory = settings.terminalWorkingDirectory
         terminalKeyword = settings.terminalKeyword
-        webSearchEnabled = settings.webSearchEnabled
-        advisorReadsMessages = settings.advisorReadsMessages
-        messagesLookbackDays = settings.messagesLookbackDays
     }
 
     init(from decoder: Decoder) throws {
@@ -51,7 +42,6 @@ struct BackupAppSettings: Codable, Equatable, Sendable {
         fileScopes = try c.decodeIfPresent([String].self, forKey: .fileScopes) ?? d.fileScopes
         excludedDirectories = try c.decodeIfPresent([String].self, forKey: .excludedDirectories) ?? d.excludedDirectories
         respectGitignore = try c.decodeIfPresent(Bool.self, forKey: .respectGitignore)
-        notesFolders = try c.decodeIfPresent([NotesFolder].self, forKey: .notesFolders) ?? d.notesFolders
         clipboardEnabled = try c.decodeIfPresent(Bool.self, forKey: .clipboardEnabled) ?? d.clipboardEnabled
         calculatorHistoryRetentionDays = try c.decodeIfPresent(Int.self, forKey: .calculatorHistoryRetentionDays)
         clipboardRetentionHours = try c.decodeIfPresent(Int.self, forKey: .clipboardRetentionHours)
@@ -59,9 +49,6 @@ struct BackupAppSettings: Codable, Equatable, Sendable {
         terminalApplicationID = try c.decodeIfPresent(String.self, forKey: .terminalApplicationID)
         terminalWorkingDirectory = try c.decodeIfPresent(String.self, forKey: .terminalWorkingDirectory) ?? d.terminalWorkingDirectory
         terminalKeyword = try c.decodeIfPresent(String.self, forKey: .terminalKeyword)
-        webSearchEnabled = try c.decodeIfPresent(Bool.self, forKey: .webSearchEnabled)
-        advisorReadsMessages = try c.decodeIfPresent(Bool.self, forKey: .advisorReadsMessages)
-        messagesLookbackDays = try c.decodeIfPresent(Int.self, forKey: .messagesLookbackDays)
     }
 
     func toAppSettings(preservingLocalBookmarkAccess localBookmarkAccess: Data?) -> AppSettings {
@@ -70,7 +57,6 @@ struct BackupAppSettings: Codable, Equatable, Sendable {
         result.fileScopes = fileScopes
         result.excludedDirectories = excludedDirectories
         result.respectGitignore = respectGitignore
-        result.notesFolders = notesFolders
         result.chromeBookmarkFolderAccess = localBookmarkAccess
         result.clipboardEnabled = clipboardEnabled
         result.calculatorHistoryRetentionDays = calculatorHistoryRetentionDays
@@ -79,17 +65,14 @@ struct BackupAppSettings: Codable, Equatable, Sendable {
         result.terminalApplicationID = terminalApplicationID
         result.terminalWorkingDirectory = terminalWorkingDirectory
         result.terminalKeyword = terminalKeyword
-        result.webSearchEnabled = webSearchEnabled
-        result.advisorReadsMessages = advisorReadsMessages
-        result.messagesLookbackDays = messagesLookbackDays
         return result
     }
 }
 
 /// A single field map controls both what leaves the Mac and what a restore may change.
 enum BackupSection: String, Codable, CaseIterable, Identifiable, Sendable {
-    case general, clipboard, snippets, quicklinks, scriptCommands, commands, windows
-    case search, calculator, terminal, sources, mcp
+    case general, clipboard, snippets, quicklinks, scriptCommands, commands
+    case search, calculator, terminal, sources
 
     static let all = Set(allCases)
     var id: Self { self }
@@ -102,12 +85,10 @@ enum BackupSection: String, Codable, CaseIterable, Identifiable, Sendable {
         case .scriptCommands: .scriptCommands
         case .quicklinks: .quicklinks
         case .commands: .builtIn
-        case .windows: .windows
         case .search: .search
         case .calculator: .calculator
         case .terminal: .terminal
-        case .sources: .mcp
-        case .mcp: .mcp
+        case .sources: .calendar
         }
     }
 
@@ -116,7 +97,7 @@ enum BackupSection: String, Codable, CaseIterable, Identifiable, Sendable {
         case .general: L10n.text("设置与快捷键")
         case .clipboard: L10n.text("剪贴板设置")
         case .commands: L10n.text("指令与别名")
-        case .sources: L10n.text("MCP 数据来源")
+        case .sources: L10n.text("数据来源")
         default: tab.title
         }
     }
@@ -127,7 +108,7 @@ enum BackupSection: String, Codable, CaseIterable, Identifiable, Sendable {
         case .clipboard: ["clipboardEnabled", "clipboardRetentionHours", "clipboardExcludedApps"]
         case .search: ["fileScopes", "excludedDirectories", "respectGitignore"]
         case .terminal: ["terminalApplicationID", "terminalWorkingDirectory", "terminalKeyword"]
-        case .sources: ["enabledSources", "notesFolders", "webSearchEnabled", "advisorReadsMessages", "messagesLookbackDays"]
+        case .sources: ["enabledSources"]
         default: []
         }
     }
@@ -136,24 +117,15 @@ enum BackupSection: String, Codable, CaseIterable, Identifiable, Sendable {
         switch self {
         case .general:
             ["launcherWindowMode", "launcherPopToRootBehavior", "launcherInputSourceID", "brandColor", "appearance", "showMenuBarIcon", "showDockIcon", "liquidGlass",
-             "automaticUpdates", "language", "hotKeyCode", "hotKeyModifiers", "hotKeyLabel", "windowSearchHotKeyCode",
-             "windowSearchHotKeyModifiers", "windowSearchHotKeyLabel", "clipboardHotKeyCode", "clipboardHotKeyModifiers",
-             "clipboardHotKeyLabel", "revealInFinderHotKey", "copyPathHotKey", "localShortcuts", "menuSearchHotKey"]
+             "language", "hotKeyCode", "hotKeyModifiers", "hotKeyLabel",
+             "clipboardHotKeyCode", "clipboardHotKeyModifiers", "clipboardHotKeyLabel", "revealInFinderHotKey", "copyPathHotKey", "localShortcuts", "menuSearchHotKey"]
         case .commands:
             ["aliases", "contactsEnabled", "pluginHotKeys", "pluginsEnabled", "pluginsHotKey", "applicationHotKeys", "hiddenApplicationPaths", "hiddenShortcutNames", "commandKeywords", "searchCommandHotKeys",
              "disabledBuiltInCommands", "disabledSearchCommands", "screenColorFormat", "colorPickerEnabled", "browserSearchEnabled",
              "screenshotBeautifySettings", "screenshotEnabled", "screenshotExportFormat", "screenshotSaveDirectoryPath", "screenshotDefaultAction",
              "screenshotIncludeWindowShadow", "screenshotIncludeCursor", "screenshotShowPreviewOverlay",
              "screenshotPreviewPosition", "screenshotPreviewAutoDismissSeconds",
-             "systemActionsEnabled", "showSystemActionsMenuBarIcon", "systemActionsMenuBarItems", "disabledSystemActions", "systemActionAliases", "systemActionsHotKey", "systemActionHotKeys",
-             "systemActionConfirmationOverrides", "systemActionVolumeStep", "systemActionExcludedApps", "systemActionEjectScope", "systemActionsNowPlayingEnabled",
-             "systemSettingsEnabled", "disabledSystemSettings", "systemSettingAliases", "systemSettingHotKeys", "systemSettingsHotKey",
-             "settingsPageAliases", "settingsPageHotKeys", "disabledSettingsPageCommands",
-             "notepadEnabled", "showNotepadMenuBarIcon", "notepadHotKey"]
-        case .windows:
-            ["windowManagementEnabled", "windowManagementShowInLauncher", "windowGap", "windowCycleMode",
-             "windowWrapsDisplays", "windowKeepsProportions", "windowCommandHotKeys", "disabledWindowCommands",
-             "windowCommandAliases", "windowRooms", "windowManagementHotKey"]
+             "settingsPageAliases", "settingsPageHotKeys", "disabledSettingsPageCommands"]
         case .scriptCommands: ["scriptAliases", "scriptHotKeys"]
         case .quicklinks: ["quicklinks", "quicklinkHotKeys"]
         case .terminal: ["terminalHotKey"]
@@ -171,43 +143,25 @@ private extension Set where Element == BackupSection {
     var preferenceKeys: Set<String> { Set<String>(flatMap(\.preferenceKeys)) }
 }
 
-/// Only portable application metadata. No credentials, capabilities or write grants.
-struct BackupMCPApplication: Codable, Equatable, Sendable {
-    let id: String
-    let name: String
-    let appPath: String?
-    let bundleIdentifier: String?
-
-    init?(_ instance: MCPInstance) {
-        guard MCPClientPreset.match(instanceName: instance.name) == nil else { return nil }
-        id = instance.id
-        name = instance.name
-        appPath = instance.appPath
-        bundleIdentifier = instance.bundleIdentifier
-    }
-}
-
 /// Versioned, readable JSON configuration backup covering all portable non-secret Asky settings.
 struct AskyConfigurationBackup: Codable, Equatable, Sendable {
     static let currentSchemaVersion = 2
     static let maxImportFileBytes = 10 * 1024 * 1024
-    private static let retiredSections: Set<String> = ["agent", "models"]
+    private static let retiredSections: Set<String> = ["agent", "models", "windows", "mcp"]
 
     var schemaVersion: Int
-    // In older exports the window and action flags were dormant plugin-era preferences.
+    // In older exports the snippet flag was a dormant plugin-era preference.
     var includesBuiltInSwitches: Bool? = true
     var includesSearchFeatureSwitches: Bool? = true
     var includesContactsFeatureSwitch: Bool? = true
     var includesPluginFeatureSwitch: Bool? = true
-    var includesNotepadFeatureSwitch: Bool? = true
     // Version 1 is the original complete backup. New exports always list their sections, because they no
     // longer hold the AI settings that a version 1 file implies.
     var sections: Set<BackupSection>?
     var availableSections: Set<BackupSection> {
-        sections ?? (mcpApplications == nil ? BackupSection.all.subtracting([.mcp]) : BackupSection.all)
+        sections ?? BackupSection.all
     }
     var webSearchBrowserID: String?
-    var mcpApplications: [BackupMCPApplication]?
     var exportedAt: Date
     var appVersion: String
     var appSettings: BackupAppSettings
@@ -239,10 +193,9 @@ struct AskyConfigurationBackup: Codable, Equatable, Sendable {
         includesBuiltInSwitches = try c.decodeIfPresent(Bool.self, forKey: .includesBuiltInSwitches)
         includesContactsFeatureSwitch = try c.decodeIfPresent(Bool.self, forKey: .includesContactsFeatureSwitch)
         includesPluginFeatureSwitch = try c.decodeIfPresent(Bool.self, forKey: .includesPluginFeatureSwitch)
-        includesNotepadFeatureSwitch = try c.decodeIfPresent(Bool.self, forKey: .includesNotepadFeatureSwitch)
         schemaVersion = try c.decode(Int.self, forKey: .schemaVersion)
         if schemaVersion == 2 {
-            // Skip the AI sections of older exports. Their contents are ignored, not imported.
+            // Skip the sections of removed features in older exports. Their contents are ignored, not imported.
             let names = try c.decode([String].self, forKey: .sections).filter { !Self.retiredSections.contains($0) }
             let list = names.compactMap(BackupSection.init(rawValue:))
             sections = Set(list)
@@ -255,7 +208,6 @@ struct AskyConfigurationBackup: Codable, Equatable, Sendable {
         appSettings = try c.decode(BackupAppSettings.self, forKey: .appSettings)
         preferences = try c.decode(SettingsPreferences.self, forKey: .preferences)
         webSearchBrowserID = try c.decodeIfPresent(String.self, forKey: .webSearchBrowserID)
-        mcpApplications = try c.decodeIfPresent([BackupMCPApplication].self, forKey: .mcpApplications)
         scriptCommands = try c.decodeIfPresent([ScriptCommand].self, forKey: .scriptCommands)
         snippets = try c.decodeIfPresent([Snippet].self, forKey: .snippets) ?? []
     }
@@ -353,7 +305,6 @@ enum ConfigurationBackupCodec {
         root["appSettings"] = (root["appSettings"] as? [String: Any])?.filter { settingsKeys.contains($0.key) }
         root["preferences"] = (root["preferences"] as? [String: Any])?.filter { preferenceKeys.contains($0.key) }
         if !sections.contains(.commands) { root.removeValue(forKey: "webSearchBrowserID") }
-        if !sections.contains(.mcp) { root.removeValue(forKey: "mcpApplications") }
         if !sections.contains(.scriptCommands) { root.removeValue(forKey: "scriptCommands") }
         if !sections.contains(.snippets) { root.removeValue(forKey: "snippets") }
         return try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
@@ -433,8 +384,7 @@ enum ConfigurationBackupCodec {
             let requiredSettings = try object(encoder.encode(BackupAppSettings(from: AppSettings()))).keys
             // Early v2 command exports omitted plugin shortcuts.
             var requiredPrefs = Set(try object(encoder.encode(SettingsPreferences())).keys)
-                .subtracting(["pluginHotKeys", "pluginsHotKey", "notepadHotKey", "showNotepadMenuBarIcon",
-                              "showSystemActionsMenuBarIcon", "systemActionsMenuBarItems",
+                .subtracting(["pluginHotKeys", "pluginsHotKey",
                               "screenshotBeautifySettings", "screenshotEnabled", "screenshotExportFormat", "screenshotSaveDirectoryPath",
                               "screenshotDefaultAction", "screenshotIncludeWindowShadow", "screenshotIncludeCursor",
                               "screenshotShowPreviewOverlay", "screenshotPreviewPosition", "screenshotPreviewAutoDismissSeconds"])
@@ -442,7 +392,6 @@ enum ConfigurationBackupCodec {
             if backup.includesBuiltInSwitches != true { requiredPrefs.remove("snippetsEnabled") }
             if backup.includesContactsFeatureSwitch != true { requiredPrefs.remove("contactsEnabled") }
             if backup.includesPluginFeatureSwitch != true { requiredPrefs.remove("pluginsEnabled") }
-            if backup.includesNotepadFeatureSwitch != true { requiredPrefs.remove("notepadEnabled") }
             for key in sections.settingsKeys.intersection(requiredSettings) where settings[key] == nil || settings[key] is NSNull {
                 throw ConfigurationBackupError.missingRequiredField("appSettings." + key)
             }
@@ -495,15 +444,6 @@ enum ConfigurationBackupCodec {
             try validateShortString(dir, field: "appSettings.excludedDirectories", allowEmpty: false)
         }
 
-        try validateCollectionCount(settings.notesFolders.count, field: "appSettings.notesFolders")
-        for folder in settings.notesFolders {
-            try validateShortString(folder.account, field: "appSettings.notesFolders.account", allowEmpty: false)
-            try validateShortString(folder.folder, field: "appSettings.notesFolders.folder", allowEmpty: false)
-            if let folderID = folder.folderID {
-                try validateShortString(folderID, field: "appSettings.notesFolders.folderID", allowEmpty: true)
-            }
-        }
-
         try validateCollectionCount(settings.clipboardExcludedApps.count, field: "appSettings.clipboardExcludedApps")
         for bundleID in settings.clipboardExcludedApps {
             try validateShortString(bundleID, field: "appSettings.clipboardExcludedApps", allowEmpty: false)
@@ -526,9 +466,6 @@ enum ConfigurationBackupCodec {
         }
         if let hours = settings.clipboardRetentionHours, ClipboardRetention(rawValue: hours) == nil {
             throw ConfigurationBackupError.invalidValue("appSettings.clipboardRetentionHours")
-        }
-        if let lookback = settings.messagesLookbackDays, !AppSettings.messagesLookbackChoices.contains(lookback) {
-            throw ConfigurationBackupError.invalidValue("appSettings.messagesLookbackDays")
         }
     }
 
@@ -582,20 +519,6 @@ enum ConfigurationBackupCodec {
         try validateQuicklinks(preferences.quicklinks)
 
         try validateStringMap(preferences.commandKeywords, field: "preferences.commandKeywords")
-        try validateStringMap(preferences.windowCommandAliases, field: "preferences.windowCommandAliases")
-        try validateStringMap(preferences.systemActionAliases, field: "preferences.systemActionAliases")
-        try validateStringMap(preferences.systemSettingAliases, field: "preferences.systemSettingAliases")
-        try validateStringSet(preferences.disabledSystemSettings, field: "preferences.disabledSystemSettings")
-        try validateCollectionCount(preferences.systemSettingHotKeys.count, field: "preferences.systemSettingHotKeys")
-        for (id, shortcut) in preferences.systemSettingHotKeys {
-            guard SystemSettingID(rawValue: id) != nil else {
-                throw ConfigurationBackupError.invalidValue("preferences.systemSettingHotKeys.key")
-            }
-            guard shortcut.code <= 127, !shortcut.modifierFlags.isEmpty else {
-                throw ConfigurationBackupError.invalidValue("preferences.systemSettingHotKeys.shortcut")
-            }
-            try validateShortString(shortcut.label, field: "preferences.systemSettingHotKeys.label", allowEmpty: false)
-        }
         try validateStringMap(preferences.settingsPageAliases, field: "preferences.settingsPageAliases")
         try validateStringSet(preferences.disabledSettingsPageCommands, field: "preferences.disabledSettingsPageCommands")
         try validateCollectionCount(preferences.settingsPageHotKeys.count, field: "preferences.settingsPageHotKeys")
@@ -611,45 +534,11 @@ enum ConfigurationBackupCodec {
 
         try validateStringSet(preferences.disabledBuiltInCommands, field: "preferences.disabledBuiltInCommands")
         try validateStringSet(preferences.disabledSearchCommands, field: "preferences.disabledSearchCommands")
-        try validateStringSet(preferences.disabledWindowCommands, field: "preferences.disabledWindowCommands")
-        try validateStringSet(preferences.disabledSystemActions, field: "preferences.disabledSystemActions")
-
-        try validateCollectionCount(preferences.windowCommandHotKeys.count, field: "preferences.windowCommandHotKeys")
-        for (key, shortcut) in preferences.windowCommandHotKeys {
-            try validateShortString(key, field: "preferences.windowCommandHotKeys.key", allowEmpty: false)
-            try validateShortString(shortcut.label, field: "preferences.windowCommandHotKeys.label", allowEmpty: false)
-        }
 
         try validateCollectionCount(preferences.snippetHotKeys.count, field: "preferences.snippetHotKeys")
         for (key, shortcut) in preferences.snippetHotKeys {
             try validateShortString(key, field: "preferences.snippetHotKeys.key", allowEmpty: false)
             try validateShortString(shortcut.label, field: "preferences.snippetHotKeys.label", allowEmpty: false)
-        }
-
-        try validateCollectionCount(preferences.windowRooms.count, field: "preferences.windowRooms")
-        for room in preferences.windowRooms {
-            if let keyword = room.keyword {
-                try validateShortString(keyword, field: "preferences.windowRooms.keyword", allowEmpty: false)
-            }
-            try validateShortString(room.name, field: "preferences.windowRooms.name", allowEmpty: false)
-            try validateShortString(room.iconSymbol, field: "preferences.windowRooms.iconSymbol", allowEmpty: false)
-            if let hotKey = room.hotKey {
-                try validateShortString(hotKey.label, field: "preferences.windowRooms.hotKey.label", allowEmpty: false)
-            }
-            guard room.items.count <= 200 else {
-                throw ConfigurationBackupError.invalidValue("preferences.windowRooms.items")
-            }
-            for item in room.items {
-                try validateShortString(item.bundleIdentifier, field: "preferences.windowRooms.items.bundleIdentifier", allowEmpty: true)
-                try validateShortString(item.applicationName, field: "preferences.windowRooms.items.applicationName", allowEmpty: true)
-                if let titleHint = item.windowTitleHint {
-                    try validateShortString(titleHint, field: "preferences.windowRooms.items.windowTitleHint", allowEmpty: true)
-                }
-                if let appPath = item.applicationPath,
-                   !appPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    try validateSafePath(appPath, field: "preferences.windowRooms.items.applicationPath")
-                }
-            }
         }
     }
 
@@ -740,7 +629,6 @@ enum ConfigurationBackupService {
             scriptCommands: app.scriptCommands
         )
         backup.webSearchBrowserID = app.webSearchBrowserID
-        backup.mcpApplications = MCPInstanceStore(app.store).all().compactMap(BackupMCPApplication.init)
         return backup
     }
 
@@ -817,12 +705,10 @@ enum ConfigurationBackupService {
                 detail = L10n.format("启动器 %@\n附加自定义快捷键 %d 项", prefs.hotKeyLabel, count)
             case .commands:
                 detail = L10n.format("自定义指令 %d 项\n别名 %d 项", prefs.commandKeywords.count,
-                                     prefs.aliases.count + prefs.systemActionAliases.count)
+                                     prefs.aliases.count)
             case .quicklinks: detail = L10n.format("%d 项快速链接", prefs.quicklinks.count)
             case .scriptCommands: detail = L10n.format("%d 项", backup.scriptCommands?.count ?? 0)
             case .snippets: detail = L10n.format("%d 项文本片段", backup.snippets.count)
-            case .windows: detail = L10n.format("%d 个场景布局", prefs.windowRooms.count)
-            case .mcp: detail = L10n.format("%d 项", backup.mcpApplications?.count ?? 0)
             case .sources: detail = L10n.format("已启用 %d 项", settings.enabledSources.count)
             case .search: detail = L10n.format("%d 个文件夹", settings.fileScopes.count)
             case .calculator: detail = prefs.defaultCurrencyCode + "\n" + prefs.defaultTimeZoneIdentifier
@@ -882,17 +768,6 @@ enum ConfigurationBackupService {
 
         do {
             try app.store.replaceSettings(updates, beforeCommit: {
-                if sections.contains(.mcp), let clients = backup.mcpApplications {
-                    let store = MCPInstanceStore(app.store)
-                    let existing = Set(store.all().map(\.id))
-                    // Never overwrite a local identity or transfer authentication. A non-hash
-                    // placeholder cannot authenticate. Reissuing the config creates a fresh key.
-                    for client in clients where !existing.contains(client.id) {
-                        let instance = MCPInstance(id: client.id, name: client.name,
-                                                   appPath: client.appPath, bundleIdentifier: client.bundleIdentifier)
-                        try store.save(instance, credentialHash: "unpaired-" + UUID().uuidString)
-                    }
-                }
                 if sections.contains(.scriptCommands), let incoming = backup.scriptCommands {
                     let scripts = mode == .replace ? incoming : mergeByKey(try app.scriptStore.all(), with: incoming, key: \.id)
                     try app.scriptStore.replaceAll(scripts)
@@ -951,19 +826,12 @@ enum ConfigurationBackupService {
         }
         if backup.includesBuiltInSwitches != true {
             targetPreferences.snippetsEnabled = currentPreferences.snippetsEnabled
-            targetPreferences.windowManagementEnabled = currentPreferences.windowManagementEnabled
-            targetPreferences.systemActionsEnabled = currentPreferences.systemActionsEnabled
         }
         if backup.includesContactsFeatureSwitch != true {
             targetPreferences.contactsEnabled = currentPreferences.contactsEnabled
         }
         if backup.includesPluginFeatureSwitch != true {
             targetPreferences.pluginsEnabled = currentPreferences.pluginsEnabled
-        }
-        if backup.includesNotepadFeatureSwitch != true {
-            targetPreferences.notepadEnabled = currentPreferences.notepadEnabled
-            targetPreferences.showNotepadMenuBarIcon = currentPreferences.showNotepadMenuBarIcon
-            targetPreferences.notepadHotKey = currentPreferences.notepadHotKey
         }
         targetPreferences.hasInitializedLoginItem = currentPreferences.hasInitializedLoginItem
 
@@ -976,37 +844,22 @@ enum ConfigurationBackupService {
             targetSettings.enabledSources = currentSettings.enabledSources.union(targetSettings.enabledSources)
             targetSettings.fileScopes = mergeUnique(currentSettings.fileScopes, with: targetSettings.fileScopes)
             targetSettings.excludedDirectories = mergeUnique(currentSettings.excludedDirectories, with: targetSettings.excludedDirectories)
-            targetSettings.notesFolders = mergeUnique(currentSettings.notesFolders, with: targetSettings.notesFolders)
             targetSettings.clipboardExcludedApps = mergeUnique(currentSettings.clipboardExcludedApps, with: targetSettings.clipboardExcludedApps)
 
             targetPreferences.terminalHotKey = targetPreferences.terminalHotKey ?? currentPreferences.terminalHotKey
             targetPreferences.menuSearchHotKey = targetPreferences.menuSearchHotKey ?? currentPreferences.menuSearchHotKey
             targetPreferences.snippetsHotKey = targetPreferences.snippetsHotKey ?? currentPreferences.snippetsHotKey
-            targetPreferences.notepadHotKey = targetPreferences.notepadHotKey ?? currentPreferences.notepadHotKey
             targetPreferences.snippetCreateHotKey = targetPreferences.snippetCreateHotKey ?? currentPreferences.snippetCreateHotKey
             targetPreferences.snippetManageHotKey = targetPreferences.snippetManageHotKey ?? currentPreferences.snippetManageHotKey
-            targetPreferences.windowManagementHotKey = targetPreferences.windowManagementHotKey ?? currentPreferences.windowManagementHotKey
-            targetPreferences.systemActionsHotKey = targetPreferences.systemActionsHotKey ?? currentPreferences.systemActionsHotKey
-            targetPreferences.systemSettingsHotKey = targetPreferences.systemSettingsHotKey ?? currentPreferences.systemSettingsHotKey
             targetPreferences.pluginsHotKey = targetPreferences.pluginsHotKey ?? currentPreferences.pluginsHotKey
             targetPreferences.disabledBuiltInCommands.formUnion(currentPreferences.disabledBuiltInCommands)
             targetPreferences.disabledSearchCommands.formUnion(currentPreferences.disabledSearchCommands)
-            targetPreferences.disabledWindowCommands.formUnion(currentPreferences.disabledWindowCommands)
-            targetPreferences.disabledSystemActions.formUnion(currentPreferences.disabledSystemActions)
-            targetPreferences.disabledSystemSettings.formUnion(currentPreferences.disabledSystemSettings)
             targetPreferences.disabledSettingsPageCommands.formUnion(currentPreferences.disabledSettingsPageCommands)
             targetPreferences.pluginHotKeys = currentPreferences.pluginHotKeys.merging(targetPreferences.pluginHotKeys) { _, new in new }
             targetPreferences.snippetLayoutSettings = currentPreferences.snippetLayoutSettings.merging(targetPreferences.snippetLayoutSettings) { _, new in new }
             if let existing = currentPreferences.quicklinkHotKeys {
                 targetPreferences.quicklinkHotKeys = existing.merging(targetPreferences.quicklinkHotKeys ?? [:]) { _, new in new }
             }
-            if let existing = currentPreferences.systemActionHotKeys {
-                targetPreferences.systemActionHotKeys = existing.merging(targetPreferences.systemActionHotKeys ?? [:]) { _, new in new }
-            }
-            targetPreferences.systemActionConfirmationOverrides = currentPreferences.systemActionConfirmationOverrides
-                .merging(targetPreferences.systemActionConfirmationOverrides) { _, new in new }
-            targetPreferences.systemActionExcludedApps = currentPreferences.systemActionExcludedApps
-                .union(targetPreferences.systemActionExcludedApps)
             if let existing = currentPreferences.searchCommandHotKeys {
                 targetPreferences.searchCommandHotKeys = existing.merging(targetPreferences.searchCommandHotKeys ?? [:]) { _, new in new }
             }
@@ -1018,12 +871,6 @@ enum ConfigurationBackupService {
             targetPreferences.hiddenApplicationPaths = currentPreferences.hiddenApplicationPaths.union(targetPreferences.hiddenApplicationPaths)
             targetPreferences.quicklinks = mergeByKey(currentPreferences.quicklinks, with: targetPreferences.quicklinks, key: \.id)
             targetPreferences.commandKeywords = currentPreferences.commandKeywords.merging(targetPreferences.commandKeywords) { _, new in new }
-            targetPreferences.windowCommandHotKeys = currentPreferences.windowCommandHotKeys.merging(targetPreferences.windowCommandHotKeys) { _, new in new }
-            targetPreferences.windowCommandAliases = currentPreferences.windowCommandAliases.merging(targetPreferences.windowCommandAliases) { _, new in new }
-            targetPreferences.windowRooms = mergeByKey(currentPreferences.windowRooms, with: targetPreferences.windowRooms, key: \.id)
-            targetPreferences.systemActionAliases = currentPreferences.systemActionAliases.merging(targetPreferences.systemActionAliases) { _, new in new }
-            targetPreferences.systemSettingAliases = currentPreferences.systemSettingAliases.merging(targetPreferences.systemSettingAliases) { _, new in new }
-            targetPreferences.systemSettingHotKeys = currentPreferences.systemSettingHotKeys.merging(targetPreferences.systemSettingHotKeys) { _, new in new }
             targetPreferences.settingsPageAliases = currentPreferences.settingsPageAliases.merging(targetPreferences.settingsPageAliases) { _, new in new }
             targetPreferences.settingsPageHotKeys = currentPreferences.settingsPageHotKeys.merging(targetPreferences.settingsPageHotKeys) { _, new in new }
 

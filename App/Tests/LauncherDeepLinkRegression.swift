@@ -43,15 +43,8 @@ private enum LauncherDeepLinkRegression {
         app.preferences.contactsEnabled = true
         app.preferences.disabledSearchCommands = []
         app.preferences.disabledBuiltInCommands = []
-        app.preferences.windowManagementEnabled = true
-        app.preferences.systemActionsEnabled = true
-        app.preferences.systemSettingsEnabled = true
-        app.preferences.notepadEnabled = true
         app.preferences.snippetsEnabled = true
         app.preferences.pluginsEnabled = true
-        app.preferences.disabledWindowCommands = []
-        app.preferences.disabledSystemActions = []
-        app.preferences.disabledSystemSettings = []
         app.settings.enabledSources.formUnion([.chrome, .shortcuts, .calendar, .quicklinks])
         app.settings.fileScopes = [root.path]
         app.settings.excludedDirectories = []
@@ -109,86 +102,11 @@ private enum LauncherDeepLinkRegression {
     }
 
     static func featureGate(_ app: AppModel) async throws {
-        await app.native.register(into: app.tools)
         let model = LauncherModel(app: app, searchProviders: [])
         let controller = LauncherController(model: model)
-        let window = NotepadWindowController(app: app)
-        var presented = 0
-        window.offscreenPresentation = { panel in
-            guard NSApp.activationPolicy() == .prohibited, !NSApp.isActive, panel.contentView != nil else { return false }
-            panel.alphaValue = 0
-            panel.ignoresMouseEvents = true
-            panel.level = .normal
-            panel.setFrameOrigin(NSPoint(x: -100_000, y: -100_000))
-            panel.contentView?.layoutSubtreeIfNeeded()
-            panel.orderBack(nil)
-            presented += 1
-            return panel.isVisible && !panel.isKeyWindow && !NSApp.isActive
-        }
-        let dispatcher = CommandLinkDispatcher(app: app, model: model, launcher: controller,
-            openNotepad: { command in await window.openFromRoute(create: command == .create) },
-            performWindowCommand: { _ in preconditionFailure() })
-        app.onOpenRouteFromTool = { raw in
-            let route = try? AskyURLRoute.parse(raw).get()
-            guard let route else { return .notFound }
-            if let block = dispatcher.denial(route) { return block }
-            if case .note(let id) = route { return await window.openFromRoute(id: id) }
-            guard let link = route.commandLink else { return .notFound }
-            return await dispatcher.open(link)
-        }
-        defer { app.onOpenRouteFromTool = nil }
-        let origin = CallerOrigin.agent(sessionID: "offscreen")
-        func call(_ name: String, _ args: JSONValue) async -> ExecutionResult {
-            await app.tools.submit(.init(tool: name, arguments: args, origin: origin, intent: .explicitRequest))
-        }
-        let note = try app.notepadModel.store.createNote(content: "private-marker")
-        let url = "asky://note/" + note.id
-        app.preferences.notepadEnabled = false
-        app.preferences.contactsEnabled = false
-        let disabled: [JSONValue] = [["target": "notepad"], ["url": "asky://command/notepad"], ["url": .string(url)]]
-        for args in disabled {
-            let response = await call("asky_open", args)
-            try check(response.output?["status"] == "featureDisabled" && response.output?["opened"] == false, "disabled open")
-        }
-        for tool in ["notepad_list", "notepad_read", "notepad_create", "notepad_append", "notepad_update", "notepad_delete", "contacts_search"] {
-            let response = await call(tool, ["id": .string(note.id), "content": "mutated"])
-            try check(response.error?.code == .sourceDisabled, tool)
-        }
-        try check(await call("asky_search", ["query": "private-marker"]).output?["results"] == .array([]), "filtered default")
-        try check(await call("asky_search", ["query": "private-marker", "scopes": ["notepad"]]).error?.code == .sourceDisabled, "explicit scope")
-        app.preferences.notepadEnabled = true
-        try check(await call("asky_open", ["target": "notepad"]).output?["opened"] == true && presented == 1 && window.isVisible,
-                  "offscreen notepad")
-        try check(await call("asky_open", ["url": .string(url)]).output?["opened"] == true, "open exact note")
-        try check(window.model.selectedNoteID == note.id && presented == 2, "selected note")
-        window.preparePanelForTesting().orderOut(nil)
-        window.offscreenPresentation = nil
-        try check(await call("asky_open", ["target": "notepad"]).output?["opened"] == false, "blocked presentation")
-        app.settings.enabledSources.insert(.clipboard)
-        app.preferences.disabledSearchCommands = ["notepad", "windows", "clipboard"]
-        for args: JSONValue in [["target": "notepad"], ["url": .string(url)], ["target": "windows"], ["target": "clipboard"]] {
-            try check(await call("asky_open", args).output?["status"] == "commandDisabled", "individual command")
-        }
-        app.preferences.systemActionsEnabled = true
-        app.preferences.disabledSystemActions = Set(SystemActionCatalog.all.map { $0.id.rawValue })
-        for item in SystemActionCatalog.all {
-            let link = AskyCommandLink(.systemAction, item.id.rawValue)
-            try check(dispatcher.denial(.command(link)) == .commandDisabled(link.id, settingsTab: "systemActions"), link.id)
-        }
-        app.preferences.disabledSystemActions = []
-        app.preferences.systemSettingsEnabled = true
-        app.preferences.disabledSystemSettings = Set(SystemSettingCatalog.all.map { $0.id.rawValue })
-        for item in SystemSettingCatalog.all {
-            let link = AskyCommandLink(.systemSetting, item.id.rawValue)
-            try check(dispatcher.denial(.command(link)) == .commandDisabled(link.id, settingsTab: "systemSettings"), link.id)
-        }
-        app.preferences.disabledSystemSettings = []
-        app.preferences.windowManagementEnabled = true
-        app.preferences.disabledWindowCommands = Set(WindowTilingCatalog.all.map { $0.id.rawValue })
-        for item in WindowTilingCatalog.all {
-            let link = AskyCommandLink(.windowCommand, item.id.rawValue)
-            try check(dispatcher.denial(.command(link)) == .commandDisabled(link.id, settingsTab: "windows"), link.id)
-        }
+        let dispatcher = CommandLinkDispatcher(app: app, model: model, launcher: controller)
+        app.preferences.disabledSearchCommands = ["clipboard"]
+        try check(dispatcher.denial(.clipboard(query: nil)) == .commandDisabled("clipboard", settingsTab: "clipboard"), "clipboard")
         for feature in AskyFeature.allCases { app.preferences[keyPath: feature.enabledKey] = true }
         app.preferences.disabledSearchCommands = Set(AppModel.searchCommands.map { $0.0 })
         for (id, _, _) in AppModel.searchCommands {
@@ -207,8 +125,8 @@ private enum LauncherDeepLinkRegression {
             try check(command != nil, id)
             try check(await dispatcher.resolve(.init(.command, id, query: "ignored")) == nil, id)
         }
-        try check(presented == 2 && !window.isVisible && Keychain.systemOperationCount == 0, "isolation")
-        print("PASS feature gates, offscreen presentation and zero system Keychain operations")
+        try check(!NSApp.windows.contains(where: \.isVisible) && Keychain.systemOperationCount == 0, "isolation")
+        print("PASS feature gates and zero system Keychain operations")
     }
 
     static func catalog(_ app: AppModel) async throws {
@@ -224,7 +142,6 @@ private enum LauncherDeepLinkRegression {
         model.contactsPermission = { .authorized }
         let grants = CommandLinkGrants(defaults: UserDefaults(suiteName: UUID().uuidString)!)
         var delivered: String?
-        model.onOpenNotepad = { delivered = $0.rawValue }
         model.onExecuteScreenshot = { command, _ in delivered = command.rawValue }
         let dispatcher = CommandLinkDispatcher(app: app, model: model, launcher: controller,
             contactLookup: { id in
@@ -232,7 +149,7 @@ private enum LauncherDeepLinkRegression {
                                           title: "Alex", actions: [.open], score: 1)
                 result.contact = .init(phones: [], emails: [], thumbnailImageData: nil)
                 return result
-            }, shortcutNames: { ["Morning", "A/B + 中文"] }, performWindowCommand: { delivered = $0.rawValue; return .completed })
+            }, shortcutNames: { ["Morning", "A/B + 中文"] })
         let panel = LauncherPanel()
         panel.setContentSize(NSSize(width: 350, height: 560))
         panel.onActionKey = { model.handleActionKey($0) }
@@ -305,9 +222,7 @@ private enum LauncherDeepLinkRegression {
                     try check(denied == nil, "denial \(label)")
                 }
                 // Only execute injected callbacks. Never activate a panel or run a system command.
-                if link.kind == .windowCommand || (link.kind == .command && (
-                    ["notepad", "notepad-create"].contains(link.id) || ScreenshotCommand(rawValue: link.id) != nil
-                )) {
+                if link.kind == .command, ScreenshotCommand(rawValue: link.id) != nil {
                     delivered = nil
                     let approved = try await dispatcher.authorizedCommand(link, grants: grants) { _, _, _ in .alertSecondButtonReturn }
                     await approved?.run()
@@ -351,27 +266,10 @@ private enum LauncherDeepLinkRegression {
         app.preferences.disabledSearchCommands.insert("script-history")
         try check(await dispatcher.resolve(history) == nil, "disabled script history")
         app.preferences.disabledSearchCommands.remove("script-history")
-        for (term, id) in [("Search Snippets", "snippets"), ("new note", "notepad-create"),
-                           ("管理片段", "snippet-manage"), ("搜索笔记", "notepad-search")] {
+        for (term, id) in [("Search Snippets", "snippets"), ("管理片段", "snippet-manage")] {
             try check(model.matchSearchCommands(for: term, pinyinQuery: nil).contains { $0.target.identifier == id },
                       "missing alias \(term)")
         }
-        for item in SystemActionCatalog.all {
-            let id = item.id.rawValue
-            try check(try await verify(row("system-action", id)) == .command(.init(.systemAction, id)), id)
-        }
-        for item in SystemSettingCatalog.all {
-            let id = item.id.rawValue
-            try check(try await verify(row("system-setting", id)) == .command(.init(.systemSetting, id)), id)
-        }
-        for item in WindowTilingCatalog.all {
-            let id = item.id.rawValue
-            try check(try await verify(row("window-command", id)) == .command(.init(.windowCommand, id)), id)
-        }
-        let room = WindowRoom(name: "Work")
-        app.preferences.windowRooms = [room]
-        try await verify(row("window-room", room.id.uuidString))
-        try await verify(row("window-room-capture", "capture"))
         try await verify(QuitAskyCommand.result)
         try await verify(row("terminal-command", ">"))
         try await verify(row("app", "/System/Applications/Calculator.app", .app))
@@ -399,12 +297,6 @@ private enum LauncherDeepLinkRegression {
         let snippet = Snippet(name: "Sample", content: "private")
         app.upsertSnippet(snippet)
         try await verify(row("snippet", snippet.id))
-        let note = try app.notepadModel.store.createNote(content: "Launcher probe", now: Date())
-        await app.notepadModel.prepareForShow()
-        model.setFilter(.notepadSearch, query: "Launcher probe")
-        guard let noteRow = model.results.first else { throw NSError(domain: "missing note", code: 1) }
-        try check(try await verify(noteRow) == .note(id: note.id), "note")
-        panel.sendEvent(event(kVK_Escape))
         let create = AskyCommandLink(.command, "script-create")
         app.onOpenLauncherForm = { model.activeForm = $0 }
         guard let resolved = await dispatcher.resolve(create) else { throw CocoaError(.coderInvalidValue) }
@@ -454,8 +346,6 @@ private enum LauncherDeepLinkRegression {
         }
         model.setFilter(.quickLinks, query: "")
         model.leaveCommand()
-        model.query = "set volume 57%"
-        try check(try await verify(row("system-action", "set-volume")) == .command(.init(.systemAction, "set-volume", query: "57")), "volume")
         for command in KeywordCommand.builtIn {
             model.enterScopedCommand(command.keyword, query: argument)
             guard let result = model.results.first else { throw NSError(domain: command.name, code: 1) }
@@ -502,14 +392,14 @@ private enum LauncherDeepLinkRegression {
             }
             throw NSError(domain: "Hidden app retained consent", code: 1)
         } catch CommandLinkDispatcher.Failure.unavailable {}
-        for target in ["terminal", "clipboard", "calc", "unit", "tz", "fx", "application-window", "chromeTab"] {
+        for target in ["terminal", "clipboard", "calc", "unit", "tz", "fx", "chromeTab"] {
             try check(model.commandLinkURL(for: row(target, "private")) == nil, target)
         }
         try check(await dispatcher.resolve(.init(.application, "/tmp/untrusted.app")) == nil, "path injection")
         try check(await dispatcher.resolve(.init(.command, "terminal-entry", query: "echo blocked")) == nil, "terminal injection")
         try check(seen == Set(AskyCommandLink.Kind.allCases), "missing hosts \(seen)")
         print("PASS \(cancelled) consent cancellations, \(executed) delivered callbacks, \(seen.count) hosts, \(plugins.count) plugin commands")
-        print("PASS \(count) menu presses + keyboard copies + menu Return, \(pages.count) settings, \(AppModel.searchCommands.count) commands, \(SystemActionCatalog.all.count) system actions, \(SystemSettingCatalog.all.count) panes, \(WindowTilingCatalog.all.count) tiling, \(KeywordCommand.builtIn.count * 2) browser fallbacks")
+        print("PASS \(count) menu presses + keyboard copies + menu Return, \(pages.count) settings, \(AppModel.searchCommands.count) commands, \(KeywordCommand.builtIn.count * 2) browser fallbacks")
     }
 }
 
@@ -662,7 +552,7 @@ extension LauncherDeepLinkRegression {
             let code = UInt32(index.isMultiple(of: 2) ? kVK_F16 : kVK_F17)
             let mask = UInt32(cmdKey | optionKey | controlKey | shiftKey)
             try check(coordinator.applyGlobal(.launcher, code: code, modifiers: mask, label: "Test") == .accepted, "register")
-            try check(coordinator.applyGlobal(.windowSearch, code: code, modifiers: mask, label: "Test") != .accepted, "conflict")
+            try check(coordinator.applyGlobal(.clipboard, code: code, modifiers: mask, label: "Test") != .accepted, "conflict")
             coordinator.clearGlobal(.launcher)
         }
         try check(probes == 100, "registration probes")

@@ -53,14 +53,6 @@ enum WebInterstitial {
         blockedTitles.contains(normalized)
     }
 
-    static func looksBlockedOrThin(title: String, content: String) -> Bool {
-        let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.count < 120 || isBlockedTitle(title) { return true }
-        guard trimmed.count < 1200 else { return false }
-        let lower = trimmed.lowercased()
-        return blockedMarkers.contains(where: lower.contains)
-    }
-
     static func isInterstitialURL(_ base: URL?, original: URL?) -> Bool {
         guard let base, let host = base.host?.lowercased() else { return false }
         let originalHost = original?.host?.lowercased()

@@ -33,7 +33,6 @@ enum SettingsRegression {
         let preview = CommandLine.arguments.contains("--preview")
         let keywordFocus = CommandLine.arguments.contains("--keyword-focus")
         let dialogSurfaces = CommandLine.arguments.contains("--dialog-surfaces")
-        let mcpDialogs = CommandLine.arguments.contains("--mcp-dialogs")
         let permissionRows = CommandLine.arguments.contains("--permission-rows")
         let buttonStates = CommandLine.arguments.contains("--button-states")
         let cardInsets = CommandLine.arguments.contains("--card-insets")
@@ -42,7 +41,7 @@ enum SettingsRegression {
         let editorIME = CommandLine.arguments.contains("--editor-ime")
         let offscreen = editorIME || CommandLine.arguments.contains("--usage") || lazyCommands || commandRows || CommandLine.arguments.contains("--command-reset")
             || CommandLine.arguments.contains("--module-title-collapse")
-            || keywordFocus || dialogSurfaces || mcpDialogs || buttonStates || cardInsets || permissionRows
+            || keywordFocus || dialogSurfaces || buttonStates || cardInsets || permissionRows
             || CommandLine.arguments.contains("--window-mode")
             || CommandLine.arguments.contains("--architecture") || CommandLine.arguments.contains("--toast")
             || CommandLine.arguments.contains("--reopen-anchors")
@@ -85,19 +84,6 @@ enum SettingsRegression {
                 }
                 if cardInsets {
                     try await assertCardInsets()
-                    exit(0)
-                }
-                if mcpDialogs {
-                    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-                    defer { try? FileManager.default.removeItem(at: root) }
-                    let model = try AppModel(root: root)
-                    let window = SettingsEditingWindow(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: false)
-                    for appearance in [NSAppearance.Name.aqua, .darkAqua] {
-                        window.appearance = NSAppearance(named: appearance)
-                        try await assertMCPDialogs(model, in: window)
-                        precondition(!window.isVisible && !NSApp.isActive)
-                    }
-                    print("Offscreen MCP dialogs, application identity and credential reissue passed in light and dark")
                     exit(0)
                 }
                 if dialogSurfaces {
@@ -785,17 +771,13 @@ enum SettingsRegression {
                     controller.hide()
                 }
                 print("Tab search entry, isolated provider, custom token, persistence and exit passed")
-                model.preferences.notepadEnabled = true
-                model.preferences.windowManagementEnabled = true
-                model.preferences.systemActionsEnabled = true
-                model.preferences.systemSettingsEnabled = true
                 let searchLauncher = LauncherModel(app: model, searchProviders: [
                     TabCommandProvider(source: .chromeTab), TabCommandProvider(source: .bookmark),
                     TabCommandProvider(source: .app, count: 8), TabCommandProvider(source: .shortcut, count: 3)
                 ])
                 let searchController = LauncherController(model: searchLauncher)
                 if CommandLine.arguments.contains("--search-commands") { searchController.show() }
-                let oneShotCommands = ["notepad", "notepad-create", "colorPicker", "windowPreviousDisplay", "windowNextDisplay", "snippet-create", "snippet-manage"]
+                let oneShotCommands = ["colorPicker", "snippet-create", "snippet-manage"]
                 for command in model.availableSearchCommands {
                     for customized in [false, true] {
                         let token = customized ? "custom" + command.0 : command.2
@@ -840,12 +822,7 @@ enum SettingsRegression {
                             precondition(searchLauncher.isTabScope == (command.0 == "tabs"))
                             precondition(searchLauncher.isBookmarkScope == (command.0 == "bookmark"))
                             precondition(searchLauncher.isLinkScope == (command.0 == "link"))
-                            if command.0 == "windows" {
-                                precondition(!searchLauncher.backspaceOnEmptyInput() && searchLauncher.hasScope)
-                                searchLauncher.leaveCommand()
-                            } else {
-                                precondition(searchLauncher.backspaceOnEmptyInput() && !searchLauncher.hasScope)
-                            }
+                            precondition(searchLauncher.backspaceOnEmptyInput() && !searchLauncher.hasScope)
                             searchLauncher.query = token + " "
                             precondition(searchLauncher.hasScope && searchLauncher.inputText.isEmpty)
                             searchLauncher.leaveCommand()
@@ -911,15 +888,6 @@ enum SettingsRegression {
                         try bitmap.representation(using: .png, properties: [:])!.write(to: URL(filePath: "build/search-commands-minimum.png"))
                     }
                     exit(0)
-                }
-                model.settings.notesFolders = [NotesFolder(account: "Fixture", folder: "Parent / Child")]
-                model.settings.notesFolders = [NotesFolder(account: "Fixture", folder: "Parent / Child", folderID: "fixture-id")]
-                guard try AppModel(root: root).settings.notesFolders.first?.folderID == "fixture-id" else {
-                    fatalError("Notes folder identifier migration was not persisted")
-                }
-                model.settings.notesFolders = []
-                guard try AppModel(root: root).settings.notesFolders.isEmpty else {
-                    fatalError("Notes folder deselection was not persisted")
                 }
                 var input = LauncherInputState()
                 input.edit("> pwd", keywords: model.keywords)
@@ -1000,12 +968,10 @@ enum SettingsRegression {
                     print("Plugin native snapshots passed: \(Bundle.main.preferredLocalizations)")
                     exit(0)
                 }
-                _ = try model.gateway.register(name: "Settings layout fixture")
                 for appearance in ["light", "dark"] {
                     model.preferences.appearance = appearance
                     let pages: [SettingsPage] = CommandLine.arguments.contains("--hotkeys-only")
-                        ? [.hotkey] : CommandLine.arguments.contains("--sources-only")
-                        ? [.mcp] : CommandLine.arguments.contains("--navigation-settings")
+                        ? [.hotkey] : CommandLine.arguments.contains("--navigation-settings")
                         ? [.general, .search, .clipboard] : SettingsPage.allCases
                     for page in pages {
                         let tab = page.rawValue
@@ -1040,17 +1006,12 @@ enum SettingsRegression {
                             try await Task.sleep(for: .milliseconds(50))
                             precondition(model.preferences.folderBackspaceBehavior == .parent)
                         }
-                        if page == .mcp {
-                            let router = model.settingsRouter
-                            precondition(router.mcpPath.isEmpty && router.activePageTitle == SettingsTab.mcp.title)
-                            try await assertMCPCapabilityLayout(in: split.splitViewItems[1].viewController.view, chrome: model.chromeEnabled)
-                        }
                         guard let view = window.contentView,
                               let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { fatalError("missing settings view") }
                         view.cacheDisplay(in: view.bounds, to: bitmap)
                         guard let png = bitmap.representation(using: .png, properties: [:]) else { fatalError("missing settings snapshot") }
                         try png.write(to: URL(filePath: "build/settings-\(appearance)-\(tab).png"))
-                        if page == .mcp || page == .hotkey {
+                        if page == .hotkey {
                             guard let scroll = findScrollView(in: split.splitViewItems[1].viewController.view),
                                   let document = scroll.documentView else {
                                 fatalError("missing settings scroll view")
@@ -1135,12 +1096,11 @@ enum SettingsRegression {
     private static func assertPermissionArtwork() {
         let requests: [SystemPermission: LauncherArtworkRequest] = [
             .calendar: .application(bundleID: "com.apple.iCal"),
-            .reminders: .application(bundleID: "com.apple.reminders"),
             .contacts: .application(bundleID: "com.apple.AddressBook"),
-            .screenRecording: .systemSetting(.privacyScreenRecording),
-            .accessibility: .systemSetting(.privacyAccessibility),
-            .automation: .systemSetting(.privacyAutomation),
-            .fullDiskAccess: .systemSetting(.privacyFullDiskAccess),
+            .screenRecording: .systemIcon("com.apple.graphic-icon.screen-recording"),
+            .accessibility: .systemIcon("com.apple.settings.PrivacySecurity.extension.privacy-accessibility"),
+            .automation: .systemIcon("com.apple.graphic-icon.automation"),
+            .fullDiskAccess: .systemIcon("com.apple.settings.PrivacySecurity.extension.privacy-allfiles"),
         ]
         precondition(Set(requests.keys) == Set(PermissionSettingsModel.permissions))
         for (permission, request) in requests {
@@ -1541,8 +1501,6 @@ enum SettingsRegression {
                 precondition(launcher.isClipboardScope && launcher.inputText == "report")
             }
         }
-        precondition(NSLocalizedString("撤销", comment: "") != NSLocalizedString("撤销 MCP 授权", comment: "") ||
-                     Bundle.main.preferredLocalizations.first != "en", "Revoke must not reuse the edit-menu Undo translation")
         print("Command resets preserved shared keywords, selection and storage")
     }
 
@@ -1731,16 +1689,11 @@ enum SettingsRegression {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let app = try AppModel(root: root)
-        app.preferences.systemSettingsEnabled = true
-        let groups = SystemSettingCatalog.grouped()
-        let first = groups.first!.panes.first!.id.rawValue
-        let last = groups.last!.panes.last!.id.rawValue
-        app.preferences.systemSettingAliases = [first: "start", last: "end"]
         app.preferences.quicklinks = (0..<40).map {
             Quicklink(name: "Link \($0)", template: "https://example.com/\($0)", keyword: "link\($0)")
         }
         app.preferences.settingsPageAliases = [SettingsTab.general.rawValue: "general"]
-        app.settingsRouter.selectedTab = .systemSettings
+        app.settingsRouter.selectedTab = .settingsPages
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: SettingsMetrics.detailMinimumWidth, height: 580),
                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         let host = NSHostingView(rootView: SettingsView(app: app))
@@ -1767,8 +1720,8 @@ enum SettingsRegression {
             preconditionFailure("Failed to reveal command \(keyword)")
         }
 
-        for (tab, keyword) in [(SettingsTab.systemSettings, "start"), (.settingsPages, "general"),
-                               (.commands, "prev"), (.builtIn, "go"), (.quicklinks, "link0")] {
+        for (tab, keyword) in [(SettingsTab.settingsPages, "general"), (.commands, "link"), (.builtIn, "go"),
+                               (.quicklinks, "link0")] {
             // SwiftUI can retain the outgoing highlighted card until the next display pass.
             let outgoing = recorders()
             app.settingsRouter.selectTab(tab)
@@ -1780,16 +1733,6 @@ enum SettingsRegression {
             let count = recorders().subtracting(outgoing).count
             precondition(count > 0)
             switch tab {
-            case .systemSettings:
-                let keyword = app.commandKeyword(PanelCommand.systemSettings.id)
-                let fields = descendants(host).compactMap { $0 as? NSTextField }
-                precondition(fields.filter { $0.isEditable && $0.stringValue == keyword }.count == 1,
-                             "Expected one System Settings panel command")
-                precondition(count < SystemSettingCatalog.all.count)
-                for (id, alias) in [(last, "end"), (first, "start"), (last, "end")] {
-                    app.settingsRouter.triggerHighlight("sys-setting-" + id)
-                    try await waitForRow(alias)
-                }
             case .builtIn:
                 let command = KeywordCommand.builtIn.last!
                 app.settingsRouter.navigate(to: .commands(tab: .builtIn, editCommandID: command.keyword))
@@ -1943,7 +1886,7 @@ enum SettingsRegression {
         precondition(!launcher.isTabScope)
         launcher.enterBrowserSearch("tabs", query: "example")
         precondition(launcher.isTabScope && launcher.inputText == "example")
-        for slot in [GlobalHotKeySlot.windowSearch, .clipboard] {
+        for slot in [GlobalHotKeySlot.clipboard] {
             let id = slot.commandID!
             let previous = slot.shortcut(in: app.preferences)
             let saved = try app.commandCoordinator.saveLauncherKeyword(" ", for: id).get()
@@ -2047,19 +1990,13 @@ enum SettingsRegression {
         let original = app.preferences
         defer { app.preferences = original }
         app.preferences.hotKeyLabel = "⌘ Space"
-        app.preferences.windowRooms = [
-            WindowRoom(name: "Short", hotKey: .init(code: 122, modifiers: 0, label: "F1")),
-            WindowRoom(name: "Empty"),
-            WindowRoom(name: "Long", hotKey: .init(code: 49, modifiers: 7680, label: "⌃⌥⇧⌘ Space"))
-        ]
         func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
         let size = NSSize(width: SettingsMetrics.detailMinimumWidth, height: 640)
         let trailingEdge = size.width - SettingsMetrics.contentHorizontalPadding - SettingsMetrics.rowHorizontalPadding
         for scheme in [ColorScheme.light, .dark] {
             let pages = [
                 ("general", AnyView(GeneralSettingsView(app: app).toggleStyle(.settingsSwitch)), 1),
-                ("terminal", AnyView(TerminalExtensionSettingsView(app: app)), 1),
-                ("rooms", AnyView(WindowRoomsSubpage(app: app, onBack: {})), 3)
+                ("terminal", AnyView(TerminalExtensionSettingsView(app: app)), 1)
             ]
             for (name, page, count) in pages {
                 let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: .borderless,
@@ -2077,29 +2014,12 @@ enum SettingsRegression {
                 try bitmap.representation(using: .png, properties: [:])!.write(
                     to: URL(filePath: "build/trailing-shortcut-\(name)-\(scheme).png"))
                 let views = descendants(host)
-                if name == "rooms" {
-                    let keywords = views.compactMap { $0 as? NSTextField }.filter {
-                        $0.isEditable && $0.bounds.width <= SettingsMetrics.aliasInputWidth
-                    }
-                    let starts = keywords.map { $0.convert($0.bounds, to: host).minX }
-                    precondition(starts.count == count && starts.allSatisfy { abs($0 - starts[0]) <= 1 },
-                                 "Room shortcuts must not displace keyword fields: \(starts)")
-                }
                 let recorders = views.compactMap { $0 as? HotKeyRecorderField }
                 precondition(recorders.count == count)
                 for recorder in recorders {
                     let frame = recorder.convert(recorder.bounds, to: host)
-                    if name == "rooms" {
-                        let menus = views.compactMap { $0 as? SettingsMoreMenuAnchorView }
-                        precondition(menus.contains {
-                            let menu = $0.convert($0.bounds, to: host)
-                            return abs(menu.midY - frame.midY) <= 1 && menu.minX > frame.maxX &&
-                                $0.itemTitles == [L10n.text("编辑"), L10n.text("删除")]
-                        })
-                    } else {
-                        precondition(abs(frame.maxX - SettingsMetrics.hotkeyHorizontalPadding - trailingEdge) <= 1,
-                                     "Unexpected trailing space on \(name): \(frame)")
-                    }
+                    precondition(abs(frame.maxX - SettingsMetrics.hotkeyHorizontalPadding - trailingEdge) <= 1,
+                                 "Unexpected trailing space on \(name): \(frame)")
                     recorder.onVisualStateChange?(true, false)
                     try await Task.sleep(for: .milliseconds(40))
                     host.layoutSubtreeIfNeeded()
@@ -2128,32 +2048,28 @@ enum SettingsRegression {
     }
 
     private static func assertCommandPages(_ app: AppModel) async throws {
-        app.preferences.notepadEnabled = true
-        app.preferences.windowManagementEnabled = true
-        app.preferences.systemActionsEnabled = true
-        app.preferences.systemSettingsEnabled = true
         func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
         app.preferences.quicklinks = [
             Quicklink(name: "Gemini", template: "https://gemini.google.com/app", keyword: "gm"),
             Quicklink(name: "Search", template: "asky://search?q=" + String(repeating: "long", count: 80), keyword: "ex")
         ]
         let pages: [(SettingsTab, [String])] = [
-            (.general, []), (.clipboard, ["cb"]), (.windows, ["wm", "sw"]), (.systemActions, ["sa"]),
-            (.commands, ["prev", "next", "link", "menu", "cal", "caln", "cals"]),
+            (.general, []), (.clipboard, ["cb"]),
+            (.commands, ["link", "menu", "cal", "caln", "cals"]),
             (.calendar, ["cal", "caln", "cals"]),
             (.colorPicker, ["co", "coh"]), (.chrome, ["bm", "st", LauncherInputState.browserHistoryKeyword]), (.snippets, ["sn", "snc", "snm"]),
-            (.notepad, ["note", "nc", "ns"]), (.quicklinks, ["ql", "qlc", "gm", "ex"]),
+            (.quicklinks, ["ql", "qlc", "gm", "ex"]),
             (.contacts, ["contact", "newcontact", "contacts"]),
             (.calculator, ["math", "unit", "fx", "calc"]),
-            (.shortcuts, ["sw", "cb", "menu", "math", "unit", "fx", "calc", "co", "coh", "bm", "st", LauncherInputState.browserHistoryKeyword]
+            (.shortcuts, ["cb", "menu", "math", "unit", "fx", "calc", "co", "coh", "bm", "st", LauncherInputState.browserHistoryKeyword]
                 + BuiltInSearchFeature.screenshot.commandIDs.map { app.commandKeyword($0) }
-                + ([PanelCommand.systemSettings] + PanelCommand.featurePanels + PanelCommand.calendarCommands).map { app.commandKeyword($0.id) })
+                + (PanelCommand.featurePanels + PanelCommand.calendarCommands).map { app.commandKeyword($0.id) })
         ]
         for scheme in [ColorScheme.light, .dark] {
             for (tab, keywords) in pages {
                 let height: CGFloat = switch tab {
                 case .chrome: 950
-                case .shortcuts, .systemActions: 1000
+                case .shortcuts: 1000
                 default: 680
                 }
                 let size = NSSize(width: SettingsMetrics.detailMinimumWidth, height: height)
@@ -2177,11 +2093,8 @@ enum SettingsRegression {
                 let views = descendants(host)
                 let fields = views.compactMap { $0 as? NSTextField }.filter(\.isEditable)
                 let recorders = views.compactMap { $0 as? HotKeyRecorderField }
-                let actionAliases = fields.filter {
-                    tab == .systemActions && $0.stringValue.isEmpty && $0.bounds.width <= SettingsMetrics.aliasInputWidth
-                }
                 let standalone = tab == .shortcuts ? 1 : (tab == .general ? 1 : 0)
-                let expected = keywords.count + standalone + actionAliases.count
+                let expected = keywords.count + standalone
                 precondition(recorders.count == expected,
                              "Expected \(expected) recorders on \(name), found \(recorders.count)")
                 let contentTop = SettingsPageLayout.headerHeight + SettingsMetrics.contentTopSpacing
@@ -2223,8 +2136,8 @@ enum SettingsRegression {
                     let menu = views.compactMap { $0 as? SettingsMoreMenuAnchorView }.first(where: aligned)
                     precondition(recorder.bounds.width > 0 && recorder.allowsDoubleTapModifier && !recorder.allowsPlainKey)
                     precondition(rect.maxX < recorder.convert(recorder.bounds, to: host).minX)
-                    let hasDefault = ["cb", "sw"].contains(keyword)
-                    let action = hasDefault ? L10n.text("恢复默认快捷键") : L10n.text("清除快捷键", table: .windowManagement)
+                    let hasDefault = keyword == "cb"
+                    let action = hasDefault ? L10n.text("恢复默认快捷键") : L10n.text("清除快捷键")
                     if tab == .quicklinks && ["gm", "ex"].contains(keyword) {
                         guard let menu else { fatalError("Missing Quicklink menu for \(keyword)") }
                         precondition(menu.itemTitles == [L10n.text("编辑"), L10n.text("删除")])
@@ -2248,7 +2161,6 @@ enum SettingsRegression {
                         precondition(menu == nil, "Unexpected menu for \(keyword) on \(name)")
                     }
                     precondition(recorder.onClear != nil)
-                    if keyword == "sw" { precondition(recorder.label == app.preferences.windowSearchHotKey.label) }
                     if keyword == "cb" {
                         app.onClipboardHotKeyChange = { _, _ in true }
                         precondition(recorder.label == app.preferences.clipboardHotKey.label)
@@ -2267,7 +2179,7 @@ enum SettingsRegression {
                             precondition(app.preferences.clipboardHotKey == GlobalHotKeySlot.clipboard.defaultShortcut)
                         }
                     }
-                    if ["co", "prev", "next", "st", "bm", "link", "go", "ql", "qlc"].contains(keyword) {
+                    if ["co", "st", "bm", "link", "go", "ql", "qlc"].contains(keyword) {
                         let id = AppModel.searchCommands.first { $0.2 == keyword }?.0 ?? keyword
                         app.onPanelHotKeyChange = { panel, _, _ in panel.id == id }
                         precondition(recorder.apply(20, 6656, "⌃⌥⇧ 3") == .accepted)
@@ -2303,35 +2215,6 @@ enum SettingsRegression {
         app.preferences.aliases = [LauncherAlias(alias: "fig", kind: "app", target: path)]
         app.preferences.setApplicationHotKey(.init(code: 3, modifiers: 4608, label: "⌃⇧ F"), forPath: path)
         func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
-
-        // A bound shortcut must not add a menu, even on an action with its own settings.
-        struct ActionRows: View {
-            let app: AppModel
-            @FocusState private var focus: SystemActionID?
-            var body: some View {
-                VStack {
-                    ForEach([SystemActionID.darkMode, .volumeUp], id: \.self) { id in
-                        SystemActionSettingsRow(app: app, action: SystemActionCatalog.action(for: id),
-                                                featureEnabled: true, aliasFocus: $focus, onConfigure: {})
-                    }
-                }
-            }
-        }
-        app.preferences.systemActionHotKeys = [
-            SystemActionID.darkMode.rawValue: .init(code: 2, modifiers: 4608, label: "⌃⇧ D"),
-            SystemActionID.volumeUp.rawValue: .init(code: 9, modifiers: 4608, label: "⌃⇧ V")
-        ]
-        let rows = NSHostingView(rootView: ActionRows(app: app).frame(width: 580, height: 120))
-        let panel = NSWindow(contentRect: NSRect(origin: .zero, size: rows.fittingSize), styleMask: .borderless,
-                             backing: .buffered, defer: false)
-        panel.contentView = rows
-        try await Task.sleep(for: .milliseconds(120))
-        rows.layoutSubtreeIfNeeded()
-        precondition(!panel.isVisible && !NSApp.isActive)
-        let actionMenus = descendants(rows).compactMap { $0 as? SettingsMoreMenuAnchorView }
-        precondition(actionMenus.isEmpty)
-        let actionRecorders = descendants(rows).compactMap { $0 as? HotKeyRecorderField }
-        precondition(actionRecorders.count == 2 && actionRecorders.allSatisfy { !$0.label.isEmpty && $0.onClear != nil })
 
         let inset = SettingsMetrics.contentHorizontalPadding + SettingsMetrics.rowHorizontalPadding
         // A non-overlay scrollbar must not move the right edge of rows on longer pages.
@@ -2458,14 +2341,14 @@ enum SettingsRegression {
             }
         }
         try await checkOpen()
-        guard let keyword = fields(in: content).first(where: { $0.stringValue == "prev" }) else {
+        guard let keyword = fields(in: content).first(where: { $0.stringValue == "link" }) else {
             preconditionFailure("Missing first command keyword")
         }
         // Reopen as soon as the button returns, while the outgoing field can still be mounted.
         openSearch = nil
         precondition(window.makeFirstResponder(keyword))
         try await checkOpen()
-        precondition(keyword.currentEditor() == nil && keyword.stringValue == "prev")
+        precondition(keyword.currentEditor() == nil && keyword.stringValue == "link")
         precondition(!window.isVisible && !window.isKeyWindow && !NSApp.isActive)
         print("Offscreen command search focus passed")
     }
@@ -2563,32 +2446,6 @@ enum SettingsRegression {
         precondition(!(window.firstResponder is NSTextView), "outside click must end editing")
         precondition(second.stringValue == original, "ending editing must preserve the value")
         print("Settings inputs: inside click, input switching, outside blur and value preservation passed")
-    }
-
-    private static func assertMCPCapabilityLayout(in view: NSView, chrome: Bool) async throws {
-        // The root page and the Asky MCP subpage remain mounted during navigation.
-        func labels(in view: NSView) -> [NSView] {
-            if view.identifier?.rawValue.hasPrefix("asky-mcp-source-") == true { return [view] }
-            return view.subviews.flatMap(labels)
-        }
-        view.layoutSubtreeIfNeeded()
-        func scrollers(in view: NSView) -> [NSScrollView] {
-            if let scroll = view as? NSScrollView { return [scroll] }
-            return view.subviews.flatMap(scrollers)
-        }
-        if let scroll = scrollers(in: view).last, let document = scroll.documentView {
-            scroll.contentView.scroll(to: NSPoint(x: 0, y: max(0, document.bounds.height - scroll.contentView.bounds.height)))
-            scroll.reflectScrolledClipView(scroll.contentView)
-            try await Task.sleep(for: .milliseconds(200))
-            view.layoutSubtreeIfNeeded()
-        }
-        let expected = ["calendar", "reminders", "notes", "contacts", "shortcuts", "messages"] + (chrome ? ["chrome"] : [])
-        let controls = labels(in: view)
-        let identifiers = Set(controls.compactMap { $0.identifier?.rawValue })
-        guard Set(expected.map { "asky-mcp-source-" + $0 }).isSubset(of: identifiers),
-              controls.allSatisfy({ $0.bounds.height <= 32 && $0.bounds.width > 40 }) else {
-            fatalError("MCP capability labels disappeared or expanded vertically")
-        }
     }
 
     private static func findScrollView(in view: NSView) -> NSScrollView? {
@@ -2695,7 +2552,7 @@ enum SettingsRegression {
                     Toggle("", isOn: .constant(true)).toggleStyle(.settingsSwitch(showsLabel: false))
                     Toggle("", isOn: .constant(true)).toggleStyle(SettingsCheckboxStyle())
                         .background(ChatFormControlMarker(id: "settings-checkbox"))
-                    SettingsCheckbox(title: "MCP", isOn: .constant(true))
+                    SettingsCheckbox(title: "Option", isOn: .constant(true))
                     SettingsButton("取消") {}
                     SettingsButton("保存", isProminent: true) {}
                         .background(ChatFormControlMarker(id: "settings-save"))
@@ -2857,160 +2714,6 @@ enum SettingsRegression {
         precondition(cancel.tag == NSApplication.ModalResponse.alertSecondButtonReturn.rawValue)
     }
 
-    private static func assertMCPClientPicker(_ model: AppModel) async throws -> (MCPClientDraft, MCPInstance) {
-        let panel = MCPConnectClientDialog.makeApplicationPanel()
-        precondition(!panel.isVisible && panel.directoryURL?.path == "/Applications")
-        precondition(panel.canChooseFiles && !panel.canChooseDirectories && !panel.allowsMultipleSelection)
-        precondition(!panel.treatsFilePackagesAsDirectories)
-        precondition(panel.allowedContentTypes == [.applicationBundle, .application, .unixExecutable])
-
-        var draft = MCPClientDraft(name: "  cli-agent  ")
-        let cli = draft.instance(allowWrite: false, sources: [])
-        precondition(cli.name == "cli-agent" && cli.appPath == nil && cli.bundleIdentifier == nil && cli.readOnly)
-        draft.name = " "
-        draft.select(URL(filePath: "/usr/bin/true"))
-        precondition(draft.name == "true" && draft.application?.bundleIdentifier == nil)
-        draft.select(URL(filePath: "/Applications/Windsurf.app"))
-        precondition(draft.name == "Windsurf")
-        draft.name = "asky-windsurf"
-        let appURL = URL(filePath: ProcessInfo.processInfo.environment["ASKY_MCP_SNAPSHOT_APP"] ?? "/System/Applications/TextEdit.app")
-        draft.select(appURL)
-        guard let selected = draft.application, let id = selected.bundleIdentifier else { fatalError("Missing app metadata") }
-        precondition(draft.name == "asky-windsurf" && !selected.displayName.lowercased().hasSuffix(".app"))
-        precondition(id == Bundle(url: appURL)?.bundleIdentifier)
-        let missing = "/missing-\(UUID()).app"
-        let moved = await MCPClientArtwork(path: missing, bundleIdentifier: id).load()
-        let unavailable = await MCPClientArtwork(path: missing, bundleIdentifier: nil).load()
-        precondition(moved?.icon != nil && unavailable?.icon == nil)
-
-        // Register against the isolated store without starting an MCP server or writing client files.
-        let settings = MCPSettingsView(app: model)
-        let (first, oldCredential) = try settings.registerClient(draft.instance(allowWrite: false, sources: []), replacing: [])
-        let (_, credential) = try settings.registerClient(first, replacing: [first])
-        precondition(model.gateway.authenticate(oldCredential) == nil)
-        guard let saved = model.gateway.authenticate(credential) else { fatalError("Missing reissued client") }
-        precondition(saved.name == "asky-windsurf" && saved.appPath == appURL.path && saved.bundleIdentifier == id)
-        precondition(saved.readOnly && saved.enabled)
-        return (draft, saved)
-    }
-
-    private static func assertMCPDialogs(_ model: AppModel, in window: NSWindow) async throws {
-        func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
-        func mount(_ content: some View) async throws -> NSView {
-            let host = NSHostingView(rootView: content)
-            // Remove the previous fixture before resizing so its fixed height cannot constrain the next one.
-            window.contentView = nil
-            window.setContentSize(host.fittingSize)
-            window.contentView = host
-            try await Task.sleep(for: .milliseconds(100))
-            host.layoutSubtreeIfNeeded()
-            precondition(!window.isVisible)
-            return host
-        }
-        let scheme: ColorScheme = window.appearance?.name == .darkAqua ? .dark : .light
-        func render(_ view: NSView) -> NSBitmapImageRep {
-            let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width * 2),
-                pixelsHigh: Int(view.bounds.height * 2), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
-                isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
-            bitmap.size = view.bounds.size
-            view.cacheDisplay(in: view.bounds, to: bitmap)
-            return bitmap
-        }
-        func snapshot(_ view: NSView, _ name: String) throws {
-            guard CommandLine.arguments.contains("--snapshots") else { return }
-            try render(view).representation(using: .png, properties: [:])!.write(
-                to: URL(filePath: "build/mcp-\(name)-\(scheme).png"))
-        }
-        func checkTabs(_ content: some View, sequence: [Int], customSnapshot: String? = nil) async throws {
-            let host = try await mount(content)
-            let size = host.fittingSize
-            for index in sequence {
-                guard let tabs = descendants(host).compactMap({ $0 as? SettingsSolidSegmentedControlView }).first else {
-                    fatalError("Missing MCP dialog tabs")
-                }
-                tabs.selectSegment(index)
-                try await Task.sleep(for: .milliseconds(100))
-                host.layoutSubtreeIfNeeded()
-                precondition(tabs.selectedIndex == index && host.fittingSize == size, "MCP dialog resized on tab change")
-                if index == 1, let customSnapshot { try snapshot(host, customSnapshot) }
-            }
-        }
-
-        let (draft, saved) = try await assertMCPClientPicker(model)
-        defer { try? MCPInstanceStore(model.store).delete(saved.id) }
-        for (initial, snapshotName) in [(MCPClientDraft(), "dialog-empty"), (draft, "dialog-selected-renamed")] {
-            try await checkTabs(MCPConnectClientDialog(
-                app: model, connectedNames: [], onConnectPreset: { _ in fatalError() },
-                onConnectCustom: { _, _ in fatalError() }, close: {}, draft: initial
-            ).environment(\.colorScheme, scheme), sequence: [1, 0], customSnapshot: snapshotName)
-        }
-        if CommandLine.arguments.contains("--snapshots") {
-            let list = try await mount(SettingsForm {
-                Section(NSLocalizedString("已连接的应用", comment: "")) {
-                    SettingsListAddRow(NSLocalizedString("连接应用", comment: "")) {}
-                    MCPConnectedAppRow(instance: saved, onInspect: {}, onToggleReadOnly: {}, onReconnect: nil,
-                                       onReissue: {}, onDisconnect: {})
-                }
-            }
-            .frame(width: SettingsMetrics.detailMinimumWidth, height: 192)
-            .background(SolidWindowPalette.settingsWindowBackground(scheme))
-            .environment(\.colorScheme, scheme))
-            try snapshot(list, "connected-list-app-icon")
-        }
-        // Only presets can rewrite a client config. The extra action occupies one row and one hairline.
-        func detail(_ instance: MCPInstance, height: CGFloat) async throws -> NSView {
-            try await mount(MCPConnectedAppDetailDialog(
-                app: model, instance: instance, capabilities: [.notepad, .snippets, .quicklinks], credential: nil,
-                allowWrite: .constant(false), onRewrite: {}, onReissue: {}, onDisconnect: {}, close: {},
-                availableHeight: height
-            ).environment(\.colorScheme, scheme).environment(\.displayScale, 2))
-        }
-        let cursor = MCPInstance(name: "Cursor", enabled: true)
-        for (instance, count, name) in [(cursor, 3, "preset"), (saved, 2, "custom")] {
-            let view = try await detail(instance, height: SettingsMetrics.windowInitialSize.height)
-            try snapshot(view, "detail-\(name)")
-            precondition(abs(view.bounds.height - view.fittingSize.height) <= 1,
-                         "MCP \(name) first layout \(view.bounds.size), expected \(view.fittingSize)")
-            // Subtitles wrap by language and alias. Measure from the inset hairlines, not the dialog height.
-            let bitmap = render(view)
-            let inset = Int((20 + SettingsMetrics.rowHorizontalPadding) * 2)
-            let dividers = (0..<bitmap.pixelsHigh).filter { y in
-                let line = bitmap.colorAt(x: inset + 2, y: y)!
-                return line != bitmap.colorAt(x: 32, y: y)
-                    && line == bitmap.colorAt(x: bitmap.pixelsWide / 2, y: y)
-                    && line == bitmap.colorAt(x: bitmap.pixelsWide - inset - 2, y: y)
-                    && abs(line.redComponent - bitmap.colorAt(x: inset - 6, y: y)!.redComponent) > 0.02
-            }
-            precondition(dividers.count == count + 2, "Unexpected MCP action or example dividers: \(dividers)")
-            for y in dividers.prefix(count) {
-                let background = bitmap.colorAt(x: inset - 6, y: y)!
-                let end = y + 1 + Int(SettingsMetrics.singleLineRowHeight * 2)
-                precondition(bitmap.colorAt(x: inset - 6, y: end - 1) == background)
-                precondition(dividers.contains(end) || bitmap.colorAt(x: inset - 6, y: end) != background)
-            }
-        }
-        let small = try await detail(cursor, height: SettingsMetrics.windowMinimumSize.height)
-        precondition(small.bounds.height < SettingsMetrics.windowMinimumSize.height)
-        precondition(descendants(small).contains {
-            guard let scroll = $0 as? NSScrollView, let document = scroll.documentView else { return false }
-            return document.bounds.height > scroll.contentSize.height
-        }, "MCP actions and examples must scroll in a short window")
-
-        for name in ["123", "OpenCode", "Codex"] {
-            let instance = MCPInstance(name: name, enabled: true)
-            let row = try await mount(MCPConnectedAppRow(
-                instance: instance, onInspect: {}, onToggleReadOnly: {}, onReconnect: nil,
-                onReissue: {}, onDisconnect: {}
-            ).frame(width: 440))
-            let menus = descendants(row).compactMap { $0 as? SettingsMoreMenuAnchorView }
-            precondition(menus.count == 1 && menus[0].itemTitles.first == NSLocalizedString("查看详情", comment: ""))
-            try await checkTabs(MCPConnectedAppDetailDialog(
-                app: model, instance: instance, capabilities: [], credential: "example-credential",
-                allowWrite: .constant(false), onRewrite: {}, onReissue: {}, onDisconnect: {}, close: {}
-            ), sequence: [1, 2, 0])
-        }
-    }
-
     /// Render the actual editor and confirmation without ordering a window on screen.
     private static func assertDialogSurfaces() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "Asky-dialogs-\(UUID())")
@@ -3028,7 +2731,6 @@ enum SettingsRegression {
 
         for scheme in [ColorScheme.light, .dark] {
             window.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
-            try await assertMCPDialogs(model, in: window)
             try await assertSolidButtons(in: window, scheme: scheme)
             let fill = NSColor(SolidWindowPalette.settingsDialogBackground(scheme)).usingColorSpace(.sRGB)!
             precondition(fill.alphaComponent == 1)
@@ -3398,7 +3100,7 @@ enum SettingsRegression {
 
     private static func assertSubpageStackTransitions(_ model: AppModel) async throws {
         model.preferences.appearance = "dark"
-        model.settingsTab = SettingsPage.windows.rawValue
+        model.settingsTab = SettingsPage.search.rawValue
         let window = SettingsWindow.make(app: model)
         let presentation = WindowPresentation()
         presentation.show(window)
@@ -3434,20 +3136,20 @@ enum SettingsRegression {
         }
 
         let suffix = " — \(NSLocalizedString("Asky 设置", comment: ""))"
-        precondition(window.title == "\(SettingsPage.windows.title)\(suffix)",
+        precondition(window.title == "\(SettingsPage.search.title)\(suffix)",
                      "Level 1 title mismatch: \(window.title)")
 
         let detailOriginX: CGFloat = SettingsMetrics.sidebarWidth
-        model.settingsRouter.extensionPath = [.windowRooms]
+        model.settingsRouter.extensionPath = [.searchIncludedFolders]
         try await Task.sleep(for: .milliseconds(350))
-        precondition(window.title == "\(NSLocalizedString("多窗口场景", comment: ""))\(suffix)",
+        precondition(window.title == "\(L10n.text("包含的文件夹"))\(suffix)",
                      "Level 2 title mismatch: \(window.title)")
         try capture("l2-settled")
 
         // Level 2 -> Level 1 (back button)
         clickWindowPoint(x: detailOriginX + 29, yFromTop: 26)
         try await Task.sleep(for: .milliseconds(350))
-        precondition(window.title == "\(SettingsPage.windows.title)\(suffix)",
+        precondition(window.title == "\(SettingsPage.search.title)\(suffix)",
                      "Pop to Level 1 title mismatch: \(window.title)")
 
         print("Settings multi-level subpage stack transitions regression passed")
@@ -3459,17 +3161,12 @@ enum SettingsRegression {
         let coordinator = model.shortcutCoordinator
         let key = LauncherActionShortcut(code: 106, modifiers: 6912, label: "⌃⌥⇧⌘ F16")
         let page = SettingsTab.shortcuts.rawValue
-        let pane = SystemSettingID.trackpad.rawValue
         let path = "/Applications/Hidden.app"
         var p = SettingsPreferences()
-        p.systemSettingsEnabled = true
-        p.windowManagementEnabled = true
         p.pluginHotKeys["missing/main"] = key
         p.snippetHotKeys["missing"] = key
         p.hiddenApplicationPaths.insert(path)
         p.applicationHotKeys[path] = key
-        p.systemSettingHotKeys[pane] = key
-        p.disabledSystemSettings.insert(pane)
         p.settingsPageHotKeys[page] = key
         p.disabledSettingsPageCommands.insert(page)
         p.settingsPageHotKeys[SettingsTab.chrome.rawValue] = key
@@ -3491,17 +3188,7 @@ enum SettingsRegression {
                                                    label: key.label) == .rejected(conflict))
         precondition(model.preferences.pluginHotKeys["missing/new"] == nil)
         model.preferences.disabledSettingsPageCommands.insert(page)
-        model.preferences.disabledSystemSettings.remove(pane)
-        precondition(bindings()[.systemSetting(.trackpad)] == key)
-        model.preferences.systemSettingsEnabled = false
         precondition(!bindings().values.contains(key))
-        let spec = WindowShortcutPreset.rectangle.bindings[.leftHalf]!
-        model.preferences.pluginHotKeys["missing/main"] = .init(code: spec.code, modifiers: spec.modifiers, label: spec.label)
-        let plan = coordinator.windowPresetPlan(.rectangle)
-        precondition(plan.assignments[.leftHalf] != nil)
-        model.preferences.menuSearchHotKey = .init(code: spec.code, modifiers: spec.modifiers, label: spec.label)
-        precondition(!coordinator.applyWindowPreset(.rectangle, confirming: plan))
-        precondition(coordinator.windowPresetPlan(.rectangle).skipped.contains(.leftHalf))
     }
 
     private static func assertSharedKeywords(_ model: AppModel) throws {
@@ -3545,11 +3232,8 @@ enum SettingsRegression {
         let saved = model.preferences
         defer { model.preferences = saved }
         let commands = model.commandCoordinator
-        let owners: [KeywordOwner] = [
-            .windowCommand(WindowTilingCommandID.leftHalf.rawValue), .systemAction(SystemActionID.darkMode.rawValue),
-            .systemSetting(SystemSettingID.trackpad.rawValue), .settingsPage(SettingsTab.general.rawValue)
-        ]
-        let others: [KeywordOwner] = [.launcher("link"), .terminal, .room(UUID()), .alias(UUID()),
+        let owners: [KeywordOwner] = [.settingsPage(SettingsTab.general.rawValue), .settingsPage(SettingsTab.shortcuts.rawValue)]
+        let others: [KeywordOwner] = [.launcher("link"), .terminal, .alias(UUID()),
                                       .quicklink(UUID()), .plugin("demo/main"), .snippet(nil)]
         for owner in owners {
             precondition(commands.saveAlias("UniqueTest", for: owner) == .success("UniqueTest"))
@@ -3560,15 +3244,9 @@ enum SettingsRegression {
             precondition(commands.saveAlias("", for: owner) == .success(""))
         }
         precondition(commands.aliasProblem("two words", excludingAliasID: UUID()) == L10n.text("别名不能包含空格"))
-        let panel = PanelCommand.systemSettings
-        precondition(SettingsSearchIndex.search(panel.localizedTitle, app: model).contains {
-            $0.id == panel.highlightID && $0.destination == .extensionModule(.systemSettings, highlightID: panel.highlightID)
-        })
         precondition(SettingsSearchIndex.search("clipboard", app: model).filter {
             $0.destination == model.searchCommandDestination("clipboard")
         }.count == 1)
-        let labels = Set(MCPSettingsView.sourceLabels.map { $0.0 })
-        precondition(labels.isSuperset(of: MCPSettingsView.exposableSources))
     }
 
     private static func assertModuleTitleCollapse(_ model: AppModel) async throws {
@@ -3731,7 +3409,7 @@ enum SettingsRegression {
         let root = FileManager.default.temporaryDirectory.appending(path: "Asky-usage-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }
         let model = try AppModel(root: root)
-        precondition(SettingsSidebarGroup.system.tabs == [.mcp, .extensions, .usage, .backup, .about])
+        precondition(SettingsSidebarGroup.system.tabs == [.extensions, .usage, .backup, .about])
         precondition(SettingsSearchIndex.search("usage", app: model).contains { $0.destination == .tab(.usage) })
         precondition(SettingsPageCommands.allTabs.contains(.usage))
         assertModuleHeader(.usage)
@@ -3845,107 +3523,6 @@ enum SettingsRegression {
         }
     }
 
-    private static func assertMenuBarDialogSearch(_ model: AppModel) async throws {
-        let dialog = NSHostingView(rootView: SystemActionsMenuBarConfigDialog(app: model, close: {}))
-        let size = dialog.fittingSize
-        precondition(size.width == SettingsMetrics.dialogWidthStandard && size.height > 320)
-        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
-                              styleMask: .borderless, backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
-        window.contentView = dialog
-        dialog.layoutSubtreeIfNeeded()
-        func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
-        let prompt = L10n.text("搜索系统动作或别名", table: .systemActions)
-        guard let field = descendants(dialog).compactMap({ $0 as? NSTextField }).first(where: {
-            ($0.placeholderString ?? $0.placeholderAttributedString?.string) == prompt
-        }), window.makeFirstResponder(field), let editor = field.currentEditor() as? NSTextView else {
-            preconditionFailure("Missing menu bar dialog search editor")
-        }
-        let initialFieldWidth = field.bounds.width
-        for (state, query) in [("match", "Dark Mode"), ("empty", "no-action-84729"), ("all", "")] {
-            editor.selectAll(nil)
-            if query.isEmpty {
-                editor.deleteBackward(nil)
-            } else {
-                editor.insertText(query, replacementRange: editor.selectedRange())
-            }
-            try await Task.sleep(for: .milliseconds(100))
-            dialog.layoutSubtreeIfNeeded()
-            precondition(!window.isVisible && !window.isKeyWindow && field.stringValue == query)
-            precondition((field.bounds.width < initialFieldWidth) == !query.isEmpty,
-                         "The clear button should take space only while searching")
-            precondition(dialog.fittingSize == size, "Menu bar dialog resized during search: \(state)")
-            let lists = descendants(dialog).compactMap { $0 as? NSScrollView }
-            precondition(lists.contains { $0.bounds.height == 320 } == (state != "empty"))
-            if CommandLine.arguments.contains("--snapshots") {
-                let bitmap = dialog.bitmapImageRepForCachingDisplay(in: dialog.bounds)!
-                dialog.cacheDisplay(in: dialog.bounds, to: bitmap)
-                try bitmap.representation(using: .png, properties: [:])!.write(
-                    to: URL(filePath: "build/settings-menubar-\(state).png"))
-            }
-        }
-    }
-
-    private static func assertMenuBarSwitchAnimationLifecycle() async throws {
-        let stateModel = SystemActionsMenuBarModel()
-        let clearDownloads = SystemActionCatalog.action(for: .clearDownloads)
-        let ejectDisks = SystemActionCatalog.action(for: .ejectDisks)
-        let darkMode = SystemActionCatalog.action(for: .darkMode)
-
-        // 1. One-shot action keeps Toggle identity intact across OFF -> ON -> OFF.
-        let initialRev = stateModel.syncRevision(for: .clearDownloads)
-        let startedAt = ContinuousClock.now
-        stateModel.beginExecution(.clearDownloads, optimisticTarget: true)
-        precondition(stateModel.isSwitchOn(for: clearDownloads),
-                     "One-shot menu bar action must optimistically flip ON immediately for native switch animation")
-        precondition(!stateModel.spinnerIDs.contains(.clearDownloads),
-                     "Fast actions must not immediately show a spinner and tear down the switch")
-        precondition(stateModel.syncRevision(for: .clearDownloads) == initialRev)
-
-        stateModel.markCompleted(
-            .clearDownloads,
-            startedAt: startedAt,
-            holdAfterFinish: .milliseconds(80),
-            minimumTotal: .milliseconds(120)
-        )
-        stateModel.finishBusy(.clearDownloads)
-        precondition(stateModel.isSwitchOn(for: clearDownloads),
-                     "Completed one-shot action must stay ON briefly before animating back OFF")
-        precondition(stateModel.syncRevision(for: .clearDownloads) == initialRev,
-                     "Completing a one-shot action must not recreate the Toggle view")
-
-        try await Task.sleep(for: .milliseconds(180))
-        precondition(!stateModel.isSwitchOn(for: clearDownloads),
-                     "Completed one-shot action must return to OFF after the hold interval")
-        precondition(stateModel.syncRevision(for: .clearDownloads) == initialRev,
-                     "Resetting a one-shot action to OFF must animate the existing Toggle without changing its id")
-
-        // 2. Immediate failure holds ON briefly so SwiftUI drives an animated ON -> OFF rollback.
-        let ejectRev = stateModel.syncRevision(for: .ejectDisks)
-        let ejectStart = ContinuousClock.now
-        stateModel.beginExecution(.ejectDisks, optimisticTarget: true)
-        stateModel.settlePendingTarget(.ejectDisks, startedAt: ejectStart, matchesTarget: false)
-        stateModel.finishBusy(.ejectDisks)
-        precondition(stateModel.isSwitchOn(for: ejectDisks),
-                     "Immediate failure must hold ON briefly so SwiftUI renders before rolling back")
-        try await Task.sleep(for: .milliseconds(280))
-        precondition(!stateModel.isSwitchOn(for: ejectDisks),
-                     "Failed action must smoothly roll back to OFF")
-        precondition(stateModel.syncRevision(for: .ejectDisks) == ejectRev)
-
-        // 3. Stateful toggle transitions smoothly without recreating the Toggle view.
-        let darkRev = stateModel.syncRevision(for: .darkMode)
-        let darkStart = ContinuousClock.now
-        stateModel.beginExecution(.darkMode, optimisticTarget: true)
-        precondition(stateModel.isSwitchOn(for: darkMode))
-        stateModel.states[.darkMode] = SystemActionState(enabled: true, available: true, known: true)
-        stateModel.settlePendingTarget(.darkMode, startedAt: darkStart, matchesTarget: true)
-        stateModel.finishBusy(.darkMode)
-        precondition(stateModel.isSwitchOn(for: darkMode))
-        precondition(stateModel.syncRevision(for: .darkMode) == darkRev)
-    }
-
     private static func assertSettingsZoom(_ window: NSWindow) {
         let available = NSRect(x: 0, y: 109, width: 1470, height: 814)
         let initialFrame = NSRect(x: 335, y: 169, width: 800, height: 720)
@@ -4009,157 +3586,8 @@ enum SettingsRegression {
         precondition(registeredExtensionIDs.count == SettingsExtensionID.allCases.count
                      && Set(registeredExtensionIDs) == Set(SettingsExtensionID.allCases),
                      "SettingsExtensionRegistry must register every SettingsExtensionID exactly once")
-        precondition(SettingsExtensionRegistry.routeTitle(for: .windowTilingCommands) == L10n.text("分屏指令与快捷键", table: .windowManagement),
+        precondition(SettingsExtensionRegistry.routeTitle(for: .searchIncludedFolders) == L10n.text("包含的文件夹"),
                      "Registry must resolve subpage route titles from domain descriptors")
-        precondition(L10n.text("深色模式", table: .systemActions) == "深色模式" || !L10n.text("深色模式", table: .systemActions).isEmpty,
-                     "SystemActions.strings table must resolve")
-        // System Actions menu bar icon, defaults, customization draft, popover geometry, and search index.
-        do {
-            let savedEnabled = model.preferences.systemActionsEnabled
-            let savedShowIcon = model.preferences.showSystemActionsMenuBarIcon
-            let savedItems = model.preferences.systemActionsMenuBarItems
-            defer {
-                model.preferences.systemActionsEnabled = savedEnabled
-                model.preferences.showSystemActionsMenuBarIcon = savedShowIcon
-                model.preferences.systemActionsMenuBarItems = savedItems
-                model.onSystemActionsMenuBarIconVisibilityChange = nil
-            }
-            var visibilityEvents: [Bool] = []
-            model.onSystemActionsMenuBarIconVisibilityChange = { visibilityEvents.append($0) }
-            model.preferences.systemActionsEnabled = true
-            model.preferences.showSystemActionsMenuBarIcon = false
-            visibilityEvents.removeAll()
-
-            precondition(!model.isSystemActionsMenuBarIconVisible,
-                         "System Actions menu bar icon must default to hidden")
-            model.preferences.showSystemActionsMenuBarIcon = true
-            precondition(model.isSystemActionsMenuBarIconVisible && visibilityEvents == [true],
-                         "Enabling showSystemActionsMenuBarIcon must emit visibility=true")
-            model.preferences.systemActionsEnabled = false
-            precondition(!model.isSystemActionsMenuBarIconVisible && visibilityEvents == [true, false],
-                         "Disabling systemActionsEnabled must hide the menu bar icon")
-            model.preferences.systemActionsEnabled = true
-            precondition(model.isSystemActionsMenuBarIconVisible && visibilityEvents == [true, false, true],
-                         "Re-enabling systemActionsEnabled must restore the menu bar icon")
-
-            model.preferences.systemActionsMenuBarItems = nil
-            precondition(model.preferences.resolvedSystemActionsMenuBarIDs == SettingsPreferences.defaultSystemActionsMenuBarIDs,
-                         "Unset systemActionsMenuBarItems must resolve to default 8 controls")
-            model.preferences.systemActionsMenuBarItems = [
-                SystemActionID.darkMode.rawValue,
-                SystemActionID.darkMode.rawValue,
-                SystemActionID.setVolume.rawValue,
-                "invalid-id",
-                SystemActionID.keepAwake.rawValue
-            ]
-            precondition(model.preferences.resolvedSystemActionsMenuBarIDs == [.darkMode, .keepAwake],
-                         "resolvedSystemActionsMenuBarIDs must deduplicate and filter invalid/inline-arg actions")
-            model.preferences.systemActionsMenuBarItems = []
-            precondition(model.preferences.resolvedSystemActionsMenuBarIDs.isEmpty,
-                         "Explicit empty systemActionsMenuBarItems must stay empty")
-
-            var draft = SystemActionsMenuBarDraft(preferences: model.preferences)
-            draft.resetToDefault()
-            precondition(draft.isDefault && draft.selectedIDs == SettingsPreferences.defaultSystemActionsMenuBarIDs)
-            draft.move(.hideDesktopIcons, to: .keepAwake)
-            precondition(draft.selectedIDs.prefix(3) == [.darkMode, .keepAwake, .hideDesktopIcons],
-                         "drag move forward must place dragged item at destination index")
-            draft.move(.hideDesktopIcons, to: .darkMode)
-            precondition(draft.selectedIDs.prefix(3) == [.hideDesktopIcons, .darkMode, .keepAwake],
-                         "drag move backward must place dragged item at destination index")
-            draft.setSelected(.lockScreen, true)
-            precondition(draft.contains(.lockScreen) && !draft.isDefault)
-            draft.apply(to: &model.preferences)
-            precondition(model.preferences.resolvedSystemActionsMenuBarIDs.contains(.lockScreen))
-            draft.resetToDefault()
-            draft.apply(to: &model.preferences)
-            precondition(model.preferences.systemActionsMenuBarItems == nil,
-                         "Applying default selection must store nil")
-
-            let encodedSA = try JSONEncoder().encode(model.preferences)
-            let decodedSA = try JSONDecoder().decode(SettingsPreferences.self, from: encodedSA)
-            precondition(decodedSA.showSystemActionsMenuBarIcon == model.preferences.showSystemActionsMenuBarIcon
-                         && decodedSA.systemActionsMenuBarItems == model.preferences.systemActionsMenuBarItems,
-                         "System Actions menu bar preferences must survive Codable round-trip")
-
-            precondition(SystemActionsMenuBarController.desiredHeight(forItemCount: 0)
-                         == SystemActionsMenuBarController.emptyStateHeight + SystemActionsMenuBarController.dividerHeight + SystemActionsMenuBarController.footerHeight)
-            precondition(SystemActionsMenuBarController.desiredHeight(forItemCount: 12)
-                         == SystemActionsMenuBarController.desiredHeight(forItemCount: SystemActionsMenuBarController.maxVisibleRows),
-                         "Popover height must cap at maxVisibleRows and scroll for larger lists")
-            let clamped = SystemActionsMenuBarController.panelFrame(
-                forAnchor: NSRect(x: 1420, y: 876, width: 24, height: 24),
-                visibleFrame: NSRect(x: 0, y: 0, width: 1440, height: 876),
-                desiredHeight: 400
-            )
-            precondition(clamped.maxX <= 1440 - SystemActionsMenuBarController.screenMargin + 0.5
-                         && clamped.minX >= SystemActionsMenuBarController.screenMargin - 0.5
-                         && clamped.width == SystemActionsMenuBarController.panelWidth,
-                         "Popover panelFrame must stay inside visible screen bounds")
-
-            precondition(SettingsSearchIndex.search("菜单栏", app: model).contains {
-                if case .extensionModule(.systemActions, let highlightID) = $0.destination {
-                    return highlightID == "system-actions-menubar-icon"
-                }
-                return false
-            }, "SettingsSearchIndex must find System Actions menu bar icon toggle")
-            precondition(SettingsSearchIndex.search("开关项", app: model).contains {
-                if case .extensionModule(.systemActions, let highlightID) = $0.destination {
-                    return highlightID == "system-actions-menubar-items"
-                }
-                return false
-            }, "SettingsSearchIndex must find System Actions menu bar customization row")
-
-            precondition(NSImage(named: "SystemActionsStatusIcon") != nil,
-                         "SystemActionsStatusIcon asset must load from Asset Catalog")
-
-            let popoverHost = NSHostingView(rootView: SystemActionsMenuBarView(
-                app: model,
-                stateModel: SystemActionsMenuBarModel(),
-                onTriggerAction: { _ in },
-                onOpenSettings: {},
-                onOpenAllActions: {}
-            ))
-            popoverHost.layoutSubtreeIfNeeded()
-            precondition(popoverHost.fittingSize.width > 0 && popoverHost.fittingSize.height > 0,
-                         "SystemActionsMenuBarView must lay out cleanly")
-
-            // Verify both Liquid Glass off (legacy frosted backdrop) and on (native glass) render a surface.
-            let savedLiquidGlass = SurfaceCompatibility.state.liquidGlassEnabled
-            defer { SurfaceCompatibility.state.liquidGlassEnabled = savedLiquidGlass }
-            let menuBarController = SystemActionsMenuBarController(
-                app: model,
-                statusItemProvider: { nil },
-                onOpenLauncherSystemActions: {}
-            )
-            SurfaceCompatibility.state.liquidGlassEnabled = false
-            let testPanel = menuBarController.preparePanelForTesting()
-            WindowSurface.reconcile(testPanel)
-            testPanel.contentView?.layoutSubtreeIfNeeded()
-            precondition(testPanel.contentView is LegacySurfaceContainerView,
-                         "SystemActionsPopoverPanel must use LegacySurfaceContainerView when Liquid Glass is off")
-            let reduceTransparency = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
-                || NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
-            if !reduceTransparency, let rootView = testPanel.contentView {
-                func containsBehindWindowEffect(_ view: NSView) -> Bool {
-                    if let effect = view as? NSVisualEffectView, effect.blendingMode == .behindWindow {
-                        return true
-                    }
-                    return view.subviews.contains(where: containsBehindWindowEffect)
-                }
-                precondition(containsBehindWindowEffect(rootView),
-                             "SystemActionsMenuBarView must draw a frosted NSVisualEffectView backdrop when Liquid Glass is off")
-            }
-            SurfaceCompatibility.state.liquidGlassEnabled = true
-            WindowSurface.reconcile(testPanel)
-            if #available(macOS 26, *), WindowSurface.usesNativeGlass {
-                precondition(testPanel.contentView is NSGlassEffectView,
-                             "SystemActionsPopoverPanel must switch to NSGlassEffectView when Liquid Glass is enabled")
-            }
-
-            try await assertMenuBarDialogSearch(model)
-            try await assertMenuBarSwitchAnimationLifecycle()
-        }
         precondition(L10n.text("新建片段", table: .snippets) == "新建片段" || !L10n.text("新建片段", table: .snippets).isEmpty,
                      "Snippets.strings table must resolve")
         precondition(L10n.text("添加快速链接", table: .commands) == "添加快速链接" || !L10n.text("添加快速链接", table: .commands).isEmpty,
@@ -4197,11 +3625,11 @@ enum SettingsRegression {
         }
         model.preferences.searchCommandHotKeys = originalKeys
         model.preferences.contactsEnabled = true
-        model.settingsTab = "windows"
-        precondition(router.selectedTab == .windows && router.extensionPath.isEmpty)
-        model.settingsTab = "mcp"
-        precondition(router.selectedTab == .mcp && router.mcpPath.isEmpty,
-                     "Legacy 'mcp' links must open the MCP page")
+        // Links to removed pages open General.
+        for removed in ["windows", "mcp", "notepad", "systemActions", "systemSettings"] {
+            model.settingsTab = removed
+            precondition(router.selectedTab == .general && router.extensionPath.isEmpty)
+        }
         model.settingsTab = "aliases"
         precondition(router.selectedTab == .apps && router.extensionPath.isEmpty && router.commandsTab == .app,
                      "Legacy 'aliases' links must open Apps")
@@ -4218,64 +3646,39 @@ enum SettingsRegression {
             navigation.navigate(to: .extensionModule(feature.module))
             precondition(navigation.selectedTab == feature.module.sidebarTab && navigation.extensionPath.isEmpty)
         }
-        precondition(SettingsExtensionRegistry.routeTitle(for: .windowRooms) == L10n.text("多窗口场景"))
-        let room = WindowRoom(name: "Writing")
-        model.preferences.upsertWindowRoom(room)
-        let windowItems = WindowManagementExtensionDescriptor().searchItems(app: model, hubBreadcrumb: "")
-        precondition(windowItems.contains {
-            $0.id == "windows-rooms" && $0.destination == .extensionPath([.module(.windows), .windowRooms])
-        })
-        let roomItem = windowItems.first { $0.id == "win-room-\(room.id.uuidString)" }!
-        navigation.navigate(to: roomItem.destination)
-        precondition(navigation.selectedTab == .windows && navigation.extensionPath == [.windowRooms])
-        precondition(navigation.highlightTargetID == "window-room-\(room.id.uuidString)")
-        model.preferences.removeWindowRoom(id: room.id)
-        navigation.navigate(to: .extensionPath([.module(.windows), .windowTilingCommands]))
-        precondition(navigation.selectedTab == .windows && navigation.extensionPath == [.windowTilingCommands])
+        navigation.navigate(to: .extensionPath([.module(.search), .searchIncludedFolders]))
+        precondition(navigation.selectedTab == .search && navigation.extensionPath == [.searchIncludedFolders])
         navigation.selectTab(.backup)
         precondition(navigation.selectedTab == .backup && navigation.extensionPath.isEmpty)
-        navigation.selectTab(.windows)
-        precondition(navigation.selectedTab == .windows && navigation.extensionPath.isEmpty)
-        navigation.navigate(to: .extensionPath([.module(.windows), .windowTilingCommands]))
-        precondition(navigation.selectedTab == .windows && navigation.extensionPath == [.windowTilingCommands])
+        navigation.selectTab(.search)
+        precondition(navigation.selectedTab == .search && navigation.extensionPath.isEmpty)
         precondition(SettingsSearchIndex.search("backup", app: model).contains {
             $0.destination == .tab(.backup, highlightID: "general-backup")
         })
 
         // 3. Global Settings Search (Chinese, English, Pinyin)
-        let windowResults = SettingsSearchIndex.search("分屏", app: model)
-        precondition(windowResults.contains(where: { $0.id == "ext-windows" }) && windowResults.contains(where: { $0.id == "windows-commands" }),
-                     "Built-in window management must expose its commands")
         precondition(SettingsSearchIndex.search("默认目标货币", app: model).contains {
             $0.destination == .tab(.calculator, highlightID: "search-currency")
         } || SettingsSearchIndex.search("currency", app: model).contains {
             $0.destination == .tab(.calculator, highlightID: "search-currency")
         })
-        let pinyinResults = SettingsSearchIndex.search("chuangkou", app: model)
-        precondition(pinyinResults.contains(where: { $0.id == "ext-windows" || $0.id == "windows-options" }),
-                     "Pinyin search 'chuangkou' must match Window Management")
-        let englishResults = SettingsSearchIndex.search("mcp", app: model)
-        precondition(englishResults.contains(where: { $0.id == "asky-mcp" }), "English search 'mcp' must surface Asky MCP")
-        router.navigate(to: .mcp(route: .notesFolders))
-        precondition(router.selectedTab == .mcp && router.mcpPath == [.notesFolders])
-        router.navigate(to: .mcp())
-        precondition(router.mcpPath.isEmpty)
+        precondition(SettingsSearchIndex.search("jianqieban", app: model).contains { $0.destination == model.searchCommandDestination("clipboard") },
+                     "Pinyin search 'jianqieban' must match Clipboard")
         let authorResults = SettingsSearchIndex.search("Niall", app: model)
         precondition(authorResults.contains(where: { $0.id == "about-author" }),
                      "Search 'Niall' must find merged About Author section")
 
-        // 4. Unified ShortcutCoordinator conflict checks (including window vs local bug fix)
+        // 4. Unified ShortcutCoordinator conflict checks
         model.preferences = SettingsPreferences()
-        model.preferences.windowManagementEnabled = true
         let localCopy = model.preferences.shortcut(.copyFile)
-        let windowVsLocal = ShortcutCoordinator.conflictingTitle(
+        let panelVsLocal = ShortcutCoordinator.conflictingTitle(
             in: model.preferences,
-            for: .windowCommand(.leftHalf),
+            for: .panel(.calculator),
             code: localCopy.code,
             modifiers: localCopy.modifiers
         )
-        precondition(windowVsLocal == NSLocalizedString(LocalShortcutAction.copyFile.title, comment: ""),
-                     "Window command shortcut must detect conflict with local shortcuts (got \(String(describing: windowVsLocal)))")
+        precondition(panelVsLocal == NSLocalizedString(LocalShortcutAction.copyFile.title, comment: ""),
+                     "Panel shortcut must detect conflict with local shortcuts (got \(String(describing: panelVsLocal)))")
         let globalVsLauncher = ShortcutCoordinator.conflictingTitle(
             in: model.preferences,
             for: .global(.clipboard),
@@ -4357,9 +3760,7 @@ enum SettingsRegression {
             .shortcutAliases: ("command-search", L10n.text("搜索指令或名称")),
             .settingsPages: ("settings-page-search", L10n.text("搜索设置页面或别名")),
             .extensions: ("plugin-search", L10n.text("搜索插件或命令")),
-            .snippets: ("snippets-search", L10n.text("搜索片段名称、别名或内容", table: .snippets)),
-            .systemSettings: ("system-setting-search", L10n.text("搜索系统设置项或别名", table: .systemSettings)),
-            .systemActions: ("system-action-search", L10n.text("搜索系统动作或别名", table: .systemActions))
+            .snippets: ("snippets-search", L10n.text("搜索片段名称、别名或内容", table: .snippets))
         ]
         // The field is mounted before the glass finishes moving. Check the
         // actual layout rather than relying on a fixed animation duration.
@@ -4501,18 +3902,6 @@ enum SettingsRegression {
                         content.cacheDisplay(in: content.bounds, to: bitmap)
                         try bitmap.representation(using: .png, properties: [:])!.write(to: URL(filePath: name))
                     }
-                }
-            }
-            for (route, id, prompt) in [
-                (SettingsExtensionRoute.windowRooms, "window-rooms-search", "搜索场景或应用"),
-                (.windowTilingCommands, "window-command-search", "搜索分屏指令或名称")
-            ] {
-                router.navigate(to: .extensionPath([.module(.windows), route]))
-                try await Task.sleep(for: .milliseconds(300))
-                try await checkSearch(id, prompt: L10n.text(prompt, table: .windowManagement))
-                router.selectTab(.windows)
-                try await waitForSearch("leaving \(route)") {
-                    field(L10n.text(prompt, table: .windowManagement)) == nil
                 }
             }
             for ext in SettingsExtensionID.allCases {
@@ -4847,7 +4236,7 @@ enum SettingsRegression {
         try await Task.sleep(for: .milliseconds(400))
         content.layoutSubtreeIfNeeded()
 
-        // Locate the MCP row's info button through the in-process accessibility tree.
+        // Locate the clipboard row's info button through the in-process accessibility tree.
         func axChildren(_ element: AXUIElement) -> [AXUIElement] {
             var value: CFTypeRef?
             guard AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &value) == .success,
@@ -4874,7 +4263,7 @@ enum SettingsRegression {
         var iconQuartzRect: CGRect?
         func findIcon(_ element: AXUIElement, depth: Int) {
             guard iconQuartzRect == nil, depth < 40 else { return }
-            if axString(element, kAXIdentifierAttribute as String) == "backup-exclusion-info-Settings-mcp" {
+            if axString(element, kAXIdentifierAttribute as String) == "backup-exclusion-info-Settings-clipboard" {
                 iconQuartzRect = axRect(element)
                 return
             }

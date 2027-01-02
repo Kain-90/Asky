@@ -75,7 +75,6 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
     // Absent in older selective backups and until the first search shortcut is assigned.
     var searchCommandHotKeys: [String: LauncherActionShortcut]?
     var terminalHotKey: LauncherActionShortcut?
-    var systemActionHotKeys: [String: LauncherActionShortcut]?
     var quicklinkHotKeys: [String: LauncherActionShortcut]?
     var calculationHotKeys: [String: LauncherActionShortcut] = [:]
     var brandColor = BrandColor.purple.rawValue
@@ -84,14 +83,10 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
     var showDockIcon = false
     var hasInitializedLoginItem = false
     var liquidGlass = true
-    var automaticUpdates = true
     var language = ApplicationLanguage.system
     var hotKeyCode: UInt32 = UInt32(kVK_Space)
     var hotKeyModifiers: UInt32 = UInt32(optionKey)
     var hotKeyLabel = "⌥ Space"
-    var windowSearchHotKeyCode: UInt32 = Self.defaultWindowSearchHotKey.code
-    var windowSearchHotKeyModifiers: UInt32 = Self.defaultWindowSearchHotKey.modifiers
-    var windowSearchHotKeyLabel = Self.defaultWindowSearchHotKey.label
     var clipboardHotKeyCode: UInt32 = Self.defaultClipboardHotKey.code
     var clipboardHotKeyModifiers: UInt32 = Self.defaultClipboardHotKey.modifiers
     var clipboardHotKeyLabel = Self.defaultClipboardHotKey.label
@@ -108,15 +103,6 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
     var disabledBuiltInCommands = Self.defaultDisabledBuiltInCommands
     /// Search commands (screen picker, tabs, categories…) stay enabled by default.
     var disabledSearchCommands: Set<String> = []
-    var windowManagementEnabled = false
-    var windowManagementShowInLauncher = true
-    var windowGap = 0
-    var windowCycleMode: WindowCycleMode = .off
-    var windowWrapsDisplays = true
-    var windowKeepsProportions = true
-    var windowCommandHotKeys: [String: LauncherActionShortcut] = [:]
-    var disabledWindowCommands: Set<String> = []
-    var windowCommandAliases: [String: String] = [:]
     /// Master switch for all installed plugins.
     var pluginsEnabled = true
     /// Plugin command shortcuts keyed by plugin ID and command name.
@@ -125,9 +111,6 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
     var pluginsHotKey: LauncherActionShortcut? = nil
     var contactsEnabled = true
     var snippetsEnabled = true
-    var notepadEnabled = false
-    var showNotepadMenuBarIcon = false
-    var notepadHotKey: LauncherActionShortcut? = .defaultNotepad
     var snippetPreviewEnabled: Bool {
         get { snippetLayoutSettings["show_preview"] != "false" }
         set { snippetLayoutSettings["show_preview"] = String(newValue) }
@@ -136,24 +119,6 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
     var snippetHotKeys: [String: LauncherActionShortcut] = [:]
     /// Global keyword auto-expansion for Snippets (default OFF; never installs CGEventTap while OFF).
     var snippetAutoExpandEnabled = false
-    var windowRooms: [WindowRoom] = []
-    var systemActionsEnabled = false
-    var showSystemActionsMenuBarIcon = false
-    /// Ordered `SystemActionID.rawValue` entries shown in the System Actions menu bar popover.
-    /// `nil` means the user has not customized the list yet and uses `defaultSystemActionsMenuBarIDs`.
-    var systemActionsMenuBarItems: [String]? = nil
-    var disabledSystemActions: Set<String> = []
-    var systemActionAliases: [String: String] = [:]
-    var systemActionConfirmationOverrides: [String: Bool] = [:]
-    var systemActionVolumeStep: Int = 10
-    var systemActionExcludedApps: Set<String> = []
-    var systemActionEjectScope: SystemActionEjectScope = .allRemovable
-    var systemActionsNowPlayingEnabled = true
-    var systemSettingsEnabled = false
-    var disabledSystemSettings: Set<String> = []
-    var systemSettingAliases: [String: String] = [:]
-    var systemSettingHotKeys: [String: LauncherActionShortcut] = [:]
-    var systemSettingsHotKey: LauncherActionShortcut? = nil
     var scriptAliases: [String: String] = [:]
 
     func scriptAlias(for id: String) -> String? {
@@ -169,17 +134,19 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
     var disabledSettingsPageCommands: Set<String> = []
     /// Optional global hotkey for foreground Application Menu Search (defaults to unset).
     var menuSearchHotKey: LauncherActionShortcut? = nil
-    /// Optional global hotkeys for opening the three built-in panels directly (default to unset).
+    /// Optional global hotkeys for opening the snippet panels directly (default to unset).
     var snippetsHotKey: LauncherActionShortcut? = nil
     var snippetCreateHotKey: LauncherActionShortcut?
     var snippetManageHotKey: LauncherActionShortcut?
-    var windowManagementHotKey: LauncherActionShortcut? = nil
-    var systemActionsHotKey: LauncherActionShortcut? = nil
     static let key = "app.preferences.v1"
 
     /// Removed commands and pages can still appear in saved settings and older backups.
-    private static let retiredCommandIDs = ["quickActions", "newChat", "ai", "screenshotAskAI"]
-    private static let retiredSettingsPageIDs = ["model", "quickActions", "voiceInput", "aiCapabilities", "data", "sources"]
+    private static let retiredCommandIDs = [
+        "quickActions", "newChat", "ai", "screenshotAskAI", "notepad", "notepad-create", "notepad-search", "windows",
+        "windowManagement", "windowPreviousDisplay", "windowNextDisplay", "systemActions", "systemSettings",
+    ]
+    private static let retiredSettingsPageIDs = ["model", "quickActions", "voiceInput", "aiCapabilities", "data", "sources", "mcp",
+                                                 "notepad", "windows", "systemActions", "systemSettings"]
 
     /// Run before the first settings write and before PluginManager takes its snapshot.
     static func migrateBuiltInFeatures(in store: LocalStore) throws {
@@ -199,8 +166,6 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
             // Direct upgrades from the plugin era also need the first migration.
             if store.setting(previous) == nil {
                 prefs.snippetsEnabled = enabled.contains("asky-snippets")
-                prefs.windowManagementEnabled = enabled.contains("asky-window-management")
-                prefs.systemActionsEnabled = enabled.contains("asky-system-actions")
             }
             prefs.colorPickerEnabled = enabled.contains("asky-color-picker")
             prefs.browserSearchEnabled = enabled.contains("asky-chrome")
@@ -225,165 +190,14 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
         Set(disabledFeatures.compactMap(\.source))
     }
 
-    static let defaultWindowSearchHotKey = (code: UInt32(kVK_ANSI_W), modifiers: UInt32(controlKey | shiftKey), label: "⌃⇧ W")
     static let defaultClipboardHotKey = (code: UInt32(kVK_ANSI_C), modifiers: UInt32(controlKey | shiftKey), label: "⌃⇧ C")
 
     var launcherHotKey: LauncherActionShortcut {
         .init(code: hotKeyCode, modifiers: hotKeyModifiers, label: hotKeyLabel)
     }
 
-    var windowSearchHotKey: LauncherActionShortcut {
-        .init(code: windowSearchHotKeyCode, modifiers: windowSearchHotKeyModifiers, label: windowSearchHotKeyLabel)
-    }
-
     var clipboardHotKey: LauncherActionShortcut {
         .init(code: clipboardHotKeyCode, modifiers: clipboardHotKeyModifiers, label: clipboardHotKeyLabel)
-    }
-
-    var windowTilingOptions: WindowTilingOptions {
-        WindowTilingOptions(
-            gap: windowGap,
-            cycle: windowCycleMode,
-            wrapsDisplays: windowWrapsDisplays,
-            keepsProportions: windowKeepsProportions
-        )
-    }
-
-    func windowHotKey(for command: WindowTilingCommandID) -> LauncherActionShortcut? {
-        windowCommandHotKeys[command.rawValue]
-    }
-
-    var windowShortcutSpecs: [WindowTilingCommandID: WindowShortcutSpec] {
-        var result: [WindowTilingCommandID: WindowShortcutSpec] = [:]
-        for (raw, shortcut) in windowCommandHotKeys {
-            guard let id = WindowTilingCommandID(rawValue: raw) else { continue }
-            result[id] = WindowShortcutSpec(code: shortcut.code, modifiers: shortcut.modifiers, label: shortcut.label)
-        }
-        return result
-    }
-
-    func isWindowCommandVisibleInLauncher(_ command: WindowTilingCommandID) -> Bool {
-        !disabledWindowCommands.contains(command.rawValue)
-    }
-
-    func windowCommandAlias(_ command: WindowTilingCommandID) -> String {
-        windowCommandAliases[command.rawValue] ?? ""
-    }
-
-    func windowRoom(id: UUID) -> WindowRoom? {
-        windowRooms.first { $0.id == id }
-    }
-
-    func windowRoomHotKey(for roomID: UUID) -> LauncherActionShortcut? {
-        guard let spec = windowRoom(id: roomID)?.hotKey else { return nil }
-        return LauncherActionShortcut(code: spec.code, modifiers: spec.modifiers, label: spec.label)
-    }
-
-    mutating func upsertWindowRoom(_ room: WindowRoom) {
-        if let index = windowRooms.firstIndex(where: { $0.id == room.id }) {
-            windowRooms[index] = room
-        } else {
-            windowRooms.append(room)
-        }
-    }
-
-    mutating func removeWindowRoom(id: UUID) {
-        windowRooms.removeAll { $0.id == id }
-    }
-
-    static let defaultSystemActionsMenuBarIDs: [SystemActionID] = [
-        .hideDesktopIcons,
-        .darkMode,
-        .keepAwake,
-        .bluetoothHeadphones,
-        .focusMode,
-        .nightShift,
-        .screenSaver,
-        .trueTone,
-    ]
-
-    /// System actions that can be triggered directly from the menu bar popover (excludes inline-argument commands).
-    static var menuBarEligibleSystemActions: [SystemAction] {
-        SystemActionCatalog.all.filter { !$0.acceptsVolumeArgument }
-    }
-
-    var resolvedSystemActionsMenuBarIDs: [SystemActionID] {
-        guard let rawItems = systemActionsMenuBarItems else {
-            return Self.defaultSystemActionsMenuBarIDs
-        }
-        var seen: Set<SystemActionID> = []
-        return rawItems.compactMap { raw in
-            guard let id = SystemActionID(rawValue: raw),
-                  !SystemActionCatalog.action(for: id).acceptsVolumeArgument,
-                  seen.insert(id).inserted else { return nil }
-            return id
-        }
-    }
-
-    var resolvedSystemActionsMenuBarActions: [SystemAction] {
-        resolvedSystemActionsMenuBarIDs.map(SystemActionCatalog.action(for:))
-    }
-
-    func isSystemActionEnabled(_ action: SystemActionID) -> Bool {
-        !disabledSystemActions.contains(action.rawValue)
-    }
-
-    func systemActionAlias(_ action: SystemActionID) -> String {
-        systemActionAliases[action.rawValue] ?? ""
-    }
-
-    func systemActionRequiresConfirmation(_ action: SystemAction) -> Bool {
-        guard action.supportsConfirmationToggle else { return action.needsConfirmation }
-        return systemActionConfirmationOverrides[action.id.rawValue] ?? action.needsConfirmation
-    }
-
-    func systemActionExecutionOptions(volumePercent: Int? = nil) -> SystemActionExecutionOptions {
-        SystemActionExecutionOptions(
-            volumePercent: volumePercent,
-            volumeStep: systemActionVolumeStep,
-            excludedBundleIdentifiers: systemActionExcludedApps,
-            ejectScope: systemActionEjectScope
-        )
-    }
-
-    var disabledSystemActionIDs: Set<SystemActionID> {
-        Set(disabledSystemActions.compactMap(SystemActionID.init(rawValue:)))
-    }
-
-    var systemActionAliasMap: [SystemActionID: String] {
-        var result: [SystemActionID: String] = [:]
-        for (raw, value) in systemActionAliases {
-            guard let id = SystemActionID(rawValue: raw) else { continue }
-            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty { result[id] = trimmed }
-        }
-        return result
-    }
-
-    func isSystemSettingEnabled(_ id: SystemSettingID) -> Bool {
-        !disabledSystemSettings.contains(id.rawValue)
-    }
-
-    func systemSettingAlias(_ id: SystemSettingID) -> String {
-        systemSettingAliases[id.rawValue] ?? ""
-    }
-
-    func systemSettingHotKey(_ id: SystemSettingID) -> LauncherActionShortcut? {
-        systemSettingHotKeys[id.rawValue]
-    }
-
-    var disabledSystemSettingIDs: Set<SystemSettingID> {
-        Set(disabledSystemSettings.compactMap(SystemSettingID.init(rawValue:)))
-    }
-
-    var systemSettingAliasMap: [SystemSettingID: String] {
-        var result: [SystemSettingID: String] = [:]
-        for (raw, value) in systemSettingAliases {
-            guard let id = SystemSettingID(rawValue: raw) else { continue }
-            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty { result[id] = trimmed }
-        }
-        return result
     }
 
     enum CodingKeys: String, CodingKey {
@@ -393,30 +207,20 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
         case screenshotDefaultAction, screenshotIncludeWindowShadow, screenshotIncludeCursor
         case screenshotShowPreviewOverlay, screenshotPreviewPosition, screenshotPreviewAutoDismissSeconds
         case defaultCurrencyCode, defaultTimeZoneIdentifier, useNumberGroupingSeparator
-        case searchCommandHotKeys, terminalHotKey, systemActionHotKeys, quicklinkHotKeys, calculationHotKeys
+        case searchCommandHotKeys, terminalHotKey, quicklinkHotKeys, calculationHotKeys
         case brandColor, appearance, showMenuBarIcon, showDockIcon
-        case hasInitializedLoginItem, liquidGlass, automaticUpdates, language
+        case hasInitializedLoginItem, liquidGlass, language
         case hotKeyCode, hotKeyModifiers, hotKeyLabel
-        case windowSearchHotKeyCode, windowSearchHotKeyModifiers, windowSearchHotKeyLabel
         case clipboardHotKeyCode, clipboardHotKeyModifiers, clipboardHotKeyLabel
         case revealInFinderHotKey, copyPathHotKey, localShortcuts, aliases, applicationHotKeys
         case hiddenApplicationPaths, hiddenShortcutNames, quicklinks, commandKeywords
         case disabledBuiltInCommands, disabledSearchCommands
-        case windowManagementEnabled, windowManagementShowInLauncher, windowGap, windowCycleMode
-        case windowWrapsDisplays, windowKeepsProportions, windowCommandHotKeys, disabledWindowCommands
-        case windowCommandAliases, pluginsEnabled, pluginHotKeys, pluginsHotKey
-        case contactsEnabled, snippetsEnabled, notepadEnabled, showNotepadMenuBarIcon, notepadHotKey
-        case snippetLayoutSettings, snippetHotKeys, snippetAutoExpandEnabled, windowRooms
-        case systemActionsEnabled, showSystemActionsMenuBarIcon, systemActionsMenuBarItems
-        case disabledSystemActions, systemActionAliases
-        case systemActionConfirmationOverrides, systemActionVolumeStep, systemActionExcludedApps
-        case systemActionEjectScope, systemActionsNowPlayingEnabled
-        case systemSettingsEnabled, disabledSystemSettings, systemSettingAliases
-        case systemSettingHotKeys, systemSettingsHotKey
+        case pluginsEnabled, pluginHotKeys, pluginsHotKey
+        case contactsEnabled, snippetsEnabled
+        case snippetLayoutSettings, snippetHotKeys, snippetAutoExpandEnabled
         case scriptAliases, scriptHotKeys
         case settingsPageAliases, settingsPageHotKeys, disabledSettingsPageCommands
         case menuSearchHotKey, snippetsHotKey, snippetCreateHotKey, snippetManageHotKey
-        case windowManagementHotKey, systemActionsHotKey
     }
 
     init() {}
@@ -453,7 +257,6 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
         defaultTimeZoneIdentifier = savedTimeZone.map(TimeZonePresentation.normalizedIdentifier) ?? d.defaultTimeZoneIdentifier
         searchCommandHotKeys = try c.decodeIfPresent([String: LauncherActionShortcut].self, forKey: .searchCommandHotKeys)
         terminalHotKey = try c.decodeIfPresent(LauncherActionShortcut.self, forKey: .terminalHotKey)
-        systemActionHotKeys = try c.decodeIfPresent([String: LauncherActionShortcut].self, forKey: .systemActionHotKeys)
         quicklinkHotKeys = try c.decodeIfPresent([String: LauncherActionShortcut].self, forKey: .quicklinkHotKeys)
         calculationHotKeys = try c.decodeIfPresent([String: LauncherActionShortcut].self, forKey: .calculationHotKeys) ?? [:]
         useNumberGroupingSeparator = try c.decodeIfPresent(Bool.self, forKey: .useNumberGroupingSeparator) ?? d.useNumberGroupingSeparator
@@ -464,15 +267,11 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
         // Existing installations retain their system login-item choice.
         hasInitializedLoginItem = try c.decodeIfPresent(Bool.self, forKey: .hasInitializedLoginItem) ?? true
         liquidGlass = try c.decodeIfPresent(Bool.self, forKey: .liquidGlass) ?? d.liquidGlass
-        automaticUpdates = try c.decodeIfPresent(Bool.self, forKey: .automaticUpdates) ?? d.automaticUpdates
         let savedLanguage = try c.decodeIfPresent(String.self, forKey: .language)
         language = savedLanguage.flatMap(ApplicationLanguage.init(rawValue:)) ?? .system
         hotKeyCode = try c.decodeIfPresent(UInt32.self, forKey: .hotKeyCode) ?? d.hotKeyCode
         hotKeyModifiers = try c.decodeIfPresent(UInt32.self, forKey: .hotKeyModifiers) ?? d.hotKeyModifiers
         hotKeyLabel = try c.decodeIfPresent(String.self, forKey: .hotKeyLabel) ?? d.hotKeyLabel
-        windowSearchHotKeyCode = try c.decodeIfPresent(UInt32.self, forKey: .windowSearchHotKeyCode) ?? d.windowSearchHotKeyCode
-        windowSearchHotKeyModifiers = try c.decodeIfPresent(UInt32.self, forKey: .windowSearchHotKeyModifiers) ?? d.windowSearchHotKeyModifiers
-        windowSearchHotKeyLabel = try c.decodeIfPresent(String.self, forKey: .windowSearchHotKeyLabel) ?? d.windowSearchHotKeyLabel
         clipboardHotKeyCode = try c.decodeIfPresent(UInt32.self, forKey: .clipboardHotKeyCode) ?? d.clipboardHotKeyCode
         clipboardHotKeyModifiers = try c.decodeIfPresent(UInt32.self, forKey: .clipboardHotKeyModifiers) ?? d.clipboardHotKeyModifiers
         clipboardHotKeyLabel = try c.decodeIfPresent(String.self, forKey: .clipboardHotKeyLabel) ?? d.clipboardHotKeyLabel
@@ -492,52 +291,14 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
             disabledSearchCommands.remove(command)
             searchCommandHotKeys?.removeValue(forKey: command)
         }
-        windowManagementEnabled = try c.decodeIfPresent(Bool.self, forKey: .windowManagementEnabled) ?? d.windowManagementEnabled
-        windowManagementShowInLauncher = try c.decodeIfPresent(Bool.self, forKey: .windowManagementShowInLauncher) ?? d.windowManagementShowInLauncher
-        let savedGap = try c.decodeIfPresent(Int.self, forKey: .windowGap) ?? d.windowGap
-        windowGap = min(max(savedGap, WindowTilingEngine.gapRange.lowerBound), WindowTilingEngine.gapRange.upperBound)
-        windowCycleMode = try c.decodeIfPresent(WindowCycleMode.self, forKey: .windowCycleMode) ?? d.windowCycleMode
-        windowWrapsDisplays = try c.decodeIfPresent(Bool.self, forKey: .windowWrapsDisplays) ?? d.windowWrapsDisplays
-        windowKeepsProportions = try c.decodeIfPresent(Bool.self, forKey: .windowKeepsProportions) ?? d.windowKeepsProportions
-        windowCommandHotKeys = try c.decodeIfPresent([String: LauncherActionShortcut].self, forKey: .windowCommandHotKeys) ?? [:]
-        disabledWindowCommands = try c.decodeIfPresent(Set<String>.self, forKey: .disabledWindowCommands) ?? []
-        windowCommandAliases = try c.decodeIfPresent([String: String].self, forKey: .windowCommandAliases) ?? [:]
         pluginsEnabled = try c.decodeIfPresent(Bool.self, forKey: .pluginsEnabled) ?? d.pluginsEnabled
         pluginHotKeys = try c.decodeIfPresent([String: LauncherActionShortcut].self, forKey: .pluginHotKeys) ?? [:]
         pluginsHotKey = try c.decodeIfPresent(LauncherActionShortcut.self, forKey: .pluginsHotKey) ?? d.pluginsHotKey
         contactsEnabled = try c.decodeIfPresent(Bool.self, forKey: .contactsEnabled) ?? d.contactsEnabled
         snippetsEnabled = try c.decodeIfPresent(Bool.self, forKey: .snippetsEnabled) ?? d.snippetsEnabled
-        notepadEnabled = try c.decodeIfPresent(Bool.self, forKey: .notepadEnabled) ?? d.notepadEnabled
-        showNotepadMenuBarIcon = try c.decodeIfPresent(Bool.self, forKey: .showNotepadMenuBarIcon) ?? d.showNotepadMenuBarIcon
-        if c.contains(.notepadHotKey) {
-            notepadHotKey = try c.decodeIfPresent(LauncherActionShortcut.self, forKey: .notepadHotKey)
-        } else {
-            notepadHotKey = d.notepadHotKey
-        }
         snippetLayoutSettings = try c.decodeIfPresent([String: String].self, forKey: .snippetLayoutSettings) ?? [:]
         snippetHotKeys = try c.decodeIfPresent([String: LauncherActionShortcut].self, forKey: .snippetHotKeys) ?? [:]
         snippetAutoExpandEnabled = try c.decodeIfPresent(Bool.self, forKey: .snippetAutoExpandEnabled) ?? d.snippetAutoExpandEnabled
-        windowRooms = try c.decodeIfPresent([WindowRoom].self, forKey: .windowRooms) ?? []
-        systemActionsEnabled = try c.decodeIfPresent(Bool.self, forKey: .systemActionsEnabled) ?? d.systemActionsEnabled
-        showSystemActionsMenuBarIcon = try c.decodeIfPresent(Bool.self, forKey: .showSystemActionsMenuBarIcon) ?? d.showSystemActionsMenuBarIcon
-        if c.contains(.systemActionsMenuBarItems) {
-            systemActionsMenuBarItems = try c.decodeIfPresent([String].self, forKey: .systemActionsMenuBarItems)
-        } else {
-            systemActionsMenuBarItems = d.systemActionsMenuBarItems
-        }
-        disabledSystemActions = try c.decodeIfPresent(Set<String>.self, forKey: .disabledSystemActions) ?? []
-        systemActionAliases = try c.decodeIfPresent([String: String].self, forKey: .systemActionAliases) ?? [:]
-        systemActionConfirmationOverrides = try c.decodeIfPresent([String: Bool].self, forKey: .systemActionConfirmationOverrides) ?? [:]
-        let savedStep = try c.decodeIfPresent(Int.self, forKey: .systemActionVolumeStep) ?? d.systemActionVolumeStep
-        systemActionVolumeStep = min(max(savedStep, 1), 50)
-        systemActionExcludedApps = try c.decodeIfPresent(Set<String>.self, forKey: .systemActionExcludedApps) ?? []
-        systemActionEjectScope = try c.decodeIfPresent(SystemActionEjectScope.self, forKey: .systemActionEjectScope) ?? d.systemActionEjectScope
-        systemActionsNowPlayingEnabled = try c.decodeIfPresent(Bool.self, forKey: .systemActionsNowPlayingEnabled) ?? d.systemActionsNowPlayingEnabled
-        systemSettingsEnabled = try c.decodeIfPresent(Bool.self, forKey: .systemSettingsEnabled) ?? d.systemSettingsEnabled
-        disabledSystemSettings = try c.decodeIfPresent(Set<String>.self, forKey: .disabledSystemSettings) ?? []
-        systemSettingAliases = try c.decodeIfPresent([String: String].self, forKey: .systemSettingAliases) ?? [:]
-        systemSettingHotKeys = try c.decodeIfPresent([String: LauncherActionShortcut].self, forKey: .systemSettingHotKeys) ?? [:]
-        systemSettingsHotKey = try c.decodeIfPresent(LauncherActionShortcut.self, forKey: .systemSettingsHotKey) ?? d.systemSettingsHotKey
         scriptAliases = try c.decodeIfPresent([String: String].self, forKey: .scriptAliases) ?? [:]
         scriptHotKeys = try c.decodeIfPresent([String: LauncherActionShortcut].self, forKey: .scriptHotKeys) ?? [:]
         settingsPageAliases = try c.decodeIfPresent([String: String].self, forKey: .settingsPageAliases) ?? [:]
@@ -552,8 +313,6 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
         snippetCreateHotKey = try c.decodeIfPresent(LauncherActionShortcut.self, forKey: .snippetCreateHotKey)
         snippetManageHotKey = try c.decodeIfPresent(LauncherActionShortcut.self, forKey: .snippetManageHotKey)
         snippetsHotKey = try c.decodeIfPresent(LauncherActionShortcut.self, forKey: .snippetsHotKey) ?? d.snippetsHotKey
-        windowManagementHotKey = try c.decodeIfPresent(LauncherActionShortcut.self, forKey: .windowManagementHotKey) ?? d.windowManagementHotKey
-        systemActionsHotKey = try c.decodeIfPresent(LauncherActionShortcut.self, forKey: .systemActionsHotKey) ?? d.systemActionsHotKey
         // Move saved legacy defaults without overwriting custom bindings or creating conflicts.
         if revealInFinderHotKey.hasSameKeys(as: .init(code: UInt32(kVK_Return), modifiers: UInt32(cmdKey), label: "")) {
             _ = setShortcut(.reveal, .revealInFinder)
@@ -585,7 +344,6 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
         try c.encode(useNumberGroupingSeparator, forKey: .useNumberGroupingSeparator)
         try c.encodeIfPresent(searchCommandHotKeys, forKey: .searchCommandHotKeys)
         try c.encodeIfPresent(terminalHotKey, forKey: .terminalHotKey)
-        try c.encodeIfPresent(systemActionHotKeys, forKey: .systemActionHotKeys)
         try c.encodeIfPresent(quicklinkHotKeys, forKey: .quicklinkHotKeys)
         try c.encode(calculationHotKeys, forKey: .calculationHotKeys)
         try c.encode(brandColor, forKey: .brandColor)
@@ -594,14 +352,10 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
         try c.encode(showDockIcon, forKey: .showDockIcon)
         try c.encode(hasInitializedLoginItem, forKey: .hasInitializedLoginItem)
         try c.encode(liquidGlass, forKey: .liquidGlass)
-        try c.encode(automaticUpdates, forKey: .automaticUpdates)
         try c.encode(language, forKey: .language)
         try c.encode(hotKeyCode, forKey: .hotKeyCode)
         try c.encode(hotKeyModifiers, forKey: .hotKeyModifiers)
         try c.encode(hotKeyLabel, forKey: .hotKeyLabel)
-        try c.encode(windowSearchHotKeyCode, forKey: .windowSearchHotKeyCode)
-        try c.encode(windowSearchHotKeyModifiers, forKey: .windowSearchHotKeyModifiers)
-        try c.encode(windowSearchHotKeyLabel, forKey: .windowSearchHotKeyLabel)
         try c.encode(clipboardHotKeyCode, forKey: .clipboardHotKeyCode)
         try c.encode(clipboardHotKeyModifiers, forKey: .clipboardHotKeyModifiers)
         try c.encode(clipboardHotKeyLabel, forKey: .clipboardHotKeyLabel)
@@ -616,51 +370,14 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
         try c.encode(commandKeywords, forKey: .commandKeywords)
         try c.encode(disabledBuiltInCommands, forKey: .disabledBuiltInCommands)
         try c.encode(disabledSearchCommands, forKey: .disabledSearchCommands)
-        try c.encode(windowManagementEnabled, forKey: .windowManagementEnabled)
-        try c.encode(windowManagementShowInLauncher, forKey: .windowManagementShowInLauncher)
-        try c.encode(windowGap, forKey: .windowGap)
-        try c.encode(windowCycleMode, forKey: .windowCycleMode)
-        try c.encode(windowWrapsDisplays, forKey: .windowWrapsDisplays)
-        try c.encode(windowKeepsProportions, forKey: .windowKeepsProportions)
-        try c.encode(windowCommandHotKeys, forKey: .windowCommandHotKeys)
-        try c.encode(disabledWindowCommands, forKey: .disabledWindowCommands)
-        try c.encode(windowCommandAliases, forKey: .windowCommandAliases)
         try c.encode(pluginsEnabled, forKey: .pluginsEnabled)
         try c.encode(pluginHotKeys, forKey: .pluginHotKeys)
         try c.encodeIfPresent(pluginsHotKey, forKey: .pluginsHotKey)
         try c.encode(contactsEnabled, forKey: .contactsEnabled)
         try c.encode(snippetsEnabled, forKey: .snippetsEnabled)
-        try c.encode(notepadEnabled, forKey: .notepadEnabled)
-        try c.encode(showNotepadMenuBarIcon, forKey: .showNotepadMenuBarIcon)
-        // Encode explicit null when cleared so missing keys in older configs still load the default.
-        if let notepadHotKey {
-            try c.encode(notepadHotKey, forKey: .notepadHotKey)
-        } else {
-            try c.encodeNil(forKey: .notepadHotKey)
-        }
         try c.encode(snippetLayoutSettings, forKey: .snippetLayoutSettings)
         try c.encode(snippetHotKeys, forKey: .snippetHotKeys)
         try c.encode(snippetAutoExpandEnabled, forKey: .snippetAutoExpandEnabled)
-        try c.encode(windowRooms, forKey: .windowRooms)
-        try c.encode(systemActionsEnabled, forKey: .systemActionsEnabled)
-        try c.encode(showSystemActionsMenuBarIcon, forKey: .showSystemActionsMenuBarIcon)
-        if let systemActionsMenuBarItems {
-            try c.encode(systemActionsMenuBarItems, forKey: .systemActionsMenuBarItems)
-        } else {
-            try c.encodeNil(forKey: .systemActionsMenuBarItems)
-        }
-        try c.encode(disabledSystemActions, forKey: .disabledSystemActions)
-        try c.encode(systemActionAliases, forKey: .systemActionAliases)
-        try c.encode(systemActionConfirmationOverrides, forKey: .systemActionConfirmationOverrides)
-        try c.encode(systemActionVolumeStep, forKey: .systemActionVolumeStep)
-        try c.encode(systemActionExcludedApps, forKey: .systemActionExcludedApps)
-        try c.encode(systemActionEjectScope, forKey: .systemActionEjectScope)
-        try c.encode(systemActionsNowPlayingEnabled, forKey: .systemActionsNowPlayingEnabled)
-        try c.encode(systemSettingsEnabled, forKey: .systemSettingsEnabled)
-        try c.encode(disabledSystemSettings, forKey: .disabledSystemSettings)
-        try c.encode(systemSettingAliases, forKey: .systemSettingAliases)
-        try c.encode(systemSettingHotKeys, forKey: .systemSettingHotKeys)
-        try c.encodeIfPresent(systemSettingsHotKey, forKey: .systemSettingsHotKey)
         try c.encode(scriptAliases, forKey: .scriptAliases)
         try c.encode(scriptHotKeys, forKey: .scriptHotKeys)
         try c.encode(settingsPageAliases, forKey: .settingsPageAliases)
@@ -670,8 +387,6 @@ struct SettingsPreferences: Codable, Equatable, Sendable {
         try c.encodeIfPresent(snippetsHotKey, forKey: .snippetsHotKey)
         try c.encodeIfPresent(snippetCreateHotKey, forKey: .snippetCreateHotKey)
         try c.encodeIfPresent(snippetManageHotKey, forKey: .snippetManageHotKey)
-        try c.encodeIfPresent(windowManagementHotKey, forKey: .windowManagementHotKey)
-        try c.encodeIfPresent(systemActionsHotKey, forKey: .systemActionsHotKey)
     }
 
     static func normalizedApplicationPath(_ path: String) -> String {
@@ -746,7 +461,6 @@ struct LauncherActionShortcut: Codable, Equatable, Sendable {
 
     static let revealInFinder = Self(code: UInt32(kVK_ANSI_F), modifiers: UInt32(cmdKey), label: "⌘ F")
     static let copyPath = Self(code: UInt32(kVK_ANSI_C), modifiers: UInt32(optionKey | cmdKey), label: "⌥⌘ C")
-    static let defaultNotepad = Self(code: UInt32(kVK_ANSI_N), modifiers: UInt32(optionKey), label: "⌥ N")
 
     var modifierFlags: NSEvent.ModifierFlags {
         var flags: NSEvent.ModifierFlags = []
@@ -773,11 +487,7 @@ struct LauncherAlias: Codable, Equatable, Identifiable, Sendable {
 extension AskyFeature {
     var enabledKey: WritableKeyPath<SettingsPreferences, Bool> {
         switch self {
-        case .notepad: \.notepadEnabled
         case .snippets: \.snippetsEnabled
-        case .windowManagement: \.windowManagementEnabled
-        case .systemActions: \.systemActionsEnabled
-        case .systemSettings: \.systemSettingsEnabled
         case .browserSearch: \.browserSearchEnabled
         case .colorPicker: \.colorPickerEnabled
         case .screenshot: \.screenshotEnabled

@@ -37,7 +37,7 @@ struct SettingsShortcutRow: View {
                     settingsToast?.showError(message.isEmpty ? fallback : message)
                 }
             }
-        ] + (showsClearMenuItem ? [.action(L10n.text("清除快捷键", table: .windowManagement),
+        ] + (showsClearMenuItem ? [.action(L10n.text("清除快捷键"),
                                            icon: "delete-3", disabled: label.isEmpty, onClear)] : []) : []) {
             SettingsRowLabel(title: title, subtitle: subtitle)
         } controls: {
@@ -218,7 +218,7 @@ struct HotKeyRecorderPopoverView: View {
                     }
                     .buttonStyle(.pressScale)
                     .focusable(false)
-                    .accessibilityLabel(L10n.text("清除快捷键", table: .windowManagement))
+                    .accessibilityLabel(L10n.text("清除快捷键"))
                     .accessibilityIdentifier("hotkey-clear")
                 }
             }

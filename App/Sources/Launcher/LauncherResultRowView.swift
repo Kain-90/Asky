@@ -190,9 +190,7 @@ struct ResultRow: View {
     var pluginIcon: LauncherFunctionIcon.Kind? = nil
     var shortcutBadge: String? = nil
     var terminalApplication = LauncherTerminalApplication.system
-    var applicationIconPath: String?
     var quicklink: Quicklink? = nil
-    var windowRoomIconSymbol: String? = nil
     enum Category { case standard, browser, command }
     var category = Category.standard
     var historyGrant: Data?
@@ -218,11 +216,8 @@ struct ResultRow: View {
 
     private var artworkRequest: LauncherArtworkRequest? {
         if category == .browser { return nil }
-        if result.target.kind.hasPrefix("plugin-") || result.target.kind == "search-command" || result.target.kind == "window-command" || result.target.kind == "window-room" || result.target.kind == "window-room-capture" || result.target.kind == "snippet" || result.target.kind == "system-action" || result.target.kind == SystemSettingsLauncherDomain.resultKind || result.target.kind == SettingsPageCommands.resultKind || result.target.kind == "application-menu-permission" || QuitAskyCommand.isResult(result) { return nil }
+        if result.target.kind.hasPrefix("plugin-") || result.target.kind == "search-command" || result.target.kind == "snippet" || result.target.kind == SettingsPageCommands.resultKind || result.target.kind == "application-menu-permission" || QuitAskyCommand.isResult(result) { return nil }
         if isQuicklinkResult { return nil }
-        if result.target.kind == "application-window", let applicationIconPath, !applicationIconPath.isEmpty {
-            return .file(path: applicationIconPath)
-        }
         switch result.launcherRowSource {
         case .app: return .file(path: result.target.identifier)
         case .file: return result.target.kind == LauncherModel.fileSearchKind ? nil : .file(path: result.target.identifier, includeType: true)
@@ -271,7 +266,7 @@ struct ResultRow: View {
                     .font(LauncherTypography.rowTitle)
                     .minimumScaleFactor(sample == nil ? 1 : 0.8)
                     .lineLimit(1)
-                    .truncationMode((result.source == .file || result.target.kind == "window-room") ? .middle : .tail)
+                    .truncationMode(result.source == .file ? .middle : .tail)
                     .foregroundStyle(ThemeColor.kText)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if result.contact?.isMyCard == true {
@@ -289,7 +284,7 @@ struct ResultRow: View {
                     let label = Text(primaryTitle)
                         .font(LauncherTypography.rowTitle)
                         .lineLimit(1)
-                        .truncationMode((result.source == .file || result.target.kind == "window-room") ? .middle : .tail)
+                        .truncationMode(result.source == .file ? .middle : .tail)
                         .foregroundStyle(ThemeColor.kText)
                         .layoutPriority(2)
                     if isQuicklinkResult {
@@ -426,11 +421,6 @@ struct ResultRow: View {
         return candidate
     }
 
-    private var isSystemActionLongHint: Bool {
-        guard result.target.kind == "system-action" else { return false }
-        return result.subtitle == L10n.text("输入 0～100%，如 设置音量 50", table: .systemActions)
-    }
-
     private func resolvedInlineSubtitle(typeText: String) -> String? {
         let candidate = rawInlineSubtitle?.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let candidate, !candidate.isEmpty else { return nil }
@@ -447,13 +437,8 @@ struct ResultRow: View {
             return result.subtitle
         }
         switch result.target.kind {
-        case "application-window", "snippet", "window-room", "window-room-capture",
-             "window-command", "plugin-command", "plugin-page":
+        case "snippet", "plugin-command", "plugin-page":
             return result.subtitle
-        case "system-action":
-            if isSystemActionLongHint { return result.subtitle }
-            let defaultType = L10n.text("系统动作", table: .launcher, comment: "Result type")
-            return !result.subtitle.isEmpty && result.subtitle != defaultType ? defaultType : nil
         case "search-command":
             return Self.searchCommandGroupSubtitle(for: result.target.identifier)
         case LauncherModel.fileSearchKind, "tab-search",
@@ -509,9 +494,6 @@ struct ResultRow: View {
         if CalendarCommand(rawValue: commandID) != nil {
             return L10n.text("日历")
         }
-        if NotepadCommand(rawValue: commandID) != nil {
-            return L10n.text("记事本")
-        }
         if AppModel.scriptCommandIDs.contains(commandID) { return L10n.text("快捷脚本") }
         if AppModel.quicklinkCommandIDs.contains(commandID) {
             return L10n.text("快速链接", table: .launcher)
@@ -520,8 +502,6 @@ struct ResultRow: View {
         case "clipboard": return L10n.text("剪贴板", table: .launcher)
         case "colorPicker", "colorHistory": return L10n.text("取色")
         case "screenshotArea", "screenshotFullScreen", "screenshotScroll", "screenshotOCR", "screenshotPin": return L10n.text("截图")
-        case "windows", "windowManagement", "windowPreviousDisplay", "windowNextDisplay":
-            return L10n.text("窗口", table: .launcher)
         case "tabs": return L10n.text("标签页", table: .launcher)
         case "bookmark": return L10n.text("书签", table: .launcher)
         case "browserHistory": return L10n.text("浏览器历史记录", table: .launcher)
@@ -533,8 +513,6 @@ struct ResultRow: View {
         case "shortcuts": return L10n.text("快捷指令", table: .launcher)
         case "plugins": return L10n.text("插件", table: .plugins)
         case "menuItems": return L10n.text("应用菜单", table: .launcher)
-        case "systemActions": return L10n.text("系统动作", table: .launcher)
-        case "systemSettings": return L10n.text("系统设置", table: .systemSettings)
         default: return nil
         }
     }
@@ -552,9 +530,6 @@ struct ResultRow: View {
         if result.target.kind.hasPrefix("plugin-") {
             return L10n.text("插件", table: .plugins)
         }
-        if result.target.kind == "window-command" {
-            return L10n.text("窗口分屏", table: .launcher, comment: "Result type")
-        }
         if result.target.kind == "search-command" {
             return L10n.text("命令", table: .launcher, comment: "Result type")
         }
@@ -562,27 +537,11 @@ struct ResultRow: View {
         if result.target.kind == "snippet" {
             return L10n.text("文本片段", table: .launcher, comment: "Result type")
         }
-        if result.target.kind == "window-room" || result.target.kind == "window-room-capture" {
-            return L10n.text("窗口场景")
-        }
         if result.target.kind == SettingsPageCommands.resultKind {
             return SettingsPageCommands.groupTitle
         }
-        if result.target.kind == "system-action" {
-            return (result.subtitle.isEmpty || isSystemActionLongHint)
-                ? L10n.text("系统动作", table: .launcher, comment: "Result type")
-                : result.subtitle
-        }
-        if result.target.kind == SystemSettingsLauncherDomain.resultKind {
-            return result.subtitle.isEmpty
-                ? L10n.text("系统设置", table: .systemSettings)
-                : result.subtitle
-        }
         if result.target.kind == "application-menu-permission" {
             return L10n.text("系统权限", table: .launcher, comment: "Result type")
-        }
-        if result.target.kind == "application-window" {
-            return L10n.text("窗口", table: .launcher, comment: "Result type")
         }
         if result.target.kind == "terminal-command" {
             return L10n.text("终端命令", table: .launcher, comment: "Result type")
@@ -636,23 +595,10 @@ struct ResultRow: View {
             LauncherFunctionIcon(kind: .calculatorHistory)
         } else if result.target.kind.hasPrefix("plugin-") {
             LauncherFunctionIcon(kind: pluginIcon ?? .plugin)
-        } else if result.target.kind == "window-command",
-                  let cmd = WindowTilingCatalog.command(rawValue: result.target.identifier) {
-            LauncherFunctionIcon(kind: .windowTiling(cmd))
         } else if result.target.kind == "snippet" {
             LauncherListGlyph(symbol: Snippet.listGlyph)
         } else if result.target.kind == "script" {
             LauncherListGlyph(symbol: ScriptLauncherDomain.listGlyph)
-        } else if result.target.kind == "window-room-capture" {
-            LauncherFunctionIcon(kind: .windowRoomCapture)
-        } else if result.target.kind == "window-room" {
-            LauncherFunctionIcon(kind: .windowRoom(windowRoomIconSymbol ?? WindowRoom.defaultIconSymbol))
-        } else if result.target.kind == "system-action",
-                  let action = SystemActionCatalog.action(rawValue: result.target.identifier) {
-            LauncherFunctionIcon(kind: .systemAction(action))
-        } else if result.target.kind == SystemSettingsLauncherDomain.resultKind,
-                  let pane = SystemSettingCatalog.pane(rawValue: result.target.identifier) {
-            LauncherSystemArtwork.systemSetting(pane)
         } else if result.target.kind == SettingsPageCommands.resultKind {
             LauncherFunctionIcon(kind: .settingsPage(result.target.identifier))
         } else if result.target.kind == "search-command" {
@@ -661,8 +607,6 @@ struct ResultRow: View {
             LauncherFunctionIcon(kind: .files)
         } else if result.target.kind == "application-menu-permission" {
             LauncherFunctionIcon(kind: .menuItems)
-        } else if result.target.kind == "application-window", let applicationIconPath, !applicationIconPath.isEmpty {
-            systemIcon(fallback: .windows)
         } else if QuitAskyCommand.isResult(result) {
             LauncherFunctionIcon(kind: .quit)
         } else {
@@ -843,15 +787,11 @@ struct LauncherSystemArtwork: View {
     @State private var loadedRequest: LauncherArtworkRequest?
     @State private var image: NSImage?
 
-    static func systemSetting(_ pane: SystemSettingPane) -> Self {
-        Self(request: .systemSetting(pane.id), fallback: .systemSetting(pane))
-    }
-
     var body: some View {
         let warm = ToolService.cachedLauncherPresentation(for: request)?.icon
         let icon = warm ?? (loadedRequest == request ? image : nil)
         Group {
-            if let icon, case .systemSetting = request {
+            if let icon, case .systemIcon = request {
                 // macOS artwork already includes the inset around the colored tile.
                 Image(nsImage: icon).renderingMode(.original).resizable().scaledToFit()
                     .frame(width: LauncherLayout.rowIconSize, height: LauncherLayout.rowIconSize)

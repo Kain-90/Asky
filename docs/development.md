@@ -20,15 +20,14 @@ gh api repos/Kain-90/Asky/contents/scripts/install-cloud-build.sh -H "Accept: ap
 以下命令均从仓库根目录运行。日常变更可先执行一键检查脚本：
 
 ```sh
-./scripts/check.sh                                        # 规则、代码健康、变更审查、MCPBridge 构建与 KulaCore 测试
+./scripts/check.sh                                        # 规则、代码健康、变更审查与 KulaCore 测试
 ./scripts/check.sh --app                                  # 追加签名 Debug 构建、本地化及核心离屏回归
 ASKY_BUILD_JOBS=3 ASKY_SERIAL_TESTS=1 ./scripts/check.sh --app  # 资源紧张时限流并串行运行测试
 ```
 
-如需单独构建 MCP Bridge 并运行核心包测试：
+如需单独运行核心包测试：
 
 ```sh
-(cd MCPBridge && DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift build)
 (cd Packages/KulaCore && DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test)
 ```
 
@@ -80,7 +79,6 @@ python3 App/Tests/run-clipboard-regression.py --drag
 python3 App/Tests/run-clipboard-regression.py --files
 python3 App/Tests/run-clipboard-regression.py --chat-images
 python3 App/Tests/run-clipboard-regression.py --drag-preview
-python3 App/Tests/run-notepad-regression.py
 python3 App/Tests/run-settings-regression.py
 python3 App/Tests/run-settings-regression.py --command-reset
 python3 App/Tests/run-settings-regression.py --permissions-only
@@ -98,7 +96,7 @@ python3 App/Tests/run-application-termination-regression.py
 
 Debug 主应用可用 `open -n build/DerivedData/Build/Products/Debug/Asky.app --args --test-clipboard` 打开固定的正式剪贴板面板，用于跨应用拖放验收；可通过 `ASKY_CLIPBOARD_TEST_QUERY` 环境变量筛选测试卡片。该模式只记录拖拽类型、数量及接受结果，不记录内容或路径。验证前退出其他 Asky 实例，尤其是 `/Applications/Asky.app` 的旧版本，避免快捷键竞争及误测旧面板。
 
-使用 `open -n build/DerivedData/Build/Products/Debug/Asky.app --args --test-confirmations` 依次预览飞书插件、日历、信息和外部 MCP 的共用系统确认弹窗。每项确认或取消后进入下一项，随后预览插件安装、应用更新与错误提示，完成后退出；不执行真实工具。
+使用 `open -n build/DerivedData/Build/Products/Debug/Asky.app --args --test-confirmations` 依次预览插件和日历的共用系统确认弹窗。每项确认或取消后进入下一项，随后预览插件安装与错误提示，完成后退出；不执行真实工具。
 
 应用内确认和提示共用带 Asky 图标的原生系统弹窗。操作确认默认展示自然语言动作与关键内容，工具名和完整参数放在可展开的“操作详情”中；系统权限窗口与文件选择器保持系统样式。
 
@@ -140,7 +138,7 @@ python3 App/Tests/run-launcher-presentation-diagnostic.py --output build/launche
 
 App 界面资源位于 `App/Resources`；核心错误、工具说明及确定性提醒通过 `Contracts/CoreLocalization` 读取 SwiftPM 资源包 `KulaCore_Contracts.bundle` 中的 `Core.strings`。两个语言必须同步添加键，并保留格式参数与用户内容。固定错误不要直接拼接中文字符串。
 
-原生 App 按启动时选中的语言读取资源；设置改动仍在重启后生效。独立 MCP Bridge 使用自己的启动语言或系统语言。Xcode 与 SwiftPM 自动打包共享资源，原生回归脚本通过 `regression_resources.py` 复制相同资源包。测试不得用中文内容来判断流程是否结束。
+原生 App 按启动时选中的语言读取资源；设置改动仍在重启后生效。Xcode 与 SwiftPM 自动打包共享资源，原生回归脚本通过 `regression_resources.py` 复制相同资源包。测试不得用中文内容来判断流程是否结束。
 
 确认请求的内部字段标记、输入别名、持久化字段和用户内容保持原有契约，展示层负责翻译。第三方原始错误作为参数保留。
 
@@ -169,7 +167,7 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcrun notarytool store-
 
 凭据保存在钥匙串，不写入源码。随后使用 `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer python3 scripts/package-release.py ...` 执行上面的打包参数。可通过 `--signing-identity` 指定其他 Developer ID Application 证书名称或 SHA-1，通过 `--notary-profile` 指定其他钥匙串配置。缺少有效证书、私钥或公证凭据时直接失败；发布不再接受自签名或 ad-hoc 身份。
 
-脚本检查应用包不含旧 Node / Pi 资源后，先签署 MCP Bridge、OCR 工具和插件运行时，再签署主应用，每次签名都附安全时间戳。插件运行时使用独立的 `PluginService/Runtime.entitlements`。若运行时缺失、未启用沙盒，或运行时和主应用中任一方带有 `get-task-allow` 调试权限，打包会在提交公证前停止。应用 ZIP 公证结果为 Accepted 后，脚本为应用装订并验证票据，然后生成更新 ZIP。DMG 完成 Finder 布局后单独签名、公证、装订并验证；两种产物的 SHA-256 都在最终内容完成后计算。公证回执与详细日志保存在 `build/release-<version>-{app,dmg}-notarization*.json`。输出位于 `build/releases/<version>/`；不执行 GitHub 发布或本机安装，每次打包需要新的 staging 目录。`scripts/dmg_layout.py` 在挂载的 DMG 中直接写入并回读 Finder 布局，将 Asky 和「应用程序」图标对齐到 `scripts/dmg/background.tiff` 的上下两个位置，无需打开 Finder 窗口。
+脚本检查应用包不含旧 Node / Pi 资源后，先签署 OCR 工具和插件运行时，再签署主应用，每次签名都附安全时间戳。插件运行时使用独立的 `PluginService/Runtime.entitlements`。若运行时缺失、未启用沙盒，或运行时和主应用中任一方带有 `get-task-allow` 调试权限，打包会在提交公证前停止。应用 ZIP 公证结果为 Accepted 后，脚本为应用装订并验证票据，然后生成更新 ZIP。DMG 完成 Finder 布局后单独签名、公证、装订并验证；两种产物的 SHA-256 都在最终内容完成后计算。公证回执与详细日志保存在 `build/release-<version>-{app,dmg}-notarization*.json`。输出位于 `build/releases/<version>/`；不执行 GitHub 发布或本机安装，每次打包需要新的 staging 目录。`scripts/dmg_layout.py` 在挂载的 DMG 中直接写入并回读 Finder 布局，将 Asky 和「应用程序」图标对齐到 `scripts/dmg/background.tiff` 的上下两个位置，无需打开 Finder 窗口。
 
 ### Homebrew 安装源
 
@@ -208,15 +206,14 @@ The script downloads the latest build, signs it with the certificate in your key
 Run these commands from the repository root. For routine verification, start with the unified check script:
 
 ```sh
-./scripts/check.sh                                        # repo rules, code health, diff review, MCPBridge build, KulaCore tests
+./scripts/check.sh                                        # repo rules, code health, diff review, KulaCore tests
 ./scripts/check.sh --app                                  # also builds signed Debug app and runs localization + core offscreen regressions
 ASKY_BUILD_JOBS=3 ASKY_SERIAL_TESTS=1 ./scripts/check.sh --app  # limit build concurrency and run KulaCore tests serially
 ```
 
-To build MCP Bridge and run core package tests directly:
+To run core package tests directly:
 
 ```sh
-(cd MCPBridge && DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift build)
 (cd Packages/KulaCore && DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test)
 ```
 
@@ -268,7 +265,6 @@ python3 App/Tests/run-clipboard-regression.py --drag
 python3 App/Tests/run-clipboard-regression.py --files
 python3 App/Tests/run-clipboard-regression.py --chat-images
 python3 App/Tests/run-clipboard-regression.py --drag-preview
-python3 App/Tests/run-notepad-regression.py
 python3 App/Tests/run-settings-regression.py
 python3 App/Tests/run-settings-regression.py --command-reset
 python3 App/Tests/run-settings-regression.py --permissions-only
@@ -286,7 +282,7 @@ Add `--text-only` to the language regression commands to check settings, errors,
 
 In the Debug app, `open -n build/DerivedData/Build/Products/Debug/Asky.app --args --test-clipboard` opens the pinned production clipboard panel for cross-app drag acceptance testing. Set `ASKY_CLIPBOARD_TEST_QUERY` to filter test cards. This mode logs only the dragged kind, item count, and acceptance result, with no contents or paths. Quit other Asky instances first, especially older copies of `/Applications/Asky.app`, to avoid hotkey conflicts and testing the wrong panel.
 
-Use `open -n build/DerivedData/Build/Products/Debug/Asky.app --args --test-confirmations` to preview the shared system confirmation dialog for the Lark plugin, Calendar, Messages, and external MCP in sequence. Approving or cancelling advances to the next preview, followed by plugin installation, app update, and error alerts. The app exits after the last one. This mode does not execute real tools.
+Use `open -n build/DerivedData/Build/Products/Debug/Asky.app --args --test-confirmations` to preview the shared system confirmation dialog for plugins and Calendar in sequence. Approving or cancelling advances to the next preview, followed by plugin installation and error alerts. The app exits after the last one. This mode does not execute real tools.
 
 App-owned confirmations and alerts share native system dialogs with the Asky icon. Operation confirmations show readable actions and key content, with tool names and full arguments in expandable operation details. System permission dialogs and file pickers keep their system presentation.
 
@@ -327,7 +323,7 @@ The first half uses the original build; the second half uses the same Debug bund
 
 App interface resources live in `App/Resources`. Core errors, tool descriptions and deterministic reminders use `Contracts/CoreLocalization` to read `Core.strings` from the SwiftPM `KulaCore_Contracts.bundle`. Add keys in both languages, preserving format arguments and user content. Do not concatenate fixed Chinese error text directly.
 
-The native app uses the language selected at launch; changes in Settings still take effect after restarting. The standalone MCP Bridge uses its launch or system language. Xcode and SwiftPM package the shared resources automatically, and native regression scripts copy the same bundle through `regression_resources.py`. Tests must not use Chinese wording to decide when a flow has finished.
+The native app uses the language selected at launch; changes in Settings still take effect after restarting. Xcode and SwiftPM package the shared resources automatically, and native regression scripts copy the same bundle through `regression_resources.py`. Tests must not use Chinese wording to decide when a flow has finished.
 
 Internal confirmation field markers, input aliases, persisted fields and user content retain their existing contracts; the presentation layer translates them. Raw third-party errors remain format arguments.
 
@@ -356,7 +352,7 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcrun notarytool store-
 
 Credentials stay in Keychain, outside source control. Then run the packaging arguments above with `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer python3 scripts/package-release.py ...`. Override the Developer ID Application certificate name or SHA-1 with `--signing-identity`, and the Keychain profile with `--notary-profile`. Missing certificates, private keys, or notarization credentials fail immediately. Release packaging no longer accepts self-signed or ad-hoc identities.
 
-The script rejects retired Node / Pi resources. It signs the MCP Bridge, OCR helper and plugin runtime before the host app, using secure timestamps throughout. The plugin runtime uses its own `PluginService/Runtime.entitlements`. Packaging stops before notarization if the runtime is missing or unsandboxed, or if either the runtime or the host allows debugging via `get-task-allow`. Once Apple accepts the app ZIP for notarization, the script staples and validates the app ticket, then creates the updater ZIP. After the Finder layout, it separately signs, notarizes, staples, and validates the DMG. Both SHA-256 checksums are computed from the final artifacts. Receipts and detailed logs are saved as `build/release-<version>-{app,dmg}-notarization*.json`. Outputs go to `build/releases/<version>/`. The script does not publish to GitHub or install locally, and each run needs a new staging directory. `scripts/dmg_layout.py` writes and checks the Finder layout on the mounted image. It aligns Asky above Applications on the Retina artwork in `scripts/dmg/background.tiff` without opening a Finder window.
+The script rejects retired Node / Pi resources. It signs the OCR helper and plugin runtime before the host app, using secure timestamps throughout. The plugin runtime uses its own `PluginService/Runtime.entitlements`. Packaging stops before notarization if the runtime is missing or unsandboxed, or if either the runtime or the host allows debugging via `get-task-allow`. Once Apple accepts the app ZIP for notarization, the script staples and validates the app ticket, then creates the updater ZIP. After the Finder layout, it separately signs, notarizes, staples, and validates the DMG. Both SHA-256 checksums are computed from the final artifacts. Receipts and detailed logs are saved as `build/release-<version>-{app,dmg}-notarization*.json`. Outputs go to `build/releases/<version>/`. The script does not publish to GitHub or install locally, and each run needs a new staging directory. `scripts/dmg_layout.py` writes and checks the Finder layout on the mounted image. It aligns Asky above Applications on the Retina artwork in `scripts/dmg/background.tiff` without opening a Finder window.
 
 ### Homebrew Tap
 

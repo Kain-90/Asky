@@ -21,16 +21,6 @@ enum ChatFormMetrics {
 }
 
 enum ChatFormPalette {
-    /// Softened monochrome border shared by focused inputs, active triggers, and selected options.
-    static func selectedBorder(_ scheme: ColorScheme, contrast: ColorSchemeContrast = .standard, active: Bool = true) -> Color {
-        if active {
-            return SolidWindowPalette.focusBorder(scheme, contrast: contrast)
-        }
-        let boost: Double = contrast == .increased ? 0.16 : 0
-        let base: Double = scheme == .dark ? 0.16 : 0.14
-        return (scheme == .dark ? Color.white : Color.black).opacity(min(1, base + boost))
-    }
-
     /// Softened translucent surface fill for selected picker items (calendar day, time cell, range tab).
     static func selectedFill(_ scheme: ColorScheme) -> Color {
         scheme == .dark ? Color.white.opacity(0.12) : Color.white.opacity(0.56)

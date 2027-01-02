@@ -1,6 +1,6 @@
-# Asky Postmortem Knowledge Base (`H3`–`H13`)
+# Asky Postmortem Knowledge Base (`H3`–`H12`)
 
-Structured root-cause cards distilled from Asky's recurring regression families and mapped 1:1 to `scripts/review-diff.py` hotspot rules (`H3`–`H13`) and `scripts/check-repo-rules.py` static invariants (`E1`–`E30`).
+Structured root-cause cards distilled from Asky's recurring regression families and mapped 1:1 to `scripts/review-diff.py` hotspot rules (`H3`–`H12`) and `scripts/check-repo-rules.py` static invariants (`E1`–`E30`).
 
 Before modifying any hotspot file, read its postmortem card and run the targeted verification commands after editing.
 
@@ -13,6 +13,4 @@ Before modifying any hotspot file, read its postmortem card and run the targeted
 | `H7-clipboard-and-drag` | Clipboard image/file classification & cross-app drag/paste | [H7-clipboard-and-drag.md](H7-clipboard-and-drag.md) | E1, E24, E27 |
 | `H8-link-preview-cards` | Link metadata fetching & SSRF proxy boundaries | [H8-link-preview-cards.md](H8-link-preview-cards.md) | E9, `PublicFetchPolicy` |
 | `H10-localization-and-icons` | 8-language localization parity & MingCute/command icon rules | [H10-localization-and-icons.md](H10-localization-and-icons.md) | E2, E5, E8, E12, `RATCHET-L10N` |
-| `H11-notepad` | Built-in Notepad Markdown editor, multi-note store & hotkeys | [H11-notepad.md](H11-notepad.md) | E4, E13, E26 |
 | `H12-screenshot` | Screenshot capture, Pin, Scroll Capture & annotations | [H12-screenshot.md](H12-screenshot.md) | E24, E27, E28, E30 |
-| `H13-external-mcp` | MCPGateway IPC & the MCP bridge | [H13-external-mcp.md](H13-external-mcp.md) | E1, E27, E29, `check-code-health.py` |

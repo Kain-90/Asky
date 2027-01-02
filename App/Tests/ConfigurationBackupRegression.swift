@@ -91,27 +91,14 @@ enum ConfigurationBackupRegression {
     }
 
     private static func checkBuiltInMigration(_ root: URL) throws {
-        let sources: Set<DataSourceID> = [.snippets, .windowManagement, .systemActions, .chrome]
+        let sources: Set<DataSourceID> = [.snippets, .chrome]
         let freshRoot = root.appending(path: "fresh")
         let fresh = try AppModel(root: freshRoot)
-        let optionalCommands = ["notepad", "notepad-create", "notepad-search", "windowManagement", "systemActions", "systemSettings"]
-        try require(optionalCommands.allSatisfy { !fresh.isCommandAvailable($0) }
-                    && fresh.preferences.activeSources(in: sources) == [.snippets, .chrome]
+        try require(fresh.preferences.activeSources(in: sources) == sources
                     && fresh.preferences.colorPickerEnabled && !fresh.preferences.snippetAutoExpandEnabled, "New installation defaults")
-        fresh.preferences.notepadEnabled = true
-        fresh.preferences.windowManagementEnabled = true
-        fresh.preferences.systemActionsEnabled = true
-        fresh.preferences.systemSettingsEnabled = true
-        let optedIn = try AppModel(root: freshRoot)
-        try require(optionalCommands.allSatisfy { optedIn.isCommandAvailable($0) }
-                    && optedIn.preferences.activeSources(in: sources) == sources, "Explicit feature choices must survive restart")
-        try require(!optedIn.isNotepadMenuBarIconVisible && !optedIn.isSystemActionsMenuBarIconVisible,
-                    "Enabling features must leave their menu bar icons off by default")
         let old = root.appending(path: "existing")
         let store = try LocalStore(root: old)
         var prefs = SettingsPreferences()
-        prefs.windowRooms = [WindowRoom(name: "Work")]
-        prefs.systemActionAliases = ["lock-screen": "myLock"]
         prefs.snippetLayoutSettings["show_preview"] = "false"
         store.setCodableSetting(SettingsPreferences.key, prefs)
         func record(_ id: String, enabled: Bool, version: Int = 3) throws -> InstalledPlugin {
@@ -129,23 +116,18 @@ enum ConfigurationBackupRegression {
         let app = try AppModel(root: old)
         try require(store.codableSetting("plugins.installed", as: [InstalledPlugin].self) == [retained],
                     "Migration must retire only former built-ins")
-        try require(app.preferences.activeSources(in: sources) == [.snippets]
-                    && app.preferences.activeSources(in: [.systemActions]).isEmpty,
+        try require(app.preferences.activeSources(in: sources) == [.snippets],
                     "Built-in and data source switches must both allow access")
         try require(app.preferences.colorPickerEnabled && !app.preferences.browserSearchEnabled, "Direct upgrade switches")
-        try require(!app.preferences.snippetPreviewEnabled && app.preferences.windowRooms == prefs.windowRooms
-                    && app.preferences.systemActionAliases == prefs.systemActionAliases, "Migration lost user settings")
+        try require(!app.preferences.snippetPreviewEnabled, "Migration lost user settings")
         app.preferences.snippetsEnabled = false
-        app.preferences.windowManagementEnabled = true
         let reopened = try AppModel(root: old)
-        try require(reopened.preferences.activeSources(in: sources) == [.windowManagement],
+        try require(reopened.preferences.activeSources(in: sources).isEmpty,
                     "Restart must preserve edits after migration")
 
         let intermediate = root.appending(path: "already-migrated")
         let previous = try LocalStore(root: intermediate)
         previous.setSetting("migration.builtInFeatures.v1", "1")
-        prefs.windowManagementEnabled = true
-        prefs.systemActionsEnabled = false
         prefs.screenColorFormat = .rgba
         prefs.commandKeywords["bookmark"] = "mybm"
         prefs.disabledSearchCommands.insert("tabs")
@@ -153,8 +135,7 @@ enum ConfigurationBackupRegression {
         previous.setCodableSetting(SettingsPreferences.key, prefs)
         previous.setCodableSetting("plugins.installed", try [record("asky-chrome", enabled: true), retained])
         let upgraded = try AppModel(root: intermediate)
-        try require(upgraded.preferences.snippetsEnabled && upgraded.preferences.windowManagementEnabled
-                    && !upgraded.preferences.systemActionsEnabled, "Upgrade reran the previous migration")
+        try require(upgraded.preferences.snippetsEnabled, "Upgrade reran the previous migration")
         try require(!upgraded.preferences.colorPickerEnabled && upgraded.preferences.browserSearchEnabled
                     && upgraded.preferences.screenColorFormat == .rgba && upgraded.commandKeyword("bookmark") == "mybm"
                     && upgraded.preferences.disabledSearchCommands.contains("tabs")
@@ -196,10 +177,9 @@ enum ConfigurationBackupRegression {
         let oldFull = try ConfigurationBackupCodec.decodeAndValidate(Data(
             #"{"schemaVersion":1,"appSettings":{},"preferences":{"windowManagementEnabled":false,"systemActionsEnabled":true}}"#.utf8))
         try ConfigurationBackupService.applyImport(oldFull, mode: .merge, into: reopened)
-        try require(reopened.preferences.windowManagementEnabled && !reopened.preferences.systemActionsEnabled
-                    && !reopened.preferences.snippetsEnabled, "Legacy flags must not override current built-ins")
+        try require(!reopened.preferences.snippetsEnabled, "Legacy flags must not override current built-ins")
         try ConfigurationBackupService.applyImport(ConfigurationBackupCodec.decodeAndValidate(data), mode: .replace, into: reopened)
-        try require(reopened.preferences.snippetsEnabled && !reopened.preferences.systemActionsEnabled, "New selective import")
+        try require(reopened.preferences.snippetsEnabled, "New selective import")
     }
 
     private static func checkOnboardingPreview(_ preview: ConfigurationImportPreview) throws {
@@ -265,7 +245,7 @@ enum ConfigurationBackupRegression {
     }
 
     private static func checkBackupSelection() throws {
-        for available in [BackupSection.all, [.general, .mcp]] {
+        for available in [BackupSection.all, [.general, .snippets]] {
             var selected: Set<BackupSection> = [.general]
             let binding = Binding(get: { selected }, set: { selected = $0 })
             for expected in [available, [], available] {
@@ -404,7 +384,6 @@ enum ConfigurationBackupRegression {
         srcSettings.enabledSources = [.calendar, .notes]
         srcSettings.fileScopes = ["/Users/example/Workspace", "/Users/example/Documents"]
         srcSettings.excludedDirectories = ["Library", ".git", "DerivedData"]
-        srcSettings.notesFolders = [NotesFolder(account: "iCloud", folder: "Work", folderID: "folder-1")]
         srcSettings.chromeBookmarkFolderAccess = sourceBookmarkSentinel
         srcSettings.clipboardEnabled = false
         srcSettings.clipboardRetention = .oneDay
@@ -413,9 +392,6 @@ enum ConfigurationBackupRegression {
         srcSettings.terminalApplicationID = "com.googlecode.iterm2"
         srcSettings.terminalWorkingDirectory = "/Users/example/Workspace"
         srcSettings.terminalKeyword = "$"
-        srcSettings.webSearchEnabled = false
-        srcSettings.advisorReadsMessages = true
-        srcSettings.messagesLookbackDays = 7
         sourceApp.settings = srcSettings
 
         var srcPrefs = SettingsPreferences()
@@ -434,7 +410,6 @@ enum ConfigurationBackupRegression {
         srcPrefs.showDockIcon = true
         srcPrefs.hasInitializedLoginItem = true
         srcPrefs.liquidGlass = false
-        srcPrefs.automaticUpdates = false
         srcPrefs.language = .english
         srcPrefs.hotKeyCode = UInt32(kVK_ANSI_K)
         srcPrefs.hotKeyModifiers = UInt32(cmdKey | shiftKey)
@@ -463,44 +438,11 @@ enum ConfigurationBackupRegression {
         srcPrefs.pluginHotKeys = ["sample/launch": .init(code: 24, modifiers: 4608, label: "⌃⇧ =")]
         srcPrefs.snippetLayoutSettings = ["preview": "expanded"]
         srcPrefs.terminalHotKey = .init(code: 22, modifiers: 4608, label: "⌃⇧ 6")
-        srcPrefs.systemActionHotKeys = [SystemActionID.darkMode.rawValue: .init(code: 26, modifiers: 4608, label: "⌃⇧ 7")]
         srcPrefs.disabledBuiltInCommands = ["bd", "wb"]
         srcPrefs.settingsPageAliases = ["builtIn": "webcommands", "chrome": "browser"]
         srcPrefs.settingsPageHotKeys["builtIn"] = .init(code: 106, modifiers: 6912, label: "⌃⌥⇧⌘ F16")
         srcPrefs.disabledSearchCommands = ["tabs"]
-        srcPrefs.windowManagementEnabled = true
-        srcPrefs.windowManagementShowInLauncher = false
-        srcPrefs.windowGap = 8
-        srcPrefs.windowCycleMode = .sizes
-        srcPrefs.windowWrapsDisplays = false
-        srcPrefs.windowKeepsProportions = false
-        srcPrefs.windowCommandHotKeys = [
-            WindowTilingCommandID.leftHalf.rawValue: LauncherActionShortcut(code: UInt32(kVK_LeftArrow), modifiers: UInt32(optionKey | controlKey), label: "⌃⌥ ←"),
-        ]
-        srcPrefs.disabledWindowCommands = [WindowTilingCommandID.rightHalf.rawValue]
-        srcPrefs.windowCommandAliases = [WindowTilingCommandID.maximize.rawValue: "full"]
         srcPrefs.snippetAutoExpandEnabled = true
-        let roomID = UUID(uuidString: "33333333-3333-3333-3333-333333333333")!
-        srcPrefs.windowRooms = [
-            WindowRoom(
-                id: roomID,
-                name: "Coding",
-                iconSymbol: "laptopcomputer",
-                items: [
-                    WindowRoomItem(
-                        bundleIdentifier: "com.apple.Terminal",
-                        applicationName: "Terminal",
-                        placement: .preset(.leftHalf)
-                    ),
-                ],
-                hotKey: WindowShortcutSpec(code: UInt32(kVK_ANSI_1), modifiers: UInt32(optionKey | controlKey), label: "⌃⌥ 1")
-            ),
-        ]
-        srcPrefs.systemActionsEnabled = false
-        srcPrefs.showSystemActionsMenuBarIcon = true
-        srcPrefs.systemActionsMenuBarItems = [SystemActionID.darkMode.rawValue, SystemActionID.keepAwake.rawValue]
-        srcPrefs.disabledSystemActions = [SystemActionID.emptyTrash.rawValue]
-        srcPrefs.systemActionAliases = [SystemActionID.darkMode.rawValue: "dm"]
         let script = ScriptCommand(title: "Example", script: "print(42)", interpreter: .python,
                                    outputMode: .previewPanel, argumentPlaceholder: "URL", workingDirectory: "/tmp",
                                    isEnabled: false, createdAt: fixedDate, updatedAt: fixedDate)
@@ -510,9 +452,6 @@ enum ConfigurationBackupRegression {
         srcPrefs.scriptHotKeys[script.id.uuidString] = .init(code: 35, modifiers: 6656, label: "⌃⌥⇧ P")
         sourceApp.preferences = srcPrefs
         sourceApp.webSearchBrowserID = "org.example.Browser"
-        let customClient = MCPInstance(name: "Work alias", enabled: true, readOnly: false, sources: [.notepad],
-                                 appPath: "/Applications/Example.app", bundleIdentifier: "org.example.Client")
-        try MCPInstanceStore(sourceApp.store).save(customClient, credentialHash: "never-export-this")
 
         let snippet1 = Snippet(
             id: "snip-1",
@@ -542,7 +481,6 @@ enum ConfigurationBackupRegression {
         try require(!exportedText.contains("chromeBookmarkFolderAccess"), "chromeBookmarkFolderAccess key must never be exported")
         try require(!exportedText.contains(sourceBookmarkBase64), "chromeBookmarkFolderAccess bytes must never be exported")
 
-        try require(!exportedText.contains("never-export-this"), "MCP credential leaked")
         let fresh = try AppModel(root: baseTemp.appending(path: "new-store"))
         let fullPreview = try ConfigurationBackupService.previewImport(from: exportedData, sourceFileName: "all.json", currentApp: fresh)
         try ConfigurationBackupService.applyImport(fullPreview.backup, mode: .replace, into: fresh,
@@ -557,14 +495,10 @@ enum ConfigurationBackupRegression {
             try require(snapshot.preferences.disabledBuiltInCommands == srcPrefs.disabledBuiltInCommands &&
                         snapshot.preferences.commandKeywords == srcPrefs.commandKeywords &&
                         snapshot.preferences.searchCommandHotKeys == srcPrefs.searchCommandHotKeys, "lost web commands")
-            let clients = MCPInstanceStore(app.store).all()
-            try require(clients.count == 1 && clients[0].readOnly && !clients[0].enabled && clients[0].sources.isEmpty &&
-                        snapshot.mcpApplications == [BackupMCPApplication(customClient)!], "incorrect MCP application or access")
         }
         try verifyNewFields(try AppModel(root: fresh.store.root))
         var legacy = versionOneRoot
         legacy.removeValue(forKey: "webSearchBrowserID")
-        legacy.removeValue(forKey: "mcpApplications")
         let oldFile = try ConfigurationBackupCodec.decodeAndValidate(JSONSerialization.data(withJSONObject: legacy))
         try ConfigurationBackupService.applyImport(oldFile, mode: .replace, into: fresh)
         try verifyNewFields(fresh)
@@ -573,8 +507,6 @@ enum ConfigurationBackupRegression {
         let targetApp = try AppModel(root: targetRoot)
         let localBookmarkSentinel = Data("TARGET-LOCAL-BOOKMARK-DO-NOT-CLEAR".utf8)
         targetApp.settings.chromeBookmarkFolderAccess = localBookmarkSentinel
-        targetApp.settings.mcpEnabled = false
-        targetApp.settings.mcpCapabilities = [.notepad]
         targetApp.preferences.hasInitializedLoginItem = false
         var importedHookFired = 0
         var snippetsHookFired = 0
@@ -618,8 +550,6 @@ enum ConfigurationBackupRegression {
                     "local chromeBookmarkFolderAccess must be preserved on import")
         try require(targetApp.preferences.hasInitializedLoginItem == false,
                     "local hasInitializedLoginItem must be preserved on import")
-        try require(targetApp.settings.mcpEnabled == false && targetApp.settings.mcpCapabilities == [.notepad],
-                    "Importing a backup during setup must preserve local MCP access")
         try require(targetApp.settings.enabledSources == srcSettings.enabledSources, "enabledSources mismatch")
         try require(targetApp.settings.terminalKeyword == "$", "terminalKeyword mismatch")
         try require(targetApp.preferences.appearance == "dark", "appearance mismatch")
@@ -629,11 +559,6 @@ enum ConfigurationBackupRegression {
         try require(targetApp.preferences.hiddenShortcutNames == srcPrefs.hiddenShortcutNames, "shortcut visibility mismatch")
         try require(targetApp.preferences.aliases == srcPrefs.aliases, "aliases mismatch")
         try require(targetApp.preferences.quicklinks == srcPrefs.quicklinks, "quicklinks mismatch")
-        try require(targetApp.preferences.windowRooms == srcPrefs.windowRooms, "windowRooms mismatch")
-        try require(targetApp.preferences.systemActionsEnabled == false
-                    && targetApp.preferences.showSystemActionsMenuBarIcon == true
-                    && targetApp.preferences.systemActionsMenuBarItems == srcPrefs.systemActionsMenuBarItems
-                    && targetApp.preferences.systemActionAliases == srcPrefs.systemActionAliases, "system actions mismatch")
         try require(targetApp.snippets.count == 1 && targetApp.snippets[0].name == "Signature" && targetApp.snippets[0].keyword == ";sig", "snippets mismatch")
         // Verify persistence across AppModel restart.
         let reopenedTarget = try AppModel(root: targetRoot)
@@ -646,7 +571,6 @@ enum ConfigurationBackupRegression {
         try require(reopenedTarget.preferences.quicklinkHotKeys == srcPrefs.quicklinkHotKeys, "quicklink shortcuts mismatch")
         try require(reopenedTarget.preferences.pluginHotKeys == srcPrefs.pluginHotKeys, "plugin shortcut mismatch")
         try require(reopenedTarget.preferences.terminalHotKey == srcPrefs.terminalHotKey, "terminal shortcut mismatch")
-        try require(reopenedTarget.preferences.systemActionHotKeys == srcPrefs.systemActionHotKeys, "system action shortcuts mismatch")
         try require(reopenedTarget.preferences.settingsPageAliases == srcPrefs.settingsPageAliases &&
                     reopenedTarget.preferences.settingsPageHotKeys == srcPrefs.settingsPageHotKeys &&
                     reopenedTarget.preferences.disabledBuiltInCommands == srcPrefs.disabledBuiltInCommands &&
@@ -654,7 +578,6 @@ enum ConfigurationBackupRegression {
         try require(reopenedTarget.preferences.searchCommandHotKeys == srcPrefs.searchCommandHotKeys, "search shortcuts must persist across restart")
         try require(reopenedTarget.preferences.calculationHotKeys == srcPrefs.calculationHotKeys, "currency shortcut must persist across restart")
         try require(reopenedTarget.preferences.quicklinks == srcPrefs.quicklinks, "quicklinks must persist across restart")
-        try require(reopenedTarget.preferences.windowRooms == srcPrefs.windowRooms, "rooms must persist across restart")
         try require(reopenedTarget.snippets.count == 1 && reopenedTarget.snippets[0].id == "snip-1", "snippets must persist across restart")
 
         // 4. Legacy action settings are ignored and imported bookmarks never overwrite local access.
@@ -682,15 +605,12 @@ enum ConfigurationBackupRegression {
         // 5. Merge mode keeps local-only items while merging incoming items and resolving snippet keyword collisions.
         let mergeApp = try AppModel(root: mergeRoot)
         let localQuicklink = Quicklink(name: "Local Link", template: "https://local.example.com", keyword: "loc")
-        let localRoom = WindowRoom(name: "Local Room", items: [])
         let localKey = LauncherActionShortcut(code: 25, modifiers: 4608, label: "⌃⇧ 9")
         let optionalSlots: [WritableKeyPath<SettingsPreferences, LauncherActionShortcut?>] = [
-            \.menuSearchHotKey, \.snippetsHotKey, \.snippetCreateHotKey, \.snippetManageHotKey,
-            \.windowManagementHotKey, \.systemActionsHotKey, \.systemSettingsHotKey
+            \.menuSearchHotKey, \.snippetsHotKey, \.snippetCreateHotKey, \.snippetManageHotKey
         ]
         let disabledSets: [WritableKeyPath<SettingsPreferences, Set<String>>] = [
-            \.disabledBuiltInCommands, \.disabledSearchCommands, \.disabledWindowCommands, \.disabledSystemActions,
-            \.disabledSystemSettings, \.disabledSettingsPageCommands
+            \.disabledBuiltInCommands, \.disabledSearchCommands, \.disabledSettingsPageCommands
         ]
         for slot in optionalSlots { mergeApp.preferences[keyPath: slot] = localKey }
         for slot in disabledSets { mergeApp.preferences[keyPath: slot].insert("local") }
@@ -699,7 +619,6 @@ enum ConfigurationBackupRegression {
         mergeApp.preferences.searchCommandHotKeys = ["files": .init(code: 19, modifiers: 4608, label: "⌃⇧ 2")]
         mergeApp.preferences.calculationHotKeys["conversion"] = .init(code: 32, modifiers: 4608, label: "⌃⇧ U")
         mergeApp.preferences.quicklinks = [localQuicklink]
-        mergeApp.preferences.windowRooms = [localRoom]
         mergeApp.upsertSnippet(Snippet(id: "local-snip", name: "Local Sig", content: "Local", keyword: ";sig"))
         _ = try ConfigurationBackupService.applyImport(preview.backup, mode: .merge, into: mergeApp)
         try require(Set((mergeApp.preferences.searchCommandHotKeys ?? [:]).keys) == ["applications", "files", "go", "link"], "preserve search shortcuts on merge")
@@ -711,7 +630,6 @@ enum ConfigurationBackupRegression {
         try require(mergeApp.preferences.snippetLayoutSettings == ["local": "saved", "preview": "expanded"], "merge lost layout")
         try require(mergeApp.preferences.quicklinks.contains(srcPrefs.quicklinks[0]), "merge lost quicklink artwork")
         try require(mergeApp.preferences.quicklinks.count == 2, "merge mode must keep local quicklink and add imported quicklink")
-        try require(mergeApp.preferences.windowRooms.count == 2, "merge mode must keep local room and add imported room")
         try require(mergeApp.snippets.count == 2, "merge mode must keep local snippet and add imported snippet")
         let mergedLocalSnip = mergeApp.snippets.first { $0.id == "local-snip" }
         try require(mergedLocalSnip?.keyword == "", "merge mode must clear colliding keyword on older snippet")
@@ -802,9 +720,6 @@ enum ConfigurationBackupRegression {
         try assertRejects(Data(#"{"schemaVersion":1,"appSettings":{},"preferences":{"quicklinks":[{"name":"BadPath","template":"/tmp/../etc/passwd"}]}}"#.utf8), "quicklink path traversal") {
             $0 == .invalidValue("preferences.quicklinks.template")
         }
-        try assertRejects(Data(#"{"schemaVersion":1,"appSettings":{},"preferences":{"windowRooms":[{"id":"33333333-3333-3333-3333-333333333333","name":"Room","iconSymbol":"rectangle.3.group","items":[{"bundleIdentifier":"com.apple.Terminal","applicationName":"Terminal","applicationPath":"/Applications/../../tmp/evil.app"}]}]}}"#.utf8), "windowRoom applicationPath traversal") {
-            $0 == .invalidValue("preferences.windowRooms.items.applicationPath")
-        }
         let oversizedDisabled = Array(repeating: "x", count: 520).joined()
         try assertRejects(Data("{\"schemaVersion\":1,\"appSettings\":{},\"preferences\":{\"disabledBuiltInCommands\":[\"\(oversizedDisabled)\"]}}".utf8), "overlong disabled command ID") {
             $0 == .invalidValue("preferences.disabledBuiltInCommands")
@@ -812,21 +727,19 @@ enum ConfigurationBackupRegression {
         try require(minimalApp.settings == snapshotSettingsBeforeErrors && minimalApp.preferences == snapshotPrefsBeforeErrors,
                     "rejected files must leave existing configuration untouched")
 
-        var badClient = legacy
-        let badApp = ["name": customClient.name, "id": customClient.id, "appPath": "/tmp/../Example.app"]
-        badClient["mcpApplications"] = [badApp]
-        try assertRejects(JSONSerialization.data(withJSONObject: badClient), "MCP parent traversal") {
-            $0 == .invalidValue("mcpApplications.appPath")
-        }
-        badClient["mcpApplications"] = Array(repeating: ["name": customClient.name, "id": customClient.id], count: 2)
-        try assertRejects(JSONSerialization.data(withJSONObject: badClient), "duplicate MCP ID") {
-            $0 == .invalidValue("mcpApplications")
-        }
-        let localClient = MCPInstance(id: customClient.id, name: "Local", enabled: true, sources: [.notepad])
-        let localClients = MCPInstanceStore(mergeApp.store)
-        try localClients.save(localClient, credentialHash: "keep-local")
-        try ConfigurationBackupService.applyImport(preview.backup, mode: .replace, into: mergeApp, selection: [.mcp])
-        try require(localClients.instance(credentialHash: "keep-local")?.name == "Local", "MCP identity overwritten")
+        // Exports written before window management and MCP were removed still restore everything else.
+        var retired = exportedRoot
+        retired["sections"] = BackupSection.allCases.map(\.rawValue) + ["windows", "mcp"]
+        retired["mcpApplications"] = [["name": "Client", "id": UUID().uuidString, "appPath": "/Applications/Example.app"]]
+        var retiredPreferences = retired["preferences"] as! [String: Any]
+        retiredPreferences["windowRooms"] = [["id": UUID().uuidString, "name": "Coding", "items": []]]
+        retiredPreferences["windowManagementEnabled"] = true
+        retiredPreferences["systemActionAliases"] = ["dark-mode": "dm"]
+        retiredPreferences["notepadEnabled"] = true
+        retiredPreferences["automaticUpdates"] = false
+        retired["preferences"] = retiredPreferences
+        let retiredBackup = try ConfigurationBackupCodec.decodeAndValidate(JSONSerialization.data(withJSONObject: retired))
+        try require(retiredBackup == preview.backup, "retired sections must be ignored without losing the others")
 
         // 8. Atomic rollback when SQLite commit fails.
         minimalApp.webSearchBrowserID = "org.example.Before"
@@ -847,7 +760,6 @@ enum ConfigurationBackupRegression {
                     "failed commit must leave SQLite state rolled back")
 
         try require(reopenedAfterRollback.webSearchBrowserID == "org.example.Before" &&
-                    MCPInstanceStore(reopenedAfterRollback.store).all().isEmpty &&
                     reopenedAfterRollback.scriptCommands.isEmpty, "application selections or scripts survived rollback")
 
         // 9. Every partial file contains only its own fields and can be restored in isolation.
@@ -865,7 +777,6 @@ enum ConfigurationBackupRegression {
             try require(root["schemaVersion"] as? Int == 2, "selective backups need a new schema")
             try require(Set(settings.keys).isSubset(of: section.settingsKeys), "settings leakage in \(section)")
             try require(Set(preferences.keys).isSubset(of: section.preferenceKeys), "preferences leakage in \(section)")
-            try require((root["mcpApplications"] != nil) == (section == .mcp), "MCP application leakage")
             try require((root["webSearchBrowserID"] != nil) == (section == .commands), "browser selection leakage")
             try require((root["scriptCommands"] != nil) == (section == .scriptCommands), "script leakage")
             try require((root["snippets"] != nil) == (section == .snippets), "snippet leakage")
@@ -878,7 +789,7 @@ enum ConfigurationBackupRegression {
             try require(section == .general || !partial.languageWillChange, "unexpected language warning")
             if section == .quicklinks {
                 do {
-                    try ConfigurationBackupService.applyImport(partial.backup, mode: .replace, into: partialApp, selection: [.mcp])
+                    try ConfigurationBackupService.applyImport(partial.backup, mode: .replace, into: partialApp, selection: [.terminal])
                     throw SimulatedCommitError()
                 } catch ConfigurationBackupError.invalidValue("sections") {}
 
@@ -914,7 +825,7 @@ enum ConfigurationBackupRegression {
                         "backup field ownership mismatch: \(stored.symmetricDifference(keys.union(machineBoundKeys)))")
         }
         try checkCoverage(AppSettings(), keys: projectedSettings,
-                          machineBoundKeys: ["chromeBookmarkFolderAccess", "mcpEnabled", "mcpCapabilities"])
+                          machineBoundKeys: ["chromeBookmarkFolderAccess"])
         try checkCoverage(SettingsPreferences(), keys: projectedPreferences, machineBoundKeys: ["hasInitializedLoginItem"])
         try require(partialApp.preferences.pluginHotKeys == srcPrefs.pluginHotKeys, "v2 commands lost plugin bindings")
         let full = exportedRoot
@@ -929,7 +840,6 @@ enum ConfigurationBackupRegression {
         try require(partialApp.settings.fileScopes == srcSettings.fileScopes, "partial search scopes mismatch")
         try require(partialApp.settings.terminalKeyword == srcSettings.terminalKeyword, "partial terminal mismatch")
         try require(partialApp.settings.clipboardExcludedApps == srcSettings.clipboardExcludedApps, "partial clipboard mismatch")
-        try require(partialApp.preferences.windowRooms == srcPrefs.windowRooms, "partial rooms mismatch")
         try require(partialApp.preferences.defaultCurrencyCode == srcPrefs.defaultCurrencyCode, "partial currency mismatch")
         try require(partialApp.preferences.aliases == srcPrefs.aliases, "partial aliases mismatch")
         try require(partialApp.settings.enabledSources == srcSettings.enabledSources, "partial sources mismatch")
@@ -945,7 +855,7 @@ enum ConfigurationBackupRegression {
         for (index, slot) in optionalSlots.enumerated() {
             withBindings.preferences[keyPath: slot] = .init(code: UInt32(index), modifiers: 6912, label: "Key \(index)")
         }
-        let bindingData = try ConfigurationBackupCodec.encode(withBindings, sections: [.general, .commands, .windows, .snippets])
+        let bindingData = try ConfigurationBackupCodec.encode(withBindings, sections: [.general, .commands, .snippets])
         let bindingBackup = try ConfigurationBackupCodec.decodeAndValidate(bindingData)
         for mode in [ConfigurationImportMode.replace, .merge] {
             for slot in optionalSlots { partialApp.preferences[keyPath: slot] = localKey }

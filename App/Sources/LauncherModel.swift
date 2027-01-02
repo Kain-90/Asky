@@ -17,13 +17,9 @@ final class LauncherModel {
         QuicklinksLauncherDomain(),
         ScriptLauncherDomain(),
         PluginsLauncherDomain(),
-        WindowManagementLauncherDomain(),
         MenuSearchLauncherDomain(),
         ContactsLauncherDomain(),
         SnippetsLauncherDomain(),
-        NotepadLauncherDomain(),
-        SystemActionsLauncherDomain(),
-        SystemSettingsLauncherDomain(),
         SettingsPagesLauncherDomain(),
     ]
 
@@ -75,27 +71,15 @@ final class LauncherModel {
     @ObservationIgnored var pluginTask: Task<Void, Never>?
     var pluginRunID: UUID?
 
-    var systemActionStates: [SystemActionID: SystemActionState] = [:]
-    @ObservationIgnored var systemActionProbeTask: Task<Void, Never>?
-    @ObservationIgnored var lastNowPlayingProbe: ContinuousClock.Instant?
     @ObservationIgnored var quicklinkClipboard: (count: Int, text: String)?
     @ObservationIgnored private var appliedHiddenPaths: Set<String> = []
-    var nowPlayingSnapshot: NowPlayingSnapshot?
-    @ObservationIgnored var nowPlayingTransportTask: Task<Void, Never>?
-    @ObservationIgnored var windowActionTasks: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored var isPresented = false
     @ObservationIgnored private var needsProviderRefresh = false
     /// Last browser-row icon batch handed to the shared favicon cache.
     @ObservationIgnored private var prefetchedSiteIconKey: String?
     var isConfirmingAction = false
-    @ObservationIgnored var nowPlayingProbeTask: Task<Void, Never>?
 
-    @ObservationIgnored var ownSearchWindows: @MainActor () -> [LauncherWindowSnapshot.OwnWindow] = { [] }
-    var windowSnapshot: LauncherWindowSnapshot?
     @ObservationIgnored private var browserTerminationObserver: NSObjectProtocol?
-    var windowTerminationObserver: NSObjectProtocol?
-    var windowSpaceObserver: NSObjectProtocol?
-    @ObservationIgnored var windowRefreshTask: Task<Void, Never>?
     @ObservationIgnored private var contactStatusOverride: (@MainActor () -> PermissionState)?
     var contactsPermission: @MainActor () -> PermissionState {
         get { contactStatusOverride ?? { SystemPermissions.contactsState } }
@@ -148,7 +132,6 @@ final class LauncherModel {
     @ObservationIgnored var menuItemExecutor: @MainActor (String, ApplicationMenuSnapshot) async throws -> Void = { id, snapshot in
         try await ToolService.performApplicationMenuItem(id, in: snapshot)
     }
-    weak var behindLauncherOwnWindow: NSWindow?
     var behindLauncherExternalPID: pid_t?
     var onFormChange: (Bool) -> Void = { _ in }
     var activeForm: LauncherForm? {
@@ -162,15 +145,12 @@ final class LauncherModel {
         set { activeForm = newValue.map(LauncherForm.snippet) }
     }
     var snippetRows: [Snippet] = []
-    var notepadSearchRows: [NoteItem] = []
     let tagMenu = LauncherTagMenu()
     /// Tag selections belong to the current browser and reset when switching scopes.
     var selectedTags: Set<String> = []
     var snippetPasteTarget: ClipboardPasteTarget = .unavailable
     var isClipboardScope = false
     var clipboardScopeText = ""
-    var windowActionFullScreen: Bool? = false
-    var windowActionCanMoveDisplay = ToolService.launcherHasMultipleDisplays
 
     var folderStack: [(url: URL, previousText: String)] = []
     var folderText = ""
@@ -348,8 +328,6 @@ final class LauncherModel {
     var onHide: () -> Void = {}
     var onHidePreservingState: (() -> Void)?
     var onQuickPreview: (LauncherQuickPreview) -> Void = { _ in }
-    var onOpenNotepad: ((NotepadCommand) -> Void)?
-    var onOpenNotepadNote: ((String) -> Void)?
     var onExecuteScreenshot: ((ScreenshotCommand, Bool) -> Void)?
     var onEnterClipboard: (String) -> Void = { _ in }
     var onLeaveClipboard: () -> Void = {}
@@ -455,7 +433,6 @@ final class LauncherModel {
     }
 
     isolated deinit {
-        stopObservingWindowTerminations()
         if let browserTerminationObserver { NSWorkspace.shared.notificationCenter.removeObserver(browserTerminationObserver) }
     }
 
@@ -702,10 +679,6 @@ final class LauncherModel {
         chromeSwitchTask = nil
         terminalTask?.cancel()
         terminalTask = nil
-        nowPlayingTransportTask?.cancel()
-        nowPlayingTransportTask = nil
-        for task in windowActionTasks.values { task.cancel() }
-        windowActionTasks.removeAll()
     }
 
     var hasRetainableState: Bool {
@@ -738,7 +711,6 @@ final class LauncherModel {
         fileAvailabilityTask?.cancel()
         fileAvailabilityTask = nil
         chromeAccessTask?.cancel()
-        behindLauncherOwnWindow = nil
         behindLauncherExternalPID = nil
         snippetPasteTarget = .unavailable
         toastTask?.cancel()
@@ -764,28 +736,18 @@ final class LauncherModel {
         quicklinkText = ""
         pluginCatalogTask?.cancel()
         pluginTask?.cancel()
-        systemActionProbeTask?.cancel()
-        systemActionProbeTask = nil
-        systemActionStates = [:]
-        nowPlayingProbeTask?.cancel()
-        nowPlayingProbeTask = nil
-        lastNowPlayingProbe = nil
         quicklinkClipboard = nil
         fileAvailability = [:]
         fileAvailabilityTask?.cancel()
         fileAvailabilityTask = nil
-        nowPlayingSnapshot = nil
         pluginRunID = nil
         pluginScope = nil
         pluginText = ""
-        windowSnapshot = nil
-        stopObservingWindowTerminations()
         cancelContactsPermission()
         cancelMenuSearchTask()
         menuSnapshot = nil
         menuSearchOpenedDirectly = false
         filterOpenedDirectly = false
-        behindLauncherOwnWindow = nil
         behindLauncherExternalPID = nil
         folderStack = []
         folderText = ""
@@ -916,7 +878,6 @@ final class LauncherModel {
     var isBrowserHistoryScope: Bool { inputState.browserHistory }
     var isBookmarkScope: Bool { inputState.bookmarks }
     var isLinkScope: Bool { inputState.links }
-    var isWindowSearch: Bool { filter == .windows }
     var isDirectFilterSession: Bool {
         (isMenuSearch && menuSearchOpenedDirectly)
             || filterOpenedDirectly
@@ -986,10 +947,6 @@ final class LauncherModel {
         inputRevision += 1
         historySelectionAfterDelete = nil
         pluginTask?.cancel()
-        systemActionProbeTask?.cancel()
-        systemActionProbeTask = nil
-        nowPlayingProbeTask?.cancel()
-        nowPlayingProbeTask = nil
         pluginRunID = nil
         cachedRoute = .empty
         closeActionsMenu()
@@ -1035,17 +992,12 @@ final class LauncherModel {
             return
         }
         if filter == .contacts, !prepareContactsSearch() { return }
-        if filter == .windows { searchWindows(); return }
         if filter == .menuItems { searchMenuItems(); return }
         if filter == .colorHistory { searchColorHistory(); return }
         if filter == .snippets { searchSnippets(); return }
         if filter == .scriptSearch { searchScripts(); return }
         if filter == .scriptHistory { searchScriptHistory(); return }
-        if filter == .notepadSearch { searchNotes(); return }
         if filter == .quickLinks { searchQuicklinks(); return }
-        if filter == .windowManagement { searchWindowManagement(); return }
-        if filter == .systemActions { searchSystemActions(); return }
-        if filter == .systemSettings { searchSystemSettings(); return }
         if filter == .plugins { searchPlugins(); return }
         let emptyInput = inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         if filter == .calculatorHistory || (emptyInput && [.calculator, .conversion, .currency].contains(filter)) {
@@ -1324,9 +1276,6 @@ final class LauncherModel {
         switch result.target.kind {
         case "keyword-match", "quicklink-keyword-match", "launcher-alias": true
         case "snippet": filter == .all && result.score >= 1000
-        case "window-room": keyword(for: result)?.caseInsensitiveCompare(query) == .orderedSame
-        case "system-action": result.score >= 100
-        case "window-command", SystemSettingsLauncherDomain.resultKind: filter == .all && result.score >= 100
         default: false
         }
     }
@@ -1410,7 +1359,7 @@ final class LauncherModel {
             closeActionsMenu()
         }
         if merged.isEmpty { closeActionsMenu() }
-        if filter != .all && filter != .windows && filter != .menuItems && filter != .snippets && filter != .scriptSearch { merged = Array(merged.prefix(filter.displayLimit)) }
+        if filter != .all && filter != .menuItems && filter != .snippets && filter != .scriptSearch { merged = Array(merged.prefix(filter.displayLimit)) }
         if results != merged { results = merged }
         selection = min(selection, max(0, results.count - 1))
         prefetchSiteIcons()
@@ -1484,7 +1433,7 @@ final class LauncherModel {
         if isActionsMenuPresented { performHighlightedAction(); return }
         if let pluginUI { pluginUI.invoke(0); return }
         if results.isEmpty, !hasStaleResults, !isSearching, activeForm == nil,
-           filter == .quickLinks || filter == .notepadSearch || filter == .scriptSearch || emptyCreationQuery != nil,
+           filter == .quickLinks || filter == .scriptSearch || emptyCreationQuery != nil,
            let action = primaryLauncherAction {
             performLauncherAction(action)
             return
@@ -1583,23 +1532,7 @@ final class LauncherModel {
             ToolService.revealInFinder(URL(filePath: r.target.identifier))
             onHide()
         case .switchTo:
-            if r.target.kind == "application-window", let snapshot = windowSnapshot {
-                runWindowAction { model, revision in
-                    do {
-                        try await ToolService.activateLauncherWindow(r.target.identifier, in: snapshot)
-                        guard model.isCurrentAction(revision) else { return }
-                        model.onHide()
-                    } catch {
-                        guard model.isCurrentAction(revision) else { return }
-                        model.windowSnapshot = nil
-                        if case WindowSearchError.accessibility = error {
-                            model.status = L10n.text("窗口操作需要辅助功能权限，请在系统设置中允许 Asky")
-                        } else {
-                            model.status = L10n.text("窗口已关闭或无法切换，请重新搜索")
-                        }
-                    }
-                }
-            } else { switchChromeTab(r) }
+            switchChromeTab(r)
         case .copy(let s):
             copyLauncherResult(s, for: r)
         case .openURL(let url):

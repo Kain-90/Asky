@@ -6,7 +6,6 @@ import ToolService
 /// Strongly typed global hotkey slots, shared by registration, conflict checks and settings.
 enum GlobalHotKeySlot: String, CaseIterable, Identifiable, Hashable, Sendable {
     case launcher
-    case windowSearch
     case clipboard
 
     var id: String { rawValue }
@@ -14,7 +13,6 @@ enum GlobalHotKeySlot: String, CaseIterable, Identifiable, Hashable, Sendable {
     var titleKey: String {
         switch self {
         case .launcher: "唤起启动器"
-        case .windowSearch: "搜索窗口"
         case .clipboard: "打开剪贴板历史"
         }
     }
@@ -27,9 +25,6 @@ enum GlobalHotKeySlot: String, CaseIterable, Identifiable, Hashable, Sendable {
         switch self {
         case .launcher:
             return .init(code: UInt32(kVK_Space), modifiers: UInt32(optionKey), label: "⌥ Space")
-        case .windowSearch:
-            let d = SettingsPreferences.defaultWindowSearchHotKey
-            return .init(code: d.code, modifiers: d.modifiers, label: d.label)
         case .clipboard:
             let d = SettingsPreferences.defaultClipboardHotKey
             return .init(code: d.code, modifiers: d.modifiers, label: d.label)
@@ -39,7 +34,6 @@ enum GlobalHotKeySlot: String, CaseIterable, Identifiable, Hashable, Sendable {
     func shortcut(in preferences: SettingsPreferences) -> LauncherActionShortcut {
         switch self {
         case .launcher: preferences.launcherHotKey
-        case .windowSearch: preferences.windowSearchHotKey
         case .clipboard: preferences.clipboardHotKey
         }
     }
@@ -50,10 +44,6 @@ enum GlobalHotKeySlot: String, CaseIterable, Identifiable, Hashable, Sendable {
             preferences.hotKeyCode = shortcut.code
             preferences.hotKeyModifiers = shortcut.modifiers
             preferences.hotKeyLabel = shortcut.label
-        case .windowSearch:
-            preferences.windowSearchHotKeyCode = shortcut.code
-            preferences.windowSearchHotKeyModifiers = shortcut.modifiers
-            preferences.windowSearchHotKeyLabel = shortcut.label
         case .clipboard:
             preferences.clipboardHotKeyCode = shortcut.code
             preferences.clipboardHotKeyModifiers = shortcut.modifiers
@@ -62,18 +52,15 @@ enum GlobalHotKeySlot: String, CaseIterable, Identifiable, Hashable, Sendable {
     }
 }
 
-/// Identifies any configurable shortcut across Global, Window Management, and Local scopes.
+/// Identifies any configurable shortcut across Global and Local scopes.
 enum ShortcutBindingID: Hashable, Sendable {
     case global(GlobalHotKeySlot)
     case menuSearch
     case panel(PanelCommand)
-    case windowCommand(WindowTilingCommandID)
-    case windowRoom(UUID)
     case pluginCommand(String)
     case snippet(String)
     case applicationHotKey(String)
     case settingsPage(String)
-    case systemSetting(SystemSettingID)
     case local(LocalShortcutAction)
 }
 
@@ -81,14 +68,12 @@ enum ShortcutBindingID: Hashable, Sendable {
 enum PanelCommand: Hashable, Identifiable, Sendable {
     case command(id: String, titleKey: String)
     case terminal
-    case systemAction(SystemActionID)
     case script(UUID)
     case quicklink(UUID)
     case shortcutAlias(UUID, String)
     case applications, files, quickLinks, shortcuts, contacts
     case calculator, conversion, currency, calculatorHistory
-    case snippets, notepad, windowManagement, systemActions, plugins
-    case systemSettings
+    case snippets, plugins
     case contactsCreate, contactsManage
     case snippetCreate, snippetManage
 
@@ -96,14 +81,9 @@ enum PanelCommand: Hashable, Identifiable, Sendable {
     static let searches: [Self] = [.applications, .files, .quickLinks, .shortcuts] + contactsCommands
     static let calculations: [Self] = [.calculator, .conversion, .currency, .calculatorHistory]
     static let snippetCommands: [Self] = [.snippets, .snippetCreate, .snippetManage]
-    static let notepadCommands: [Self] = [
-        .notepad,
-        .command(id: NotepadCommand.create.rawValue, titleKey: NotepadCommand.create.entry.1),
-        .command(id: NotepadCommand.search.rawValue, titleKey: NotepadCommand.search.entry.1),
-    ]
-    static let featurePanels: [Self] = [.snippets, .notepad, .windowManagement, .systemActions, .plugins]
-    static let tools = calculations + [.systemSettings] + featurePanels + [.snippetCreate, .snippetManage]
-    static let standalone = (AppModel.standaloneCommands + [NotepadCommand.search.entry, AppModel.quicklinkCreate, AppModel.scriptCreate] + LauncherFilter.commands.filter {
+    static let featurePanels: [Self] = [.snippets, .plugins]
+    static let tools = calculations + featurePanels + [.snippetCreate, .snippetManage]
+    static let standalone = (AppModel.standaloneCommands + [AppModel.quicklinkCreate, AppModel.scriptCreate] + LauncherFilter.commands.filter {
         BuiltInSearchFeature.owner(of: $0.0) != nil || AppModel.scriptCommandIDs.contains($0.0)
     }).map { Self.command(id: $0.0, titleKey: $0.1) }
     static let websites = KeywordCommand.builtIn.map { Self.command(id: $0.keyword, titleKey: $0.name) }
@@ -111,12 +91,9 @@ enum PanelCommand: Hashable, Identifiable, Sendable {
     static let keywordCommands = searches + standalone + calendarCommands + websites
     static let launcherCommands = keywordCommands + tools
 
-    // User links and individual system actions only participate once bound.
+    // User links only participate once bound.
     static func bindings(in preferences: SettingsPreferences) -> [Self] {
         var result = launcherCommands + [.terminal]
-        if let actions = preferences.systemActionHotKeys {
-            result += actions.keys.sorted().compactMap { SystemActionID(rawValue: $0).map(Self.systemAction) }
-        }
         result += preferences.aliases.compactMap { $0.kind == "shortcut" && $0.hotKey != nil ? .shortcutAlias($0.id, $0.target) : nil }
         result += preferences.scriptHotKeys.keys.sorted().compactMap { UUID(uuidString: $0).map(Self.script) }
         if let links = preferences.quicklinkHotKeys {
@@ -133,9 +110,6 @@ enum PanelCommand: Hashable, Identifiable, Sendable {
             if id == "browserHistory" { return app.hasBrowserHistory }
             if id == "bookmark" { return app.hasBrowserBookmarks }
             return true
-        case .systemAction(let action):
-            return app.preferences.systemActionsEnabled
-                && app.preferences.isSystemActionEnabled(action)
         case .shortcutAlias(let uuid, let name):
             return app.settings.enabledSources.contains(.shortcuts)
                 && !app.preferences.hiddenShortcutNames.contains(name)
@@ -151,7 +125,7 @@ enum PanelCommand: Hashable, Identifiable, Sendable {
 
     var filter: LauncherFilter {
         switch self {
-        case .command, .terminal, .systemAction, .script, .quicklink, .shortcutAlias, .notepad: .all
+        case .command, .terminal, .script, .quicklink, .shortcutAlias: .all
         case .applications: .applications
         case .files: .files
         case .quickLinks: .quickLinks
@@ -162,10 +136,7 @@ enum PanelCommand: Hashable, Identifiable, Sendable {
         case .currency: .currency
         case .calculatorHistory: .calculatorHistory
         case .snippets, .snippetCreate, .snippetManage: .snippets
-        case .windowManagement: .windowManagement
-        case .systemActions: .systemActions
         case .plugins: .plugins
-        case .systemSettings: .systemSettings
         }
     }
 
@@ -173,8 +144,6 @@ enum PanelCommand: Hashable, Identifiable, Sendable {
         switch self {
         case .command(let id, _): id
         case .terminal: "terminal"
-        case .notepad: "notepad"
-        case .systemAction(let action): action.rawValue
         case .script(let uuid), .quicklink(let uuid), .shortcutAlias(let uuid, _): uuid.uuidString
         case .contactsCreate: ContactsCommand.create.rawValue
         case .contactsManage: ContactsCommand.manage.rawValue
@@ -192,18 +161,13 @@ enum PanelCommand: Hashable, Identifiable, Sendable {
         switch self {
         case .command(_, let titleKey): L10n.text(titleKey)
         case .terminal: L10n.text("终端指令")
-        case .systemAction(let action): L10n.text(SystemActionCatalog.action(for: action).titleKey, table: .systemActions)
         case .script: L10n.text("快捷脚本")
         case .quicklink: L10n.text("快速链接")
         case .shortcutAlias: L10n.text("快捷指令")
         case .snippets: L10n.text("打开文本片段")
-        case .notepad: L10n.text("打开记事本")
         case .snippetCreate: L10n.text(SnippetCommand.create.entry.1)
         case .snippetManage: L10n.text(SnippetCommand.manage.entry.1)
-        case .windowManagement: L10n.text("打开窗口分屏与场景")
-        case .systemActions: L10n.text("打开系统动作")
         case .plugins: L10n.text("搜索插件")
-        case .systemSettings: L10n.text("打开系统设置面板", table: .systemSettings)
         case .applications: L10n.text("搜索应用")
         case .files: L10n.text("搜索文件")
         case .quickLinks: L10n.text("搜索快速链接")
@@ -221,15 +185,10 @@ enum PanelCommand: Hashable, Identifiable, Sendable {
     func hotKey(in preferences: SettingsPreferences) -> LauncherActionShortcut? {
         switch self {
         case .snippets: preferences.snippetsHotKey
-        case .notepad: preferences.notepadHotKey
         case .snippetManage: preferences.snippetManageHotKey
         case .snippetCreate: preferences.snippetCreateHotKey
-        case .windowManagement: preferences.windowManagementHotKey
-        case .systemActions: preferences.systemActionsHotKey
         case .plugins: preferences.pluginsHotKey
-        case .systemSettings: preferences.systemSettingsHotKey
         case .terminal: preferences.terminalHotKey
-        case .systemAction: preferences.systemActionHotKeys?[id]
         case .script: preferences.scriptHotKeys[id]
         case .quicklink: preferences.quicklinkHotKeys?[id]
         case .shortcutAlias(let uuid, _): preferences.aliases.first { $0.id == uuid }?.hotKey
@@ -241,15 +200,10 @@ enum PanelCommand: Hashable, Identifiable, Sendable {
     func writeHotKey(_ shortcut: LauncherActionShortcut?, into preferences: inout SettingsPreferences) {
         switch self {
         case .snippets: preferences.snippetsHotKey = shortcut
-        case .notepad: preferences.notepadHotKey = shortcut
         case .snippetManage: preferences.snippetManageHotKey = shortcut
         case .snippetCreate: preferences.snippetCreateHotKey = shortcut
-        case .windowManagement: preferences.windowManagementHotKey = shortcut
-        case .systemActions: preferences.systemActionsHotKey = shortcut
         case .plugins: preferences.pluginsHotKey = shortcut
-        case .systemSettings: preferences.systemSettingsHotKey = shortcut
         case .terminal: preferences.terminalHotKey = shortcut
-        case .systemAction: update(&preferences.systemActionHotKeys)
         case .script: preferences.scriptHotKeys[id] = shortcut
         case .quicklink: update(&preferences.quicklinkHotKeys)
         case .shortcutAlias(let uuid, let name):
@@ -274,13 +228,13 @@ enum PanelCommand: Hashable, Identifiable, Sendable {
     }
 }
 
-/// Unified shortcut validation, conflict detection, registration, and preset application engine.
+/// Unified shortcut validation, conflict detection, and registration.
 @MainActor
 struct ShortcutCoordinator {
     let app: AppModel
 
     /// Returns the localized title of a conflicting shortcut, if any.
-    /// Single source of truth used by global hotkeys, window management hotkeys, and local shortcuts.
+    /// Single source of truth used by global hotkeys and local shortcuts.
     nonisolated static func conflictingTitle(
         in preferences: SettingsPreferences,
         for target: ShortcutBindingID,
@@ -315,37 +269,12 @@ struct ShortcutCoordinator {
         }
         for panel in PanelCommand.bindings(in: preferences) {
             if target == .panel(panel) { continue }
-            if !preferences.notepadEnabled, NotepadCommand(rawValue: panel.id) != nil { continue }
             if let bound = panel.hotKey(in: preferences), bound.hasSameKeys(as: candidate) {
                 if case .quicklink(let uuid) = panel, let link = preferences.quicklinks.first(where: { $0.id == uuid }) {
                     return link.name
                 }
                 if case .shortcutAlias(_, let name) = panel { return name }
                 return panel.localizedTitle
-            }
-        }
-
-        // 2. Check window management global hotkeys & Rooms (always check when editing a window command/room;
-        //    otherwise check while window management is enabled).
-        let checkWindowCommands: Bool = {
-            switch target {
-            case .windowCommand, .windowRoom: return true
-            default: return preferences.windowManagementEnabled
-            }
-        }()
-        if checkWindowCommands {
-            for command in WindowTilingCommandID.allCases {
-                if case .windowCommand(let current) = target, current == command { continue }
-                if let bound = preferences.windowHotKey(for: command), bound.hasSameKeys(as: candidate) {
-                    return L10n.text(WindowTilingCatalog.command(command).titleKey, table: .windowManagement)
-                }
-            }
-            for room in preferences.windowRooms {
-                if case .windowRoom(let currentID) = target, currentID == room.id { continue }
-                if let spec = room.hotKey,
-                   LauncherActionShortcut(code: spec.code, modifiers: spec.modifiers, label: spec.label).hasSameKeys(as: candidate) {
-                    return room.name
-                }
             }
         }
 
@@ -371,18 +300,6 @@ struct ShortcutCoordinator {
                 return SettingsTab(rawValue: id)?.title ?? SettingsPageCommands.groupTitle
             }
         }
-        let checkSystemSettings: Bool = {
-            if case .systemSetting = target { return true }
-            return preferences.systemSettingsEnabled
-        }()
-        if checkSystemSettings {
-            for paneID in SystemSettingID.allCases {
-                if case .systemSetting(let current) = target, current == paneID { continue }
-                if let bound = preferences.systemSettingHotKey(paneID), bound.hasSameKeys(as: candidate) {
-                    return L10n.text(SystemSettingCatalog.pane(for: paneID).titleKey, table: .systemSettings)
-                }
-            }
-        }
 
         if case .local(let action) = target {
             return preferences.localShortcutConflict(for: candidate, editing: action)
@@ -397,7 +314,7 @@ struct ShortcutCoordinator {
         return String(format: NSLocalizedString("与「%@」冲突", comment: ""), title)
     }
 
-    /// A temporary snapshot shared by recording, preset planning and registration.
+    /// A temporary snapshot shared by recording and registration.
     /// Never write the filtered collections back to the user's settings.
     var activePreferences: SettingsPreferences {
         var result = app.preferences
@@ -424,10 +341,6 @@ struct ShortcutCoordinator {
             let snippets = app.preferences.snippetsEnabled ? Set(app.snippets.filter(\.enabled).map(\.id)) : []
             result.snippetHotKeys = result.snippetHotKeys.filter { snippets.contains($0.key) && valid($0.value) }
         }
-        result.systemSettingHotKeys = result.systemSettingsEnabled ? result.systemSettingHotKeys.filter {
-            guard let pane = SystemSettingID(rawValue: $0.key) else { return false }
-            return app.preferences.isSystemSettingEnabled(pane) && valid($0.value)
-        } : [:]
         result.settingsPageHotKeys = result.settingsPageHotKeys.filter {
             guard let tab = SettingsTab(rawValue: $0.key) else { return false }
             return app.preferences.isSettingsPageCommandVisible(tab) && valid($0.value)
@@ -449,7 +362,6 @@ struct ShortcutCoordinator {
     func status(for slot: GlobalHotKeySlot) -> String {
         switch slot {
         case .launcher: app.hotKeyStatus
-        case .windowSearch: app.windowSearchHotKeyStatus
         case .clipboard: app.clipboardHotKeyStatus
         }
     }
@@ -467,11 +379,9 @@ struct ShortcutCoordinator {
         #if DEBUG
         switch id {
         case .global(.launcher): return app.onHotKeyChange?(code, modifiers) ?? true
-        case .global(.windowSearch): return app.onWindowSearchHotKeyChange?(code, modifiers) ?? true
         case .global(.clipboard): return app.onClipboardHotKeyChange?(code, modifiers) ?? true
         case .panel(let panel): return app.onPanelHotKeyChange?(panel, code, modifiers) ?? true
         case .menuSearch: return app.onMenuSearchHotKeyChange?(code, modifiers) ?? true
-        case .windowCommand(let command): return app.onWindowCommandHotKeyChange?(command, code, modifiers) ?? true
         default: break
         }
         #endif
@@ -545,57 +455,6 @@ struct ShortcutCoordinator {
     }
 
     @discardableResult
-    func applyWindowCommand(_ command: WindowTilingCommandID, code: UInt32, modifiers: UInt32, label: String) -> HotKeyApplyResult {
-        let result = validateHotKey(.windowCommand(command), code: code, modifiers: modifiers)
-        guard result == .accepted else { return result }
-        app.preferences.windowCommandHotKeys[command.rawValue] = LauncherActionShortcut(
-            code: code,
-            modifiers: modifiers,
-            label: label
-        )
-        return .accepted
-    }
-
-    func clearWindowCommand(_ command: WindowTilingCommandID) {
-        app.preferences.windowCommandHotKeys.removeValue(forKey: command.rawValue)
-        app.windowCommandHotKeyErrors.removeValue(forKey: command)
-    }
-
-    @discardableResult
-    func applyWindowRoomHotKey(_ roomID: UUID, code: UInt32, modifiers: UInt32, label: String) -> HotKeyApplyResult {
-        let result = validateHotKey(.windowRoom(roomID), code: code, modifiers: modifiers)
-        guard result == .accepted else { return result }
-        if let index = app.preferences.windowRooms.firstIndex(where: { $0.id == roomID }) {
-            app.preferences.windowRooms[index].hotKey = WindowShortcutSpec(code: code, modifiers: modifiers, label: label)
-        }
-        return .accepted
-    }
-
-    func validateWindowRoomDraftHotKey(_ roomID: UUID, code: UInt32, modifiers: UInt32) -> HotKeyApplyResult {
-        validateHotKey(.windowRoom(roomID), code: code, modifiers: modifiers)
-    }
-
-    func clearWindowRoomHotKey(_ roomID: UUID) {
-        if let index = app.preferences.windowRooms.firstIndex(where: { $0.id == roomID }) {
-            app.preferences.windowRooms[index].hotKey = nil
-        }
-        app.windowRoomHotKeyErrors.removeValue(forKey: roomID)
-    }
-
-    @discardableResult
-    func applySystemSettingHotKey(_ id: SystemSettingID, code: UInt32, modifiers: UInt32, label: String) -> HotKeyApplyResult {
-        let result = validateHotKey(.systemSetting(id), code: code, modifiers: modifiers)
-        guard result == .accepted else { return result }
-        app.preferences.systemSettingHotKeys[id.rawValue] = LauncherActionShortcut(code: code, modifiers: modifiers, label: label)
-        return .accepted
-    }
-
-    func clearSystemSettingHotKey(_ id: SystemSettingID) {
-        app.preferences.systemSettingHotKeys.removeValue(forKey: id.rawValue)
-        app.systemSettingHotKeyErrors.removeValue(forKey: id)
-    }
-
-    @discardableResult
     func applyLocal(_ action: LocalShortcutAction, code: UInt32, modifiers: UInt32, label: String) -> HotKeyApplyResult {
         let shortcut = LauncherActionShortcut(code: code, modifiers: modifiers, label: label)
         if let conflict = conflictMessage(for: .local(action), code: code, modifiers: modifiers) {
@@ -627,35 +486,5 @@ struct ShortcutCoordinator {
     func resetLocal(_ action: LocalShortcutAction) -> HotKeyApplyResult {
         let target = action.defaultShortcut
         return applyLocal(action, code: target.code, modifiers: target.modifiers, label: target.label)
-    }
-
-    func windowPresetPlan(_ preset: WindowShortcutPreset) -> WindowShortcutPresetPlan {
-        // The plan handles swaps and confirmed displacements within the window commands.
-        var otherBindings = activePreferences
-        let current = otherBindings.windowShortcutSpecs
-        otherBindings.windowCommandHotKeys = [:]
-        return WindowShortcutPresetPlan(preset: preset, current: current) { command, spec in
-            Self.conflictingTitle(in: otherBindings, for: .windowCommand(command), code: spec.code, modifiers: spec.modifiers) != nil
-        }
-    }
-
-    /// A confirmation dialog can yield to other settings changes. Never commit a stale or unchecked plan.
-    func applyWindowPreset(_ preset: WindowShortcutPreset, confirming plan: WindowShortcutPresetPlan) -> Bool {
-        guard plan == windowPresetPlan(preset) else { return false }
-        guard !plan.assignments.isEmpty else { return true }
-        var updated = app.preferences.windowCommandHotKeys
-        for displaced in plan.displaced {
-            updated.removeValue(forKey: displaced.rawValue)
-        }
-        for (command, spec) in plan.assignments {
-            updated[command.rawValue] = .init(code: spec.code, modifiers: spec.modifiers, label: spec.label)
-        }
-        app.preferences.windowCommandHotKeys = updated
-        return true
-    }
-
-    func clearAllWindowHotKeys() {
-        app.preferences.windowCommandHotKeys = [:]
-        app.windowCommandHotKeyErrors = [:]
     }
 }

@@ -7,7 +7,7 @@ import Observation
 @MainActor @Observable
 final class SettingsRouter {
     // Each sidebar button observes just its own selection. Observing selectedTab
-    // in the ForEach invalidates all 35 labels, icons and geometry readers.
+    // in the ForEach invalidates all labels, icons and geometry readers.
     @MainActor @Observable
     fileprivate final class TabSelection {
         var selected: Bool
@@ -31,7 +31,6 @@ final class SettingsRouter {
     }
     private(set) var selectedPlugin: (id: String, title: String)?
     var extensionPath: [SettingsExtensionRoute] = []
-    var mcpPath: [MCPSettingsRoute] = []
     var shortcutScope: ShortcutScope = .global
     var commandsTab: CommandsAndAliasesTab {
         selectedTab.commandsTab
@@ -74,7 +73,6 @@ final class SettingsRouter {
 
     func clearSubpageStacks() {
         extensionPath.removeAll()
-        mcpPath.removeAll()
     }
 
     private func resetNavigation() {
@@ -127,10 +125,6 @@ final class SettingsRouter {
                 triggerHighlight("quicklink-\(editQuicklinkID.uuidString)")
             }
 
-        case .mcp(let route, let highlightID):
-            selectedTab = .mcp
-            mcpPath = route.map { [$0] } ?? []
-            triggerHighlight(highlightID)
         }
         onNavigationChange?()
     }
@@ -151,7 +145,7 @@ final class SettingsRouter {
             return SettingsPage.general.rawValue
         case .commands, .quicklinks, .apps, .builtIn, .shortcutAliases:
             return SettingsExtensionID.commands.descriptor.legacyTabID(router: self)
-        case .search, .clipboard, .screenshot, .terminal, .windows, .snippets, .notepad, .calendar, .contacts, .chrome, .colorPicker, .systemActions, .systemSettings, .calculator, .backup, .mcp:
+        case .search, .clipboard, .screenshot, .terminal, .snippets, .calendar, .contacts, .chrome, .colorPicker, .calculator, .backup:
             return selectedTab.rawValue
         case .scriptCommands, .settingsPages, .usage, .iCloudSync:
             return selectedTab.rawValue
@@ -170,14 +164,12 @@ final class SettingsRouter {
     var activePageTitle: String {
         if let selectedPlugin { return selectedPlugin.title }
         switch selectedTab {
-        case .extensions, .search, .clipboard, .shortcuts, .chrome, .windows, .snippets, .notepad:
+        case .extensions, .search, .clipboard, .shortcuts, .chrome, .snippets:
             if let last = extensionPath.last,
                let title = SettingsExtensionRegistry.routeTitle(for: last) {
                 return title
             }
             return selectedTab.title
-        case .mcp:
-            return mcpPath.last == .notesFolders ? NSLocalizedString("授权的备忘录文件夹", comment: "") : selectedTab.title
         default:
             return selectedTab.title
         }

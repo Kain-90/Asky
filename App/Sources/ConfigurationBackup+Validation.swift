@@ -1,6 +1,5 @@
 import Contracts
 import Foundation
-import MCPGateway
 import ToolService
 import DirectActions
 
@@ -84,29 +83,6 @@ extension ConfigurationBackupCodec {
         if let browser = backup.webSearchBrowserID {
             try validateShortString(browser, field: "webSearchBrowserID", allowEmpty: true)
         }
-        if backup.availableSections.contains(.mcp), backup.mcpApplications == nil {
-            throw ConfigurationBackupError.missingRequiredField("mcpApplications")
-        }
-        if let clients = backup.mcpApplications {
-            try validateCollectionCount(clients.count, field: "mcpApplications")
-            var ids = Set<String>()
-            for client in clients {
-                guard UUID(uuidString: client.id) != nil, ids.insert(client.id).inserted,
-                      MCPClientPreset.match(instanceName: client.name) == nil else {
-                    throw ConfigurationBackupError.invalidValue("mcpApplications")
-                }
-                try validateShortString(client.name, field: "mcpApplications.name", allowEmpty: false)
-                if let path = client.appPath {
-                    try validateSafePath(path, field: "mcpApplications.appPath")
-                    guard path.hasPrefix("/"), path.lowercased().hasSuffix(".app") else {
-                        throw ConfigurationBackupError.invalidValue("mcpApplications.appPath")
-                    }
-                }
-                if let bundle = client.bundleIdentifier {
-                    try validateShortString(bundle, field: "mcpApplications.bundleIdentifier", allowEmpty: false)
-                }
-            }
-        }
     }
 
     static func validateCommandShortcut(_ shortcut: LauncherActionShortcut, _ field: String) throws {
@@ -120,8 +96,6 @@ extension ConfigurationBackupCodec {
     static func validateShortcutPreferences(_ preferences: SettingsPreferences) throws {
         try validateShortString(preferences.hotKeyLabel, field: "preferences.hotKeyLabel",
                                 allowEmpty: preferences.launcherHotKey == .unassignedGlobal)
-        try validateShortString(preferences.windowSearchHotKeyLabel, field: "preferences.windowSearchHotKeyLabel",
-                                allowEmpty: preferences.windowSearchHotKey == .unassignedGlobal)
         try validateShortString(preferences.clipboardHotKeyLabel, field: "preferences.clipboardHotKeyLabel",
                                 allowEmpty: preferences.clipboardHotKey == .unassignedGlobal)
         try validateShortString(preferences.revealInFinderHotKey.label, field: "preferences.revealInFinderHotKey.label",
@@ -147,20 +121,6 @@ extension ConfigurationBackupCodec {
         if let shortcut = preferences.terminalHotKey {
             try validateCommandShortcut(shortcut, "preferences.terminalHotKey")
         }
-        for (id, shortcut) in preferences.systemActionHotKeys ?? [:] {
-            guard SystemActionID(rawValue: id) != nil else {
-                throw ConfigurationBackupError.invalidValue("preferences.systemActionHotKeys.key")
-            }
-            try validateCommandShortcut(shortcut, "preferences.systemActionHotKeys")
-        }
-        try validateCollectionCount(preferences.systemActionConfirmationOverrides.count, field: "preferences.systemActionConfirmationOverrides")
-        for key in preferences.systemActionConfirmationOverrides.keys {
-            try validateShortString(key, field: "preferences.systemActionConfirmationOverrides.key", allowEmpty: false)
-        }
-        guard (1...50).contains(preferences.systemActionVolumeStep) else {
-            throw ConfigurationBackupError.invalidValue("preferences.systemActionVolumeStep")
-        }
-        try validateStringSet(preferences.systemActionExcludedApps, field: "preferences.systemActionExcludedApps")
         let linkIDs = Set(preferences.quicklinks.map { $0.id.uuidString })
         for (id, shortcut) in preferences.quicklinkHotKeys ?? [:] {
             guard linkIDs.contains(id) else {
@@ -183,24 +143,6 @@ extension ConfigurationBackupCodec {
         }
         if let snippetsHotKey = preferences.snippetsHotKey {
             try validateShortString(snippetsHotKey.label, field: "preferences.snippetsHotKey.label", allowEmpty: false)
-        }
-        if let notepadHotKey = preferences.notepadHotKey {
-            try validateCommandShortcut(notepadHotKey, "preferences.notepadHotKey")
-        }
-        if let windowManagementHotKey = preferences.windowManagementHotKey {
-            try validateShortString(windowManagementHotKey.label, field: "preferences.windowManagementHotKey.label", allowEmpty: false)
-        }
-        if let systemActionsHotKey = preferences.systemActionsHotKey {
-            try validateShortString(systemActionsHotKey.label, field: "preferences.systemActionsHotKey.label", allowEmpty: false)
-        }
-        if let menuBarItems = preferences.systemActionsMenuBarItems {
-            try validateCollectionCount(menuBarItems.count, field: "preferences.systemActionsMenuBarItems")
-            for item in menuBarItems {
-                try validateShortString(item, field: "preferences.systemActionsMenuBarItems.item", allowEmpty: false)
-            }
-        }
-        if let systemSettingsHotKey = preferences.systemSettingsHotKey {
-            try validateShortString(systemSettingsHotKey.label, field: "preferences.systemSettingsHotKey.label", allowEmpty: false)
         }
         if let pluginsHotKey = preferences.pluginsHotKey {
             guard pluginsHotKey.code <= 127, !pluginsHotKey.modifierFlags.isEmpty else {

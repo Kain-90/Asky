@@ -343,14 +343,6 @@ extension StressRun {
         try draw(search)
         launcher.coordinator.cancel()
         _ = teardown(search)
-
-        let notes = NotepadModel(store: app.store)
-        let note = panel(NotepadView(model: notes, deleteNote: { _ in }))
-        try draw(note)
-        notes.userDidEditText("# Project \(cycle)\n\n测试 · cycle \(cycle)")
-        try draw(note)
-        notes.flushPendingSave()
-        _ = teardown(note)
     }
 }
 #endif

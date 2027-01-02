@@ -49,13 +49,15 @@ extension LauncherModel {
     }
 
     func enterMenuSearch(directly: Bool = false) {
-        let ownWindow = behindLauncherOwnWindow
         let externalPID = behindLauncherExternalPID
         reset(preservingPresentation: true)
-        behindLauncherOwnWindow = ownWindow
         behindLauncherExternalPID = externalPID
         menuSearchOpenedDirectly = directly
         setFilter(.menuItems, query: "")
+    }
+
+    func recordBehindLauncherTarget(externalPID: pid_t?) {
+        behindLauncherExternalPID = externalPID
     }
 
     func cancelMenuSearchTask() {

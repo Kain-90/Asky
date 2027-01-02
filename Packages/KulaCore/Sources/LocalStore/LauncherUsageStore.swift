@@ -351,16 +351,6 @@ public final class LauncherUsageStore: Sendable {
         return cache.withLock { $0.items[key]?.effectiveScore(at: now) ?? 0 }
     }
 
-    public func lastUsedDate(kind: LauncherUsageItemKind, targetID: String) -> Date? {
-        let key = Self.itemKey(kind: kind, targetID: targetID)
-        return cache.withLock { state in
-            guard let record = state.items[key], record.decayedScore > 0, record.lastUsedAt.timeIntervalSince1970 > 0 else {
-                return nil
-            }
-            return record.lastUsedAt
-        }
-    }
-
     public func queryAffinityScore(
         query: String?,
         kind: LauncherUsageItemKind,

@@ -211,7 +211,6 @@ final class LauncherController {
     enum InitialMode {
         case search(query: String?)
         case command(query: String?)
-        case windowSearch(query: String?)
         case menuSearch
         case launcherFilter(LauncherFilter, query: String?)
         case scriptRun(UUID)
@@ -220,8 +219,8 @@ final class LauncherController {
         var usesLauncherInputSource: Bool {
             switch self {
             case .search, .scriptRun: true
-            case .launcherFilter(let filter, _): filter != .windows && filter != .menuItems
-            case .command, .windowSearch, .menuSearch, .clipboard: false
+            case .launcherFilter(let filter, _): filter != .menuItems
+            case .command, .menuSearch, .clipboard: false
             }
         }
     }
@@ -374,7 +373,7 @@ final class LauncherController {
     var isClipboardActive: Bool { presentation.isPresented && presentation.isClipboard }
 
     private var shouldExpandSearch: Bool {
-        if model.activeForm != nil || model.launcherWindowMode == .expanded || model.isWindowSearch || model.isMenuSearch {
+        if model.activeForm != nil || model.launcherWindowMode == .expanded || model.isMenuSearch {
             return true
         }
         let isEmptyRoot = !model.hasScope && model.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && model.terminal == nil
@@ -388,7 +387,7 @@ final class LauncherController {
         if !NSApp.isHidden && isVisible {
             if presentation.isClipboard {
                 switchToSearch(preserveExistingSearchState: true, query: nil)
-            } else if model.isWindowSearch || model.isDirectFilterSession {
+            } else if model.isDirectFilterSession {
                 switchToSearch(preserveExistingSearchState: false, query: nil)
             } else {
                 hide(preservingState: true)
@@ -410,17 +409,9 @@ final class LauncherController {
         }
     }
 
-    func toggleWindowSearch() {
-        if !NSApp.isHidden && isVisible && !presentation.isClipboard && model.isWindowSearch {
-            hide()
-        } else {
-            showWindowSearch()
-        }
-    }
-
     func showSearch(query: String? = nil, on targetScreen: NSScreen? = nil) {
         if isVisible {
-            switchToSearch(preserveExistingSearchState: query == nil && !(model.isWindowSearch || model.isDirectFilterSession),
+            switchToSearch(preserveExistingSearchState: query == nil && !model.isDirectFilterSession,
                            query: query)
             return
         }
@@ -437,7 +428,7 @@ final class LauncherController {
             return
         }
         tour.ignoresMouseEvents = true
-        tour.isMovable = false // Exclude the closing window from behindOwnWindow.
+        tour.isMovable = false
         let reveal = SurfaceSpring()
         onboardingReveal = reveal
         reveal.onStep = { [weak self] progress in
@@ -488,26 +479,6 @@ final class LauncherController {
             return
         }
         present(mode: .clipboard(query: query, scope: scope, openedDirectly: openedDirectly), on: targetScreen)
-    }
-
-    func showWindowSearch(on targetScreen: NSScreen? = nil, query: String? = nil) {
-        if isVisible {
-            if presentation.isClipboard {
-                leaveClipboardState()
-            }
-            searchInitializedInSession = true
-            if !model.isWindowSearch {
-                model.enterWindowSearch(query: query ?? "")
-            } else if let query {
-                model.setFilter(.windows, query: query)
-            }
-            presentation.hasExpanded = true
-            snapHeight(to: availableShellHeight)
-            focusActiveField(moveCaretToEnd: true)
-            panel.makeKeyAndOrderFront(nil)
-            return
-        }
-        present(mode: .windowSearch(query: query), on: targetScreen)
     }
 
     func toggleMenuSearch() {
@@ -732,11 +703,9 @@ final class LauncherController {
         return true
     }
 
-    func show(on targetScreen: NSScreen? = nil, windowSearch: Bool = false, menuSearch: Bool = false, initialQuery: String? = nil) {
+    func show(on targetScreen: NSScreen? = nil, menuSearch: Bool = false, initialQuery: String? = nil) {
         let mode: InitialMode
-        if windowSearch {
-            mode = .windowSearch(query: initialQuery)
-        } else if menuSearch {
+        if menuSearch {
             mode = .menuSearch
         } else {
             mode = .search(query: initialQuery)
@@ -776,14 +745,10 @@ final class LauncherController {
         if mode.usesLauncherInputSource, model.activeForm == nil {
             inputSource.prepare(target: model.app.preferences.launcherInputSourceID)
         }
-        let behindOwnWindow = NSApp.keyWindow.flatMap { window -> NSWindow? in
-            guard !(window is LauncherPanel), window.isVisible, window.canBecomeMain, window.isMovable else { return nil }
-            return window
-        }
         let capturedPasteTarget = ClipboardPasteTarget.capture()
         sessionPasteTarget = capturedPasteTarget
         model.capturePasteTarget(capturedPasteTarget)
-        model.recordBehindLauncherTarget(ownWindow: behindOwnWindow, externalPID: ToolService.frontmostExternalApplicationPID())
+        model.recordBehindLauncherTarget(externalPID: ToolService.frontmostExternalApplicationPID())
 
         let screen = targetScreen ?? NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
         if let f = screen?.visibleFrame {
@@ -822,13 +787,6 @@ final class LauncherController {
             searchInitializedInSession = true
             clipboardInitializedInSession = false
             pendingSearchInitialQuery = initialQuery
-        case .windowSearch(let initialQuery):
-            startsInClipboard = false
-            resumedSearchSession = false
-            startsExpanded = true
-            model.enterWindowSearch(query: initialQuery ?? "")
-            searchInitializedInSession = true
-            clipboardInitializedInSession = false
         case .menuSearch:
             startsInClipboard = false
             resumedSearchSession = false

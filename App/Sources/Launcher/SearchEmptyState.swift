@@ -22,8 +22,6 @@ extension LauncherModel {
             return hasQuery ? L10n.text("无匹配结果") : L10n.text("暂无取色记录")
         case .calculatorHistory:
             return hasQuery ? L10n.text("无匹配结果") : L10n.text("暂无计算与换算记录", table: .launcher)
-        case .windows:
-            return L10n.text("没有匹配的窗口")
         case .contacts:
             return hasQuery ? L10n.text("无匹配结果") : L10n.text("暂无联系人", table: .launcher)
         case .menuItems:
@@ -40,14 +38,6 @@ extension LauncherModel {
             if !hasQuery { return L10n.text(isTabScope ? "暂无打开的标签页" : "暂无书签", table: .launcher) }
         case .snippets, .scriptSearch, .scriptHistory:
             return nil // The split browser owns its empty state.
-        case .notepadSearch:
-            return nil // NotepadSearchBrowser owns its split view and creation action.
-        case .windowManagement:
-            return hasQuery ? L10n.text("无匹配结果") : L10n.text("暂无可用的分屏或场景指令")
-        case .systemActions:
-            return hasQuery ? L10n.text("未找到匹配的系统动作", table: .systemActions) : L10n.text("暂无启用的系统动作")
-        case .systemSettings:
-            return hasQuery ? L10n.text("未找到匹配的系统设置项", table: .systemSettings) : L10n.text("暂无启用的系统设置项", table: .systemSettings)
         case .plugins:
             return hasQuery ? L10n.text("未找到匹配的插件", table: .plugins) : L10n.text("暂无已启用的插件", table: .plugins)
         case .files:
@@ -144,25 +134,11 @@ private struct LauncherPendingConfirmationRow: View {
         return ConfirmationCenter.message(for: request, remaining: 0)
     }
 
-    private var originLabel: String {
-        switch request.origin {
-        case .mcp: "Asky MCP"
-        case .agent, .launcher: "Asky"
-        }
-    }
-
-    private var iconKind: LauncherFunctionIcon.Kind {
-        switch request.origin {
-        case .agent, .launcher: .applications
-        case .mcp: .searchCommand("plugins")
-        }
-    }
-
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: LauncherLayout.rowCornerRadius)
         Button(action: action) {
             HStack(spacing: LauncherLayout.iconSpacing) {
-                LauncherFunctionIcon(kind: iconKind)
+                LauncherFunctionIcon(kind: .applications)
                     .frame(width: LauncherLayout.rowIconSize, height: LauncherLayout.rowIconSize)
                     .accessibilityHidden(true)
 
@@ -182,7 +158,7 @@ private struct LauncherPendingConfirmationRow: View {
                     }
                 }
                 Spacer(minLength: 12)
-                LauncherCommandTag(text: originLabel)
+                LauncherCommandTag(text: "Asky")
             }
             .padding(.horizontal, LauncherLayout.rowHorizontalPadding)
             .frame(height: LauncherLayout.rowHeight)

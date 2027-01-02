@@ -86,8 +86,6 @@ enum LauncherWindowRegression {
                         try await checkShellLifecycle()
                     } else if CommandLine.arguments.contains("--first-presentation") {
                         try await checkFirstPresentation()
-                    } else if CommandLine.arguments.contains("--command-transition") {
-                        try await checkCommandTransition()
                     } else if CommandLine.arguments.contains("--fixed-expanded") || CommandLine.arguments.contains("--result-shrink") {
                         try await checkFixedExpanded()
                     } else if CommandLine.arguments.contains("--window-mode") {
@@ -150,8 +148,8 @@ enum LauncherWindowRegression {
         precondition(Mode.search(query: nil).usesLauncherInputSource)
         precondition(Mode.launcherFilter(.files, query: "notes").usesLauncherInputSource)
         precondition(Mode.launcherFilter(.contacts, query: nil).usesLauncherInputSource)
-        for mode in [Mode.command(query: ""), .windowSearch(query: nil), .menuSearch,
-                     .launcherFilter(.menuItems, query: nil), .launcherFilter(.windows, query: nil),
+        for mode in [Mode.command(query: ""), .menuSearch,
+                     .launcherFilter(.menuItems, query: nil),
                      .clipboard(query: nil, scope: .all, openedDirectly: true)] {
             precondition(!mode.usesLauncherInputSource)
         }
@@ -751,21 +749,13 @@ enum LauncherWindowRegression {
         try require(model.isPresented, "a scope change must keep a presented launcher active")
         let actionRevision = model.inputRevision
         let chrome = Task<Void, Never> {}
-        let transport = Task<Void, Never> {}
         let terminal = Task<Void, Never> {}
         model.chromeSwitchTask = chrome
-        model.nowPlayingTransportTask = transport
         model.terminalTask = terminal
-        var ran = false
-        model.runWindowAction { _, _ in ran = true }
-        let windowTask = model.windowActionTasks.values.first
-        model.observeWindowTerminations()
         model.reset()
-        await windowTask?.value
-        try require(!ran && windowTask?.isCancelled == true && chrome.isCancelled && terminal.isCancelled && transport.isCancelled,
+        try require(chrome.isCancelled && terminal.isCancelled,
                     "reset must cancel pending actions")
-        try require(!model.isCurrentAction(actionRevision) && model.windowTerminationObserver == nil && model.windowSpaceObserver == nil,
-                    "reset must invalidate action revisions and remove observers")
+        try require(!model.isCurrentAction(actionRevision), "reset must invalidate action revisions")
 
         weak var released: SurfaceSpring?
         do {
@@ -916,7 +906,6 @@ enum LauncherWindowRegression {
         try await Task.sleep(for: .milliseconds(200))
         try require(scroll.documentVisibleRect == scrolledToBottom,
                     "A row the pointer highlights must not scroll the menu: \(scroll.documentVisibleRect) moved from \(scrolledToBottom)")
-        try checkPointerHoverGate()
         model.actionSearchQuery = "copy bundle"
         let filtered = model.filteredSecondaryActions
         let shortHeight = LauncherMorphingActions.menuHeight(for: filtered, availableHeight: 460)
@@ -980,17 +969,6 @@ enum LauncherWindowRegression {
         try require(abs(scroll.contentSize.height + LauncherActionsSearchFooter.totalHeight - fullMenuHeight) < 1 &&
                     document.bounds.height > scroll.contentSize.height,
                     "App menu search footer must sit below the scrolling menu list within 280 pt")
-    }
-
-    private static func checkPointerHoverGate() throws {
-        var pointer = NSPoint.zero
-        let gate = PointerHoverGate(location: { pointer })
-        try require(gate.allowsHover(), "the first hover must count as pointer movement")
-        try require(!gate.allowsHover(), "rows sliding under a resting pointer must not count as pointer movement")
-        pointer.x += 1
-        try require(gate.allowsHover(), "moving the pointer must allow hover again")
-        gate.reset()
-        try require(!gate.allowsHover(), "content appearing under a resting pointer must not count as pointer movement")
     }
 
     private static func checkLauncherScrollFade() async throws {
@@ -1400,14 +1378,6 @@ enum LauncherWindowRegression {
             try require(model.activeForm?.handle(key(kVK_Escape), model: model) == true && model.activeForm == nil && hides == 0,
                         "Escape from \(keyword) should return to launcher")
         }
-        app.preferences.windowManagementEnabled = false
-        model.executeWindowRoomCapture()
-        try require(model.activeForm == nil, "Disabled window management must not open capture")
-        app.preferences.windowManagementEnabled = true
-        model.executeWindowRoomCapture()
-        try require(model.activeForm != nil && model.activeForm?.handle(key(kVK_Escape), model: model) == true &&
-                    model.activeForm == nil && hides == 0,
-                    "Escape from window room capture should return to launcher")
         model.createContact(direct: true)
         try require(model.activeForm?.handle(key(kVK_Escape), model: model) == true && model.activeForm == nil && hides == 1,
                     "Escape should close a direct contact editor")
@@ -3329,40 +3299,6 @@ enum LauncherWindowRegression {
         print("result motion: expand=\(expansion), collapse=\(collapse), keyboard/clear/fixed-height/interruption/reopen passed")
     }
 
-    private static func checkCommandTransition() async throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: "Asky-command-transition-\(UUID())")
-        defer { try? FileManager.default.removeItem(at: root) }
-        let app = try AppModel(root: root)
-        let model = LauncherModel(app: app, searchProviders: [])
-        let controller = LauncherController(model: model)
-        NSApp.activate(ignoringOtherApps: true)
-        controller.show()
-        defer { controller.hide() }
-        guard let panel = NSApp.windows.first(where: { $0 is LauncherPanel && $0.isVisible }) as? LauncherPanel else {
-            throw NSError(domain: "LauncherWindowRegression", code: 2)
-        }
-        panel.onBlur = {}
-        model.inputText = "sw"
-        try await Task.sleep(for: .milliseconds(500))
-        let commandHeight = panel.frame.height
-        try require(model.results.first?.target.identifier == "windows", "sw must select the window command")
-        model.submit()
-        try require(model.filter == .windows && model.isSearching && model.results.isEmpty,
-                    "Return must enter the window search loading state")
-        // Window enumeration starts after 100 ms; sample the real panel during
-        // that empty interval to catch a collapse before results arrive.
-        for _ in 0..<8 {
-            try await Task.sleep(for: .milliseconds(8))
-            try require(abs(panel.frame.height - commandHeight) <= 1,
-                        "entering sw must retain list height while loading: before=\(commandHeight), now=\(panel.frame.height)")
-        }
-        try await Task.sleep(for: .milliseconds(500))
-        model.reset()
-        try await Task.sleep(for: .milliseconds(500))
-        try require(abs(panel.frame.height - LauncherLayout.inputHeight) <= 1, "reset to empty root must collapse")
-        print("PASS: sw retains expanded height; reset to empty root collapses")
-    }
-
     private static func checkFixedExpanded() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "Asky-fixed-expanded-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }
@@ -3388,7 +3324,7 @@ enum LauncherWindowRegression {
         let top = panel.frame.maxY
         let inputTop = panel.convertToScreen(field.convert(field.bounds, to: nil)).maxY
         let editor = field.currentEditor()
-        for query in ["many", "help me test", "1+2", "sw"] {
+        for query in ["many", "help me test", "1+2", "app"] {
             model.inputText = query
             for _ in 0..<35 {
                 try await Task.sleep(for: .milliseconds(16))
@@ -3399,18 +3335,18 @@ enum LauncherWindowRegression {
             }
         }
         model.submit()
-        try require(model.filter == .windows, "Return must enter window mode")
+        try require(model.filter == .applications, "Return must enter the app filter")
         for _ in 0..<35 {
             try await Task.sleep(for: .milliseconds(16))
-            try require(panel.frame.height == expanded, "sw loading and completion must keep expanded height")
+            try require(panel.frame.height == expanded, "app filter loading and completion must keep expanded height")
         }
         model.inputText = ""
         try await Task.sleep(for: .milliseconds(400))
-        try require(panel.frame.height == expanded, "empty query inside sw must stay expanded")
+        try require(panel.frame.height == expanded, "empty query inside the app filter must stay expanded")
         model.leaveCommand()
         try await Task.sleep(for: .milliseconds(500))
         try require(panel.frame.height == LauncherLayout.inputHeight,
-                    "leaving empty sw for empty root must collapse")
+                    "leaving the empty app filter for empty root must collapse")
         model.inputText = "help me test"
         try await Task.sleep(for: .milliseconds(500))
         model.inputText = "   "
@@ -3483,10 +3419,10 @@ enum LauncherWindowRegression {
                     "whitespace-only input in expanded mode must stay expanded with default list")
 
         model.inputText = ""
-        if let windowsIndex = model.results.firstIndex(where: { $0.target.kind == "search-command" && $0.target.identifier == "windows" }) {
-            model.selection = windowsIndex
+        if let commandIndex = model.results.firstIndex(where: { $0.target.kind == "search-command" && $0.target.identifier == "applications" }) {
+            model.selection = commandIndex
             model.submit()
-            try require(model.filter == .windows, "Return on default list search command must enter command mode")
+            try require(model.filter == .applications, "Return on default list search command must enter command mode")
             model.leaveCommand()
             try await Task.sleep(for: .milliseconds(300))
             try require(panel.frame.height == LauncherLayout.expandedHeight && !model.results.isEmpty,
@@ -3580,10 +3516,10 @@ enum LauncherWindowRegression {
                     "whitespace-only input in expanded mode must stay expanded with default list")
 
         model.inputText = ""
-        if let windowsIndex = model.results.firstIndex(where: { $0.target.kind == "search-command" && $0.target.identifier == "windows" }) {
-            model.selection = windowsIndex
+        if let commandIndex = model.results.firstIndex(where: { $0.target.kind == "search-command" && $0.target.identifier == "applications" }) {
+            model.selection = commandIndex
             model.submit()
-            try require(model.filter == .windows, "Return on default list command must enter command mode")
+            try require(model.filter == .applications, "Return on default list command must enter command mode")
             model.leaveCommand()
             try await Task.sleep(for: .milliseconds(100))
             try require(abs(panel.frame.height - expectedExpandedHeight) <= 1 && !model.results.isEmpty,
@@ -4168,10 +4104,6 @@ enum LauncherWindowRegression {
         try require(model.isDirectFilterSession, "Menu Search must start in a direct session")
         panel.sendEvent(escape)
         try require(!model.hasScope && !model.isDirectFilterSession, "Escape must leave direct Menu Search")
-        model.enterWindowSearch()
-        try require(model.isWindowSearch, "Window Search must start in its own scope")
-        panel.sendEvent(escape)
-        try require(!model.hasScope, "Escape must leave Window Search")
         try require(app.keychain.isIsolated && Keychain.systemOperationCount == 0, "Navigation must use isolated credentials")
         try require(!controller.isVisible, "Offscreen navigation must not present the panel")
     }

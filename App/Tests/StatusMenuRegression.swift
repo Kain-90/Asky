@@ -23,9 +23,7 @@ enum StatusMenuRegression {
         })
         let delegate = AppDelegate()
         let menu = delegate.makeStatusMenu(model: app, login: login)
-        let notepad = delegate.makeNotepadStatusMenu(model: app)
-        let actions = delegate.makeSystemActionsStatusMenu()
-        precondition(menu.delegate === delegate && notepad.delegate === delegate && actions.delegate === delegate)
+        precondition(menu.delegate === delegate)
         _ = menu.size
         func check(_ menu: NSMenu, _ entries: [(String, String)], table: AppStringsTable = .localizable) {
             precondition(menu.items.count == entries.count)
@@ -36,7 +34,6 @@ enum StatusMenuRegression {
                 }
                 var strings = table
                 if title == "预览欢迎引导" { strings = .onboarding }
-                if menu === notepad && title == "隐藏菜单栏图标" { strings = .notepad }
                 precondition(item.title == L10n.text(title, table: strings))
                 if #available(macOS 27.0, *) { precondition(item.preferredImageVisibility == .hidden) }
                 if action.isEmpty {
@@ -54,8 +51,7 @@ enum StatusMenuRegression {
 
         delegate.menuNeedsUpdate(menu)
         var expected = [
-            ("打开启动器", "openLauncher"), ("搜索窗口", "openWindowSearch"),
-            ("剪贴板历史", "openClipboard"), ("", ""),
+            ("打开启动器", "openLauncher"), ("剪贴板历史", "openClipboard"), ("", ""),
             ("记录剪贴板历史", "toggleClipboardRecording"), ("外观", ""),
             ("登录时启动", "toggleLaunchAtLogin:")
         ]
@@ -67,27 +63,17 @@ enum StatusMenuRegression {
         expected += [("", ""), ("设置…", "openSettings"), ("", ""), ("退出 Asky", "terminate:")]
         check(menu, expected)
         let items = menu.items
-        let appearance = items[5].submenu!
+        let appearance = items[4].submenu!
         check(appearance, [("跟随系统", "selectAppearance:"), ("浅色", "selectAppearance:"), ("深色", "selectAppearance:")])
         precondition(appearance.items.map { $0.representedObject as? String } == ["system", "light", "dark"])
-        check(actions, [
-            ("打开开关面板", "openSystemActionsPanelFromStatusBar"), ("在启动器中搜索系统动作", "openSystemActionsSearchFromStatusBar"),
-            ("", ""), ("自定义开关项…", "openSystemActionsSettingsFromStatusBar"), ("隐藏菜单栏图标", "hideSystemActionsStatusItem")
-        ], table: .systemActions)
-        check(notepad, [
-            ("打开记事本", "openNotepadFromStatusBar"), ("新建笔记", "createNoteFromStatusBar"),
-            ("搜索笔记", "searchNotesFromStatusBar"), ("", ""), ("设置…", "openNotepadSettingsFromStatusBar"),
-            ("隐藏菜单栏图标", "hideNotepadStatusItem")
-        ])
         let settings = items[items.count - 3]
         precondition(settings.keyEquivalent == "," && settings.keyEquivalentModifierMask == .command)
         precondition(items.last?.keyEquivalent == "q" && items.last?.keyEquivalentModifierMask == .command)
-        for (item, shortcut) in zip(items, [app.preferences.launcherHotKey, app.preferences.windowSearchHotKey,
-                                          app.preferences.clipboardHotKey]) {
+        for (item, shortcut) in zip(items, [app.preferences.launcherHotKey, app.preferences.clipboardHotKey]) {
             precondition(item.keyEquivalent == shortcut.menuKeyEquivalent && item.keyEquivalentModifierMask == shortcut.modifierFlags)
         }
 
-        precondition(items[6].state == .on)
+        precondition(items[5].state == .on)
         login.refresh()
         login.refresh()
         let deadline = ContinuousClock.now + .seconds(5)
@@ -99,18 +85,14 @@ enum StatusMenuRegression {
         app.preferences.appearance = "dark"
         app.preferences.hotKeyCode = LauncherActionShortcut.unassignedGlobal.code
         app.preferences.hotKeyLabel = ""
-        app.preferences.notepadHotKey = nil
         delegate.menuNeedsUpdate(menu)
-        delegate.menuNeedsUpdate(notepad)
         precondition(items[0].keyEquivalent.isEmpty && items[0].keyEquivalentModifierMask.isEmpty)
-        precondition(notepad.items[0].keyEquivalent.isEmpty)
-        precondition([4, 6].allSatisfy { items[$0].state == .off })
+        precondition([3, 5].allSatisfy { items[$0].state == .off })
         precondition(appearance.items.map(\.state) == [.off, .off, .on])
 
         app.preferences.hotKeyCode = LauncherActionShortcut.copyPath.code
         app.preferences.hotKeyModifiers = LauncherActionShortcut.copyPath.modifiers
         app.preferences.hotKeyLabel = LauncherActionShortcut.copyPath.label
-        app.preferences.notepadHotKey = .defaultNotepad
         app.settings.clipboardEnabled = true
         app.preferences.appearance = "light"
         await withCheckedContinuation { completion in
@@ -119,14 +101,12 @@ enum StatusMenuRegression {
                 completion.resume()
             }
             delegate.menuNeedsUpdate(menu)
-            precondition(items[6].state == .on)
+            precondition(items[5].state == .on)
         }
         delegate.menuNeedsUpdate(menu)
-        delegate.menuNeedsUpdate(notepad)
         precondition(items[0].keyEquivalent == "c" && items[0].keyEquivalentModifierMask == [.command, .option])
-        precondition(notepad.items[0].keyEquivalent == "n" && notepad.items[0].keyEquivalentModifierMask == .option)
         precondition(items[4].state == .on)
-        precondition(items[6].state == .off)
+        precondition(items[5].state == .off)
         precondition(appearance.items.map(\.state) == [.off, .on, .off])
 
         func press(_ type: NSEvent.EventType, _ modifiers: NSEvent.ModifierFlags = []) -> NSEvent {

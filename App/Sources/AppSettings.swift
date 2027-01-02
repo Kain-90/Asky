@@ -6,9 +6,6 @@ import LocalStore
 import Search
 import ScreenshotCore
 import ToolService
-import Adapters
-import MCPGateway
-import MCPLink
 import DirectActions
 import Router
 
@@ -18,17 +15,6 @@ struct AppSettings: Codable, Equatable, Sendable {
         .snippets, .quicklinks, .windowManagement, .systemActions, .askySettings,
         .notepad, .launcher
     ]
-    static let defaultSafeMCPCapabilities: Set<DataSourceID> = [
-        .notepad, .snippets, .quicklinks, .windowManagement, .systemActions, .launcher, .askySettings
-    ]
-    var mcpEnabled: Bool?
-    var mcpCapabilities: Set<DataSourceID>?
-
-    var isMCPEnabled: Bool { mcpEnabled ?? false }
-    var resolvedMCPCapabilities: Set<DataSourceID> {
-        // Saved selections can still name the removed AI sources.
-        (mcpCapabilities ?? Self.defaultSafeMCPCapabilities).subtracting([.memory, .conversations])
-    }
 
     var enabledSources: Set<DataSourceID> = [
         .calendar, .reminders, .notes, .contacts, .chrome, .shortcuts, .messages,
@@ -56,7 +42,6 @@ struct AppSettings: Codable, Equatable, Sendable {
         get { respectGitignore ?? true }
         set { respectGitignore = newValue }
     }
-    var notesFolders: [NotesFolder] = []
     var chromeBookmarkFolderAccess: Data?
     var clipboardEnabled = true
     var calculatorHistoryRetentionDays: Int?
@@ -76,19 +61,7 @@ struct AppSettings: Codable, Equatable, Sendable {
     var terminalWorkingDirectory: String = FileManager.default.homeDirectoryForCurrentUser.path
     /// Token that enters terminal mode; nil (settings saved before this option) means `>`.
     var terminalKeyword: String?
-    /// Lets MCP clients search and read public web pages. Older settings leave it on.
-    var webSearchEnabled: Bool?
-    /// Lets MCP clients read recent SMS/iMessage; nil (settings saved before this option) means off.
-    /// Optional so older settings still decode. Also needs Full Disk Access.
-    var advisorReadsMessages: Bool?
-    /// How many recent days of messages MCP clients may read (3, 7 or 30); nil means the 3-day default.
-    var messagesLookbackDays: Int?
     static let key = "app.settings"
-    static let messagesLookbackChoices = [3, 7, 30]
-
-    var messagesLookback: Int {
-        messagesLookbackDays.flatMap { Self.messagesLookbackChoices.contains($0) ? $0 : nil } ?? 3
-    }
 
     var terminalCommandKeyword: String {
         terminalKeyword.flatMap { LauncherInputState.isValidTerminalKeyword($0) ? $0 : nil }

@@ -30,7 +30,6 @@ struct PluginUIRegression {
     static func check() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
-        checkSystemActionDrafts()
         try await checkFormControls()
         try await checkEditorScrolling()
         let app = try AppModel(root: root)
@@ -267,7 +266,6 @@ struct PluginUIRegression {
         app.onOpenLauncherForm = nil
         app.preferences.quicklinks = []
         app.settingsRouter.selectTab(.general)
-        let volume = SystemActionConfigDialog(app: app, action: SystemActionCatalog.action(for: .volumeUp), close: {})
         for scheme in [ColorScheme.light, .dark] {
             let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 620, height: 520),
                                 styleMask: .borderless, backing: .buffered, defer: true)
@@ -289,11 +287,6 @@ struct PluginUIRegression {
                     to: URL(fileURLWithPath: "build/studio-\(name)-\(scheme).png"))
                 return dialog
             }
-            let dialog = try await render("volume", volume)
-            precondition(dialog.initialFocusControl == nil && dialog.acceptsFirstResponder)
-            let buttons = views(dialog).compactMap { $0 as? LegacyCompatibleButton }.filter { !$0.title.isEmpty }
-            precondition(Set(buttons.map(\.keyEquivalent)) == ["\r", "\u{1b}"])
-            precondition(buttons.allSatisfy { $0.focusRingMaskBounds == $0.bounds })
             let editor = PluginConfigurationEditor(plugin: plugin, manager: manager, saved: {}, close: {})
             let overlay = try await render("config", editor)
             let controls = views(overlay)
@@ -373,28 +366,6 @@ struct PluginUIRegression {
         precondition(model.pluginUI?.page?.title == first["title"]?.stringValue)
         model.reset()
         try await manager.uninstall(plugin.id)
-    }
-
-    static func checkSystemActionDrafts() {
-        let volume = SystemActionCatalog.action(for: .volumeUp)
-        var preferences = SettingsPreferences()
-        var draft = SystemActionConfigDraft(action: volume, preferences: preferences)
-        let old = preferences.systemActionVolumeStep
-        draft.volumeStep = 25
-        precondition(old == preferences.systemActionVolumeStep)
-        preferences.systemActionExcludedApps.insert("keep")
-        draft.apply(to: &preferences, for: volume)
-        precondition(preferences.systemActionVolumeStep == 25 && preferences.systemActionExcludedApps == ["keep"])
-        let eject = SystemActionCatalog.action(for: .ejectDisks)
-        draft = SystemActionConfigDraft(action: eject, preferences: preferences)
-        draft.confirmation = !eject.needsConfirmation
-        draft.ejectScope = .diskImagesOnly
-        draft.apply(to: &preferences, for: eject)
-        precondition(preferences.systemActionRequiresConfirmation(eject) == draft.confirmation)
-        precondition(preferences.systemActionEjectScope == .diskImagesOnly)
-        draft.confirmation = eject.needsConfirmation
-        draft.apply(to: &preferences, for: eject)
-        precondition(preferences.systemActionConfirmationOverrides[eject.id.rawValue] == nil)
     }
 
     static func checkEditorScrolling() async throws {

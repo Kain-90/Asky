@@ -23,8 +23,6 @@ private enum PluginLauncherRegression {
         defer { if let eventMonitor { NSEvent.removeMonitor(eventMonitor) } }
         Task { @MainActor in
             do {
-                try await checkSystemActionSearch()
-                if CommandLine.arguments.contains("--system-actions") { exit(0) }
                 for appearance in [NSAppearance.Name.aqua, .darkAqua] {
                     NSApp.appearance = NSAppearance(named: appearance)
                     try await check(appearance)
@@ -37,114 +35,6 @@ private enum PluginLauncherRegression {
             }
         }
         NSApp.run()
-    }
-
-    private final class PermissionDialogs: AppDialogPresenting {
-        var response = NSApplication.ModalResponse.alertFirstButtonReturn
-        var buttonCounts: [Int] = []
-        func present(_ alert: NSAlert, for owner: NSWindow?) async -> NSApplication.ModalResponse {
-            buttonCounts.append(alert.buttons.count)
-            return response
-        }
-        func dismiss(_ alert: NSAlert) {}
-    }
-
-    static func checkBluetoothEnabling(_ app: AppModel) async throws {
-        let previous = AppDialog.presenter
-        let dialogs = PermissionDialogs()
-        AppDialog.presenter = dialogs
-        defer { AppDialog.presenter = previous }
-
-        var enables = 0
-        for id: SystemActionID in [.darkMode, .bluetoothHeadphones] {
-            app.setSystemActionVisible(id, false) { enables += 1 }
-            try require(!app.preferences.isSystemActionEnabled(id), "Disabling must hide the action")
-            for _ in 0..<2 { app.setSystemActionVisible(id, true) { enables += 1 } }
-            try require(app.preferences.isSystemActionEnabled(id), "Enabling must show the action")
-        }
-        try require(enables == 1, "Only an explicit Bluetooth off-to-on transition should request access")
-
-        var requests = 0
-        var settingsOpened = 0
-        func check(_ state: PermissionState, grant: Bool = false) async -> Bool {
-            await BluetoothActionAuthorization.ensureAccess(
-                state: state,
-                request: { requests += 1; return grant },
-                openSettings: { settingsOpened += 1; return true }
-            )
-        }
-        let authorized = await check(.authorized)
-        let granted = await check(.notDetermined, grant: true)
-        let refused = await check(.notDetermined)
-        try require(authorized && granted && !refused && requests == 2 && dialogs.buttonCounts.isEmpty,
-                    "A first decision belongs to the system, with no second dialog")
-        let denied = await check(.denied)
-        dialogs.response = .alertSecondButtonReturn
-        let cancelled = await check(.denied)
-        let restricted = await check(.restricted)
-        try require(!denied && !cancelled && !restricted && requests == 2 && settingsOpened == 1
-                    && dialogs.buttonCounts == [2, 2, 1], "Only confirmed recovery can open Bluetooth settings")
-        print("Bluetooth visibility, authorization and recovery passed")
-    }
-
-    static func checkSystemActionSearch() async throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: "Asky-action-search-\(UUID())")
-        defer { try? FileManager.default.removeItem(at: root) }
-        let app = try AppModel(root: root)
-        app.preferences.systemActionsEnabled = true
-        let model = LauncherModel(app: app, searchProviders: [])
-        try await checkBluetoothEnabling(app)
-        let id = SystemActionID.lockScreen.rawValue
-        app.preferences.systemActionAliases[id] = "myLock"
-        for query in ["MYLOCK", "mylo", "锁定屏幕", "锁屏", "sp", "sys"] {
-            model.inputText = query
-            try require(model.results.contains { $0.target.kind == "system-action" && $0.target.identifier == id },
-                        "Launcher dropped the only local match for \(query): \(model.results.map(\.title))")
-        }
-        model.inputText = "MYLOCK"
-        try require(model.results.first?.target.identifier == id, "Custom alias must precede generic web searches")
-        let reopened = try AppModel(root: root)
-        let restored = LauncherModel(app: reopened, searchProviders: [])
-        restored.inputText = "myLock"
-        try require(restored.results.first?.target.identifier == id, "Action alias must survive restart")
-        app.preferences.disabledSystemActions.insert(id)
-        model.inputText = "myLock"
-        try require(
-            !model.results.contains(where: { $0.target.kind == "system-action" }),
-            "Disabled action must leave search"
-        )
-
-        app.preferences.systemActionsEnabled = false
-        model.inputText = "sys"
-        try require(!model.results.contains { $0.target.kind == "system-action" }, "Disabled system actions leaked")
-        app.preferences.systemActionsEnabled = true
-        model.inputText = "设置音量 45"
-        try require(
-            model.results.first?.target.identifier == SystemActionID.setVolume.rawValue
-                && model.results.first?.subtitle.contains("45%") == true,
-            "Inline volume argument must match set-volume with parsed percentage"
-        )
-        model.inputText = "设置音量"
-        if let setVolRow = model.results.first(where: { $0.target.identifier == SystemActionID.setVolume.rawValue }) {
-            model.executeSystemAction(setVolRow)
-            try require(model.inputText == "设置音量 ", "Executing Set Volume without argument must prefill inline prompt")
-        }
-
-        let restartAction = SystemActionCatalog.action(for: .restart)
-        let emptyTrash = SystemActionCatalog.action(for: .emptyTrash)
-        let sleepAction = SystemActionCatalog.action(for: .sleep)
-        try require(app.preferences.systemActionRequiresConfirmation(restartAction) == true, "Restart confirms by default")
-        app.preferences.systemActionConfirmationOverrides[SystemActionID.restart.rawValue] = false
-        try require(app.preferences.systemActionRequiresConfirmation(restartAction) == false, "Confirmation override can disable confirmation")
-        for id: SystemActionID in [.emptyTrash, .clearDownloads, .cleanXcodeCache, .ejectDisks, .quitOtherApps, .quitAllApps, .sleep] {
-            let action = SystemActionCatalog.action(for: id)
-            try require(app.preferences.systemActionRequiresConfirmation(action) == false, "\(id.rawValue) skips confirmation by default")
-        }
-        app.preferences.systemActionConfirmationOverrides[SystemActionID.emptyTrash.rawValue] = true
-        try require(app.preferences.systemActionRequiresConfirmation(emptyTrash) == true, "Confirmation override can enable confirmation for Empty Trash")
-        app.preferences.systemActionConfirmationOverrides[SystemActionID.sleep.rawValue] = true
-        try require(app.preferences.systemActionRequiresConfirmation(sleepAction) == true, "Confirmation override can enable confirmation")
-        print("System action alias, partial match, title, built-in keywords and disabled fallback passed")
     }
 
     static func check(_ appearance: NSAppearance.Name) async throws {

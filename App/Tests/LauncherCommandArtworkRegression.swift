@@ -26,9 +26,7 @@ enum LauncherCommandArtworkRegression {
         precondition(Kind.searchCommand("script-history").assetName == "Launcher-script-history")
         precondition(Kind.searchCommand("script-search").assetName == "Launcher-script-search")
         precondition(Kind.searchCommand("script-create").assetName == "Launcher-script-create")
-        kinds += [.quit, .timeZone, .windowRoom(), .windowRoomCapture, .nowPlaying]
-        kinds += SystemActionCatalog.all.map(Kind.systemAction)
-        kinds += WindowTilingCatalog.all.map(Kind.windowTiling)
+        kinds += [.quit, .timeZone]
 
         var names = Set<String>()
         for kind in kinds {
@@ -39,10 +37,7 @@ enum LauncherCommandArtworkRegression {
             precondition(MingCute.hasSymbol(kind.symbol), "Missing fallback for \(name)")
             names.insert(name)
         }
-        // The two display-move commands reuse tiling artwork.
-        precondition(names.count == kinds.count - 2)
-        precondition(Kind.searchCommand("windowPreviousDisplay").assetName == "Launcher-previous-display")
-        precondition(Kind.searchCommand("windowNextDisplay").assetName == "Launcher-next-display")
+        precondition(names.count == kinds.count)
         precondition(Kind.searchCommand("clipboard").assetName == "Launcher-clipboard")
         precondition(Kind.searchCommand("colorPicker").assetName == "Launcher-colorPicker")
         precondition(Kind.searchCommand("colorHistory").assetName == "Launcher-colorHistory")
@@ -59,41 +54,19 @@ enum LauncherCommandArtworkRegression {
         precondition(MingCute.hasSymbol(Kind.searchCommand("quicklink-create").symbol))
         precondition(QuicklinkIconCatalog.resolve(nil) == "link" && QuicklinkIconCatalog.resolve("unavailable") == "link")
         precondition(QuicklinkIconCatalog.symbols.allSatisfy(MingCute.hasSymbol))
-        for symbol in WindowRoomIconCatalog.curatedSymbols {
-            precondition(QuicklinkIconCatalog.resolve(symbol) == symbol)
-        }
         precondition(Kind.searchCommand("snippet-create").assetName == "Launcher-snippet-create")
         precondition(Kind.searchCommand("snippet-manage").assetName == "Launcher-snippet-manage")
         precondition(Kind.searchCommand("plugins").assetName == "Launcher-plugins")
         for panel in PanelCommand.calculations + PanelCommand.calendarCommands {
             precondition(Kind.searchCommand(panel.id).assetName == "Launcher-\(panel.id)")
         }
-        let custom = Kind.windowRoom("square.grid.2x2")
-        precondition(custom.assetName == nil && custom.symbol == "square.grid.2x2")
-        kinds.append(custom)
-        kinds += SystemSettingCatalog.all.map(Kind.systemSetting)
+        // Application icons load in the background. Load them first so every comparison draws the same icon.
+        for bundleID in SearchBrowser.allCases.map(\.bundleID) + ["com.apple.shortcuts", "com.apple.Terminal", "com.apple.AddressBook", "com.apple.iCal"] {
+            _ = await ToolService.loadLauncherPresentation(for: .application(bundleID: bundleID))
+        }
         try verifyPluginIcons()
         verifyPrivateTabSiteIcons()
-        await verifySystemSettings()
 
-        let sources: [(DataSourceID, Kind)] = [
-            (.calendar, .calendar), (.contacts, .contacts), (.snippets, .snippets), (.quicklinks, .quickLinks), (.windowManagement, .windowManagement),
-            (.systemActions, .systemActions), (.askySettings, .calculator), (.clipboard, .clipboard),
-            (.notepad, .notepad), (.web, .link), (.plugins, .plugin),
-            (.launcher, .applications)
-        ]
-        var nativeIcons = [DataSourceID: NSImage]()
-        for source in DataSourceID.allCases where source != .memory && source != .conversations {
-            if let id = ToolService.dataSourceApplicationBundleID(source) {
-                let icon = await ToolService.loadLauncherPresentation(for: .application(bundleID: id))?.icon
-                guard let image = icon ?? (source == .chrome ? NSImage(named: "Browser-chrome") : nil)
-                else { fatalError("Missing native artwork for \(source)") }
-                nativeIcons[source] = image
-            } else {
-                precondition(sources.contains { $0.0 == source }, "Missing command artwork for \(source)")
-            }
-        }
-        precondition(NSImage(named: "Browser-chrome") != nil)
         for scheme in [ColorScheme.light, .dark] {
             verifyLinkRows(scheme)
             verifyCommandTagsAndMetadata(scheme)
@@ -104,7 +77,7 @@ enum LauncherCommandArtworkRegression {
                 verifyResultIcon(id, scheme)
             }
             for scale in [1, 2] {
-                let tile = LauncherFunctionIcon(kind: .systemAction(SystemActionCatalog.action(for: .darkMode)))
+                let tile = LauncherFunctionIcon(kind: .searchCommand("clipboard"))
                     .settingsListIcon().padding(2)
                 let bitmap = NSBitmapImageRep(data: pixels(tile, scheme, scale))!
                 precondition(bitmap.pixelsWide == 24 * scale && bitmap.pixelsHigh == 24 * scale)
@@ -145,29 +118,6 @@ enum LauncherCommandArtworkRegression {
                     }
                     precondition(visible, "Missing clipboard filter: \(scope)")
                 }
-                for (source, kind) in sources {
-                    guard let name = kind.assetName, let artwork = NSImage(named: name), !artwork.isTemplate
-                    else { fatalError("Missing color artwork for \(source)") }
-                    let settings = MCPSettingsView.sourceIcon(source).frame(width: 24, height: 24)
-                    let expected = LauncherFunctionIcon(kind: kind)
-                    precondition(
-                        pixels(settings, scheme, scale) == pixels(expected, scheme, scale),
-                        "Incorrect settings artwork for \(source)"
-                    )
-                    if source != .plugins && ToolService.dataSourceApplicationBundleID(source) == nil {
-                        let card = DataSourceIcon(source: source).frame(width: 24, height: 24)
-                        precondition(pixels(card, scheme, scale) == pixels(expected, scheme, scale),
-                                     "Incorrect card artwork for \(source)")
-                    }
-                }
-                // Sources with a command icon use it instead of the application icon, and are checked above.
-                for (source, icon) in nativeIcons where DataSourceIcon.commandIcon(for: source) == nil {
-                    let card = DataSourceIcon(source: source).frame(width: 24, height: 24)
-                    let expected = Image(nsImage: icon).renderingMode(.original).resizable().scaledToFit()
-                        .frame(width: 24, height: 24)
-                    precondition(pixels(card, scheme, scale) == pixels(expected, scheme, scale),
-                                 "Incorrect native card artwork for \(source)")
-                }
                 for kind in kinds {
                     let view = LauncherFunctionIcon(kind: kind)
                         .foregroundStyle(scheme == .light ? Color.black : Color.white)
@@ -201,7 +151,7 @@ enum LauncherCommandArtworkRegression {
            CommandLine.arguments.indices.contains(dumpFlag + 1) {
             try dumpRowPreview(to: URL(filePath: CommandLine.arguments[dumpFlag + 1]))
         }
-        print("Verified \(names.count) command icons, \(sources.count) command sources, \(nativeIcons.count) native sources and custom window artwork at 1x and 2x in both appearances")
+        print("Verified \(names.count) command icons at 1x and 2x in both appearances")
     }
 
     private static func verifySettingsSidebar() {
@@ -213,7 +163,7 @@ enum LauncherCommandArtworkRegression {
         precondition(SettingsTab.scriptCommands.iconAsset == "SettingsSidebar-scriptCommands")
         precondition(SettingsTab.settingsPages.iconAsset == "SettingsSidebar-settingsPages")
         precondition(NSImage(named: SettingsTab.scriptCommands.headerIconAsset)?.size == NSSize(width: 48, height: 48))
-        let monochrome: Set<SettingsTab> = [.general, .shortcuts, .permissions, .systemActions, .systemSettings, .iCloudSync]
+        let monochrome: Set<SettingsTab> = [.general, .shortcuts, .permissions, .iCloudSync]
         for tab in SettingsTab.allCases {
             let name = tab.sidebarIconAsset
             guard let asset = NSImage(named: name) else { fatalError("Missing sidebar icon: \(name)") }
@@ -441,49 +391,6 @@ enum LauncherCommandArtworkRegression {
         print("Verified Safari and Dia tab rows stay off favicon prefetch and render generic tab icons")
     }
 
-    private static func verifySystemSettings() async {
-        var native = 0
-        for pane in SystemSettingCatalog.all {
-            let request = LauncherArtworkRequest.systemSetting(pane.id)
-            guard let loaded = await ToolService.loadLauncherPresentation(for: request),
-                  let cached = ToolService.cachedLauncherPresentation(for: request) else {
-                fatalError("Uncached system setting: \(pane.id)")
-            }
-            precondition(cached.icon === loaded.icon)
-            if loaded.icon != nil { native += 1 }
-            if pane.id == .wifi {
-                let path = "/System/Library/ExtensionKit/Extensions/Wi-Fi.appex"
-                if FileManager.default.fileExists(atPath: path) {
-                    let expected = ToolService.rasterizedIcon(NSWorkspace.shared.icon(forFile: path),
-                                                             pixelSize: ToolService.launcherArtworkPixels)
-                    precondition(loaded.icon?.tiffRepresentation == expected.tiffRepresentation,
-                                 "Wi-Fi must use its own extension artwork")
-                }
-            }
-            if pane.id == .headphones { precondition(loaded.icon == nil) }
-            let view = LauncherSystemArtwork.systemSetting(pane)
-            precondition(view.request == request && view.fallback.symbol == Kind.systemSetting(pane).symbol)
-            for scheme in [ColorScheme.light, .dark] {
-                for scale in [1, 2] {
-                    let actual = pixels(view, scheme, scale)
-                    if let icon = loaded.icon {
-                        let expected = Image(nsImage: icon).renderingMode(.original).resizable().scaledToFit()
-                            .frame(width: 24, height: 24)
-                        precondition(actual == pixels(expected, scheme, scale), "Wrong native icon for \(pane.id)")
-                    } else {
-                        let tile = NSBitmapImageRep(data: actual)!
-                        let mid = 12 * scale
-                        precondition(tile.pixelsWide == 24 * scale && tile.pixelsHigh == 24 * scale)
-                        precondition(tile.colorAt(x: 0, y: mid)?.alphaComponent == 0)
-                        precondition(tile.colorAt(x: mid, y: mid)?.alphaComponent == 1,
-                                     "Missing fallback for \(pane.id)")
-                    }
-                }
-            }
-        }
-        print("Native System Settings artwork: \(native)/\(SystemSettingCatalog.all.count)")
-    }
-
     private static func verifyQuicklinkTile(_ artwork: Data, reference: Data, scale: Int) {
         let tile = NSBitmapImageRep(data: artwork)!
         let command = NSBitmapImageRep(data: reference)!
@@ -617,10 +524,6 @@ enum LauncherCommandArtworkRegression {
                 result: SearchResult(source: .keyword, target: .init(kind: "search-command", identifier: SnippetCommand.search.rawValue),
                                      title: "搜索文本片段", actions: []),
                 selected: false, keyword: nil, commandTag: "sn")),
-            ("系统动作", ResultRow(
-                result: SearchResult(source: .keyword, target: .init(kind: "system-action", identifier: SystemActionID.darkMode.rawValue),
-                                     title: "深色模式", subtitle: "已开启", actions: []),
-                selected: false, keyword: nil, commandTag: "dark")),
             ("默认搜索", ResultRow(
                 result: SearchResult(source: .keyword, target: .init(kind: "url", identifier: "https://www.google.com/search?q=orca"),
                                      title: "Google 搜索", actions: []),

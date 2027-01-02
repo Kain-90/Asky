@@ -2,10 +2,10 @@
 
 - **Hotspot ID**: `H3-shortcuts`
 - **Historical Fix Commits**: `8e60e942`, `98c8fc15`, `d8af9f25`, `4900c83b`, `07ca271a`
-- **Affected Paths**: `App/Sources/Settings/Architecture/ShortcutCoordinator.swift`, `App/Sources/LocalShortcuts.swift`, `App/Sources/AskyApp.swift`, `App/Sources/HotKey.swift`, `App/Sources/Settings/Pages/Extensions/WindowManagementSettingsView.swift`, `Packages/KulaCore/Sources/ToolService/WindowTilingCommand.swift`
+- **Affected Paths**: `App/Sources/Settings/Architecture/ShortcutCoordinator.swift`, `App/Sources/LocalShortcuts.swift`, `App/Sources/AskyApp.swift`, `App/Sources/HotKey.swift`
 
 ## 故障现象（Symptoms）
-1. 新增窗口分屏预设、多窗口场景或预览缩放快捷键后，与已有全局/应用内快捷键静默冲突，导致按键失效或误触发另一功能。
+1. 新增插件指令或预览缩放快捷键后，与已有全局/应用内快捷键静默冲突，导致按键失效或误触发另一功能。
 2. 恢复默认指令或修改应用内快捷键后，旧的 Carbon `HotKey` 注册未同步失效或被抢占。
 3. 清除快捷键按钮风格不统一（误用 `xmark` 图标按钮替代标准「清除」文本按钮）。
 
@@ -20,6 +20,5 @@
 
 ## 必跑验证命令（Verification）
 ```sh
-(cd Packages/KulaCore && swift test --filter WindowTilingTests)
 python3 App/Tests/run-settings-regression.py --local-shortcuts --shortcut-conflicts
 ```

@@ -232,8 +232,7 @@ enum ScriptCommandsRegression {
         precondition(model.results.contains { $0.target.identifier == item.id.uuidString })
         model.query = "urlp"
         precondition(model.results.first?.target.identifier == item.id.uuidString)
-        let dispatcher = CommandLinkDispatcher(app: app, model: model, launcher: LauncherController(model: model),
-                                               performWindowCommand: { _ in preconditionFailure() })
+        let dispatcher = CommandLinkDispatcher(app: app, model: model, launcher: LauncherController(model: model))
         let bare = checkCopy(model, row: model.results[0])
         precondition(bare == .command(.init(.script, item.id.uuidString)))
         let view = LauncherView(model: model, presentation: presentation)
@@ -515,8 +514,7 @@ extension ScriptCommandsRegression {
             let model = LauncherModel(app: app, searchProviders: [], chromeBookmarkAccessAllowed: false,
                                       clipboardTextProvider: { "" })
             let controller = LauncherController(model: model)
-            let dispatcher = CommandLinkDispatcher(app: app, model: model, launcher: controller,
-                                                   performWindowCommand: { _ in preconditionFailure() })
+            let dispatcher = CommandLinkDispatcher(app: app, model: model, launcher: controller)
             var clock = Date()
             controller.nowProvider = { clock }
             var hidden: Double?
@@ -764,8 +762,7 @@ extension ScriptCommandsRegression {
                 precondition(model.scriptHistoryReturn?.query == "saved")
                 for _ in 0..<250 where model.scriptHistoryRecords.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
                 precondition(model.scriptHistoryRecords.contains(record))
-                let dispatcher = CommandLinkDispatcher(app: app, model: model, launcher: controller,
-                                                       performWindowCommand: { _ in preconditionFailure() })
+                let dispatcher = CommandLinkDispatcher(app: app, model: model, launcher: controller)
                 guard let link = await dispatcher.resolve(.init(.command, "script-history", query: "Failure"))
                 else { throw CocoaError(.coderValueNotFound) }
                 await link.run()

@@ -15,9 +15,9 @@ extension SettingsInteractionRegression {
         var body: some View {
             VStack(spacing: 0) {
                 SettingsPageScaffold(
-                    iconAction: MCPSettingsView.foldersRefreshButton(loading: false) {}
+                    iconAction: SettingsRefreshButton(title: L10n.text("刷新"), isLoading: false) {}
                 ) {
-                    SettingsSubpageHeader(title: L10n.text("授权的备忘录文件夹"), onBack: {})
+                    SettingsSubpageHeader(title: L10n.text("文件夹"), onBack: {})
                 } content: { Color.clear }
                 .frame(height: 56)
                 VStack(spacing: 16) {

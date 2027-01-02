@@ -55,9 +55,9 @@ struct OnboardingLauncherPreview: View {
             .frame(height: LauncherLayout.inputHeight)
             VStack(spacing: LauncherLayout.rowSpacing) {
                 command("clipboard", L10n.text("剪贴板历史"), prefs.clipboardHotKey, selected: true)
-                command("notepad", L10n.text("记事本"), prefs.notepadHotKey)
-                command("windows", L10n.text("搜索窗口"), prefs.windowSearchHotKey)
-                command("systemSettings", L10n.text("系统设置"), prefs.systemSettingsHotKey)
+                command("screenshotArea", L10n.text("截图"), prefs.searchCommandHotKeys?["screenshotArea"])
+                command("snippets", L10n.text("文本片段"), prefs.snippetsHotKey)
+                command("calculator", L10n.text("计算"), prefs.calculationHotKeys["calculator"])
             }
             .padding(.horizontal, LauncherLayout.listHorizontalPadding)
             .padding(.top, LauncherLayout.listTopPadding)

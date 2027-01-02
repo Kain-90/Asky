@@ -30,7 +30,7 @@ extension PluginIconColor {
     }
 }
 
-/// Includes every symbol supported by earlier Quicklinks, independent of Window Room changes.
+/// Includes every symbol supported by earlier Quicklinks.
 enum QuicklinkIconCatalog {
     static let symbols = [
         "link", "globe", "magnifyingglass", "bookmark", "star", "bolt",
@@ -49,8 +49,8 @@ extension EnvironmentValues {
     @Entry var launcherCommandIconScale: CGFloat = 1
 }
 
-/// The artwork includes its own tile. User-selected room symbols and commands
-/// without artwork keep the original MingCute treatment.
+/// The artwork includes its own tile. Commands without artwork
+/// keep the original MingCute treatment.
 struct LauncherFunctionIcon: View {
     struct Kind {
         let assetName: String?
@@ -85,7 +85,6 @@ struct LauncherFunctionIcon: View {
 
         static let applications = Kind("applications", "app.badge", ToolIconPalette.blue)
         static let files = Kind("files", "folder", ToolIconPalette.orange)
-        static let windows = Kind("windows", "layout_4_line", ToolIconPalette.indigo)
         static let menuItems = Kind("menuItems", "line.2.horizontal", ToolIconPalette.blue)
         static let tabs = Kind("tabs", "layout_4_line", ToolIconPalette.purple)
         static let browserHistory = Kind("browserHistory", "arrow.counterclockwise", ToolIconPalette.blue)
@@ -106,12 +105,6 @@ struct LauncherFunctionIcon: View {
         static let contactsCreate = Kind("contacts-create", "person.crop.circle", ToolIconPalette.blue)
         static let contactsManage = Kind("contacts-manage", "person.crop.circle", ToolIconPalette.blue)
         static let snippetCreate = Kind("snippet-create", "text.document", ToolIconPalette.teal)
-        static let notepad = Kind("notepad", "text.document", ToolIconPalette.red)
-        static let notepadCreate = Kind("notepad-create", "text.document", ToolIconPalette.red)
-        static let notepadSearch = Kind("notepad-search", "text.document", ToolIconPalette.red)
-        static let windowManagement = Kind("windowManagement", "layout_4_line", ToolIconPalette.indigo)
-        static let systemActions = Kind("systemActions", "tool", ToolIconPalette.orange)
-        static let systemSettings = Kind("systemSettings", "gearshape", ToolIconPalette.blue)
         static let plugin = Kind("plugin", "tool", ToolIconPalette.blue)
         static let plugins = Kind("plugins", "puzzlepiece.extension", ToolIconPalette.purple)
         static let quit = Kind("quit-asky", "power", ToolIconPalette.red)
@@ -128,8 +121,6 @@ struct LauncherFunctionIcon: View {
         static let currency = Kind("currency", "arrow.left.arrow.right", ToolIconPalette.cyan)
         static let timeZone = Kind("timeZone", "arrow.left.arrow.right", ToolIconPalette.cyan)
         static let clipboard = Kind("clipboard", "doc.on.clipboard", ToolIconPalette.cyan)
-        static let windowRoomCapture = Kind("window-room-capture", WindowRoom.defaultIconSymbol, ToolIconPalette.indigo)
-        static let nowPlaying = Kind("now-playing", "music.note", ToolIconPalette.blue)
         static let settingsPageFallback = Kind(nil, "gearshape", ToolIconPalette.blue)
 
         static func permissionFallback(_ symbol: String, asset: String? = nil) -> Self {
@@ -164,13 +155,10 @@ struct LauncherFunctionIcon: View {
             case "screenshotScroll": .screenshotScroll
             case "screenshotOCR": .screenshotOCR
             case "screenshotPin": .screenshotPin
-            case "windowPreviousDisplay": .windowTiling(WindowTilingCatalog.command(.previousDisplay))
-            case "windowNextDisplay": .windowTiling(WindowTilingCatalog.command(.nextDisplay))
             case "calculator": .calculator
             case "conversion": .conversion
             case "currency": .currency
             case "calculatorHistory": .calculatorHistory
-            case "windows": .windows
             case "contacts": .contacts
             case "contacts-create": .contactsCreate
             case "contacts-manage": .contactsManage
@@ -190,12 +178,6 @@ struct LauncherFunctionIcon: View {
             case "snippets": .snippets
             case "snippet-create": .snippetCreate
             case "snippet-manage": .snippetManage
-            case "notepad": .notepad
-            case "notepad-create": .notepadCreate
-            case "notepad-search": .notepadSearch
-            case "windowManagement": .windowManagement
-            case "systemActions": .systemActions
-            case "systemSettings": .systemSettings
             case "plugins": .plugins
             case "files": .files
             case "applications": .applications
@@ -209,40 +191,6 @@ struct LauncherFunctionIcon: View {
             Kind(nil, QuicklinkIconCatalog.resolve(symbol),
                  Color(.sRGB, red: 152 / 255, green: 110 / 255, blue: 1, opacity: 1),
                  gradientEnd: Color(.sRGB, red: 105 / 255, green: 60 / 255, blue: 230 / 255, opacity: 1))
-        }
-
-        static func windowRoom(_ symbol: String = WindowRoom.defaultIconSymbol) -> Self {
-            let glyph = MingCute.resolvedSymbol(symbol, fallback: WindowRoom.defaultIconSymbol)
-            return Kind(glyph == WindowRoom.defaultIconSymbol ? "window-room" : nil, glyph, ToolIconPalette.indigo)
-        }
-
-        static func windowTiling(_ command: WindowTilingCommand) -> Self {
-            let glyph = command.sfSymbol == "arrow.down.to.line"
-                ? "arrow_to_down"
-                : MingCute.resolvedSymbol(command.sfSymbol, fallback: WindowRoom.defaultIconSymbol)
-            return Kind(command.id.rawValue, glyph, ToolIconPalette.indigo)
-        }
-
-        static func systemAction(_ action: SystemAction) -> Self {
-            let color = switch action.group {
-            case .appearance: ToolIconPalette.purple
-            case .powerAndDisplay: ToolIconPalette.orange
-            case .audioAndDevices: ToolIconPalette.blue
-            case .sessionAndCleanup: ToolIconPalette.teal
-            }
-            return Kind(action.id.rawValue, MingCute.resolvedSymbol(action.sfSymbol, fallback: "tool"), color)
-        }
-
-        static func systemSetting(_ pane: SystemSettingPane) -> Self {
-            let color = switch pane.group {
-            case .connectivity: ToolIconPalette.blue
-            case .generalAndSystem: ToolIconPalette.indigo
-            case .appearanceAndDesktop: ToolIconPalette.purple
-            case .notificationsAndFocus: ToolIconPalette.orange
-            case .accountsAndPrivacy: ToolIconPalette.teal
-            case .inputAndPeripherals: ToolIconPalette.cyan
-            }
-            return Kind(nil, MingCute.resolvedSymbol(pane.iconSymbol, fallback: "gearshape"), color)
         }
     }
 
