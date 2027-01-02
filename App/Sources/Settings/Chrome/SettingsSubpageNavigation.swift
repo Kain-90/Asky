@@ -321,13 +321,10 @@ struct SettingsPageScaffold<Header: View, Content: View>: View {
     #endif
 
     init(tab: SettingsTab, title: String? = nil, subtitle: String? = nil,
-         search: SettingsPageSearch? = nil, share: (() -> Void)? = nil, iconAction: SettingsPageIconAction? = nil,
+         search: SettingsPageSearch? = nil, iconAction: SettingsPageIconAction? = nil,
          @ViewBuilder content: () -> Content) where Header == SettingsTitlebarDragArea {
         self.search = search
-        self.iconAction = iconAction ?? share.map {
-            SettingsPageIconAction(image: Image("ChatShare"), title: L10n.text("分享使用情况"),
-                                   identifier: "settings-usage-share", action: $0)
-        }
+        self.iconAction = iconAction
         let title = title ?? tab.title
         let hasHero = tab != .general && tab != .shortcuts
         self.compactTitle = title

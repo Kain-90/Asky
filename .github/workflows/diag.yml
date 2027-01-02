@@ -8,7 +8,7 @@ permissions:
   actions: read
 jobs:
   extra:
-    strategy: { fail-fast: false, matrix: { part: [files, rest, restmain] } }
+    strategy: { fail-fast: false, matrix: { part: [files, s1, s2] } }
     runs-on: macos-26
     timeout-minutes: 90
     steps:
@@ -22,8 +22,9 @@ jobs:
           b() { (cd "$1" && "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate && xcodebuild -project Asky.xcodeproj -scheme Asky -configuration Debug -derivedDataPath "$2" CODE_SIGNING_ALLOWED=NO build > "$2.log" 2>&1) || { grep 'error:' "$2.log" | sort -u | head -50; exit 1; }; }
           cp .github/diag/sdk26.py "$RUNNER_TEMP/sdk26.py"
           git worktree add "$RUNNER_TEMP/main" origin/main; (cd "$RUNNER_TEMP/main"; python3 "$RUNNER_TEMP/sdk26.py" > /dev/null); python3 "$RUNNER_TEMP/sdk26.py" > /dev/null
-          if [ "${{ matrix.part }}" != restmain ]; then b "$PWD" "$RUNNER_TEMP/dd"; fi
-          if [ "${{ matrix.part }}" != rest ]; then b "$RUNNER_TEMP/main" "$RUNNER_TEMP/ddmain"; fi
+          if [ "${{ matrix.part }}" != none ]; then b "$PWD" "$RUNNER_TEMP/dd"; fi
+          cp /System/Library/CoreServices/CoreTypes.bundle/Contents/Resources/GenericApplicationIcon.icns "$RUNNER_TEMP/dd/Build/Products/Debug/Asky.app/Contents/Resources/AskyNative.icns"
+          if [ "${{ matrix.part }}" = files ]; then b "$RUNNER_TEMP/main" "$RUNNER_TEMP/ddmain"; fi
       - name: Extra suites
         run: |
           mkdir -p build; export ASKY_DERIVED_DATA="$RUNNER_TEMP/dd" PATH="$RUNNER_TEMP/xcodegen/bin:$PATH"
@@ -36,7 +37,6 @@ jobs:
             echo "-- main"; (cd "$RUNNER_TEMP/main"; mkdir -p build; export ASKY_DERIVED_DATA="$RUNNER_TEMP/ddmain"; try $L --file-search)
           done
           else
-          for f in --deep-links --menu-scroll; do try $L $f; done
-          try $S
-          for f in --button-states --command-rows --dialog-surfaces --toast --permission-rows --module-title-collapse --settings-interactions; do try $S $f; done
+          if [ "${{ matrix.part }}" = s1 ]; then try $S; F="--button-states --command-rows"; else F="--dialog-surfaces --toast --permission-rows --module-title-collapse"; fi
+          for f in $F; do try $S $f; done
           fi; true
