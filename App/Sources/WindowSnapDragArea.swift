@@ -18,6 +18,29 @@ enum WindowSnapPlacement {
     }
 }
 
+/// Where the user left the launcher, as shares of the display rather than points,
+/// so one place fits whichever screen the launcher opens on.
+struct LauncherPosition: Codable, Equatable {
+    /// Share of the free width on the left: 0 is flush left, 0.5 centered, 1 flush right.
+    let x: CGFloat
+    /// Share of the display height above the window.
+    let top: CGFloat
+
+    init(frame: NSRect, in visible: NSRect) {
+        let room = visible.width - frame.width
+        x = room > 0 ? (frame.minX - visible.minX) / room : 0.5
+        top = visible.height > 0 ? (visible.maxY - frame.maxY) / visible.height : 0
+    }
+
+    /// Always fully on screen; a window taller than the display keeps its top edge visible.
+    func topLeft(in visible: NSRect, size: NSSize) -> NSPoint {
+        let room = max(0, visible.width - size.width)
+        let y = max(visible.maxY - visible.height * top, visible.minY + size.height)
+        return NSPoint(x: (visible.minX + room * min(max(x, 0), 1)).rounded(),
+                       y: min(y, visible.maxY).rounded())
+    }
+}
+
 /// Always measure from the original grab point. Measuring from the snapped
 /// window would lose small deltas and make it impossible to pull away slowly.
 struct WindowSnapDrag {
@@ -100,7 +123,11 @@ struct WindowSnapDragArea: NSViewRepresentable {
             window.setFrameTopLeftPoint(point)
         }
 
-        override func mouseUp(with event: NSEvent) { endDrag() }
+        override func mouseUp(with event: NSEvent) {
+            let moved = guides != nil
+            endDrag()
+            if moved { (window as? LauncherPanel)?.onDragEnd() }
+        }
 
         override func viewWillMove(toWindow newWindow: NSWindow?) {
             endDrag()

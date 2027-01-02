@@ -11,11 +11,13 @@ private enum WindowSnapRegression {
             do {
                 try require(NSApp.activationPolicy() == .prohibited && Keychain().isIsolated, "isolation required")
                 try checkDrag()
+                try checkPosition()
                 for appearance in [NSAppearance.Name.aqua, .darkAqua] {
                     NSApp.appearance = NSAppearance(named: appearance)
                     try checkGuideColors(scheme: appearance == .darkAqua ? .dark : .light)
                     try await checkHeaders()
                 }
+                try await checkRememberedPosition()
                 try require(Keychain.systemOperationCount == 0, "unexpected system Keychain access")
                 print("PASS: both appearances, cross-display drag, guides, pixels, system Keychain operations=0")
                 exit(0)
@@ -56,6 +58,107 @@ private enum WindowSnapRegression {
         let guides = WindowSnapGuides(owner: LauncherPanel())
         try require(!guides.canBecomeKey && !guides.canBecomeMain && guides.ignoresMouseEvents && !guides.isVisible,
                     "guides must not take focus or intercept the drag")
+    }
+
+    static func checkPosition() throws {
+        let screens = [NSRect(x: 0, y: 0, width: 1512, height: 944), NSRect(x: -1920, y: 200, width: 1920, height: 1055),
+                       NSRect(x: 1512, y: -400, width: 3440, height: 1415), NSRect(x: 0, y: 0, width: 1024, height: 700)]
+        let sizes = [NSSize(width: 750, height: 64), NSSize(width: 750, height: 480)]
+        for screen in screens {
+            for size in sizes {
+                // Includes drops hanging off every edge.
+                for x in stride(from: screen.minX - 400, through: screen.maxX, by: 97) {
+                    for y in stride(from: screen.minY - 30, through: screen.maxY + 30, by: 61) {
+                        let dropped = NSRect(x: x, y: y - size.height, width: size.width, height: size.height)
+                        let position = LauncherPosition(frame: dropped, in: screen)
+                        if screen.contains(dropped) {
+                            try require(position.topLeft(in: screen, size: size) == NSPoint(x: x, y: y), "reopens where it was dropped")
+                        }
+                        for target in screens {
+                            for opened in sizes {
+                                let point = position.topLeft(in: target, size: opened)
+                                try require(target.contains(NSRect(x: point.x, y: point.y - opened.height,
+                                                                   width: opened.width, height: opened.height)),
+                                            "\(dropped) from \(screen) leaves \(target) at \(point)")
+                            }
+                        }
+                    }
+                }
+            }
+            let anchor = WindowSnapPlacement.launcher.topLeft(in: screen, size: sizes[0])
+            let centered = LauncherPosition(frame: NSRect(x: anchor.x, y: anchor.y - 64, width: 750, height: 64), in: screen)
+            for target in screens {
+                let expected = WindowSnapPlacement.launcher.topLeft(in: target, size: sizes[0])
+                let point = centered.topLeft(in: target, size: sizes[0])
+                try require(abs(point.x - expected.x) <= 2 && abs(point.y - expected.y) <= 2,
+                            "dropping on the guides restores the default place on every display")
+            }
+        }
+        let small = NSRect(x: 0, y: 0, width: 600, height: 400)
+        let tall = LauncherPosition(frame: NSRect(x: 0, y: 0, width: 750, height: 480), in: small)
+        try require(tall.topLeft(in: small, size: sizes[1]) == NSPoint(x: 0, y: 400), "the search field stays visible")
+    }
+
+    /// The real launcher, dragged by its header, hidden, reopened and then started again on the same data.
+    static func checkRememberedPosition() async throws {
+        NSApp.setActivationPolicy(.accessory)
+        defer { NSApp.setActivationPolicy(.prohibited) }
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        func open(_ controller: LauncherController, clipboard: Bool = false) async throws -> LauncherPanel {
+            if clipboard { controller.showClipboard() } else { controller.show() }
+            guard let panel = NSApp.windows.first(where: { $0 is LauncherPanel && $0.isVisible }) as? LauncherPanel else {
+                throw CocoaError(.coderValueNotFound)
+            }
+            panel.onBlur = {}
+            try await Task.sleep(for: .milliseconds(80))
+            return panel
+        }
+        func launch() throws -> LauncherController {
+            LauncherController(model: LauncherModel(app: try AppModel(root: root), searchProviders: [],
+                                                    chromeBookmarkAccessAllowed: false))
+        }
+        func drag(_ panel: LauncherPanel, by delta: NSPoint) throws {
+            let start = NSPoint(x: 220, y: panel.frame.height - 8)
+            guard let view = panel.contentView?.superview?.hitTest(start) as? WindowSnapDragArea.DragView else {
+                throw CocoaError(.coderValueNotFound)
+            }
+            func event(_ type: NSEvent.EventType, _ point: NSPoint) -> NSEvent {
+                NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: 0,
+                                   windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+            }
+            view.mouseDown(with: event(.leftMouseDown, start))
+            view.mouseDragged(with: event(.leftMouseDragged, NSPoint(x: start.x + delta.x, y: start.y + delta.y)))
+            view.mouseUp(with: event(.leftMouseUp, start))
+        }
+        func corner(_ panel: NSPanel) -> NSPoint { NSPoint(x: panel.frame.minX, y: panel.frame.maxY) }
+
+        let first = try launch()
+        var panel = try await open(first)
+        guard let visible = panel.screen?.visibleFrame else { throw CocoaError(.coderValueNotFound) }
+        let initial = corner(panel)
+        try require(initial == WindowSnapPlacement.launcher.topLeft(in: visible, size: panel.frame.size), "default place before any drag")
+        try drag(panel, by: NSPoint(x: 60, y: -40))
+        let dropped = corner(panel)
+        try require(dropped == NSPoint(x: initial.x + 60, y: initial.y - 40), "dragged to \(dropped)")
+        first.hide()
+        panel = try await open(first)
+        try require(corner(panel) == dropped, "reopened at \(corner(panel)), expected \(dropped)")
+        first.hide()
+
+        let second = try launch()
+        panel = try await open(second)
+        try require(corner(panel) == dropped, "after a restart at \(corner(panel)), expected \(dropped)")
+        // Near the bottom only the search field fits. The full clipboard must still open on screen.
+        try drag(panel, by: NSPoint(x: 0, y: visible.minY + 80 - dropped.y))
+        second.hide()
+        panel = try await open(second, clipboard: true)
+        try require(visible.contains(panel.frame), "expanded at \(panel.frame) outside \(visible)")
+        second.hide()
+        panel = try await open(second)
+        try require(corner(panel) == NSPoint(x: dropped.x, y: visible.minY + 80), "expanding must not replace the remembered place")
+        second.hide()
     }
 
     static func checkGuideColors(scheme: ColorScheme) throws {
