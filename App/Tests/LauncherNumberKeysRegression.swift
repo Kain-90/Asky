@@ -171,9 +171,9 @@ private enum LauncherNumberKeysRegression {
 
         // Selecting a visible row above leaves the list at rest; scroll it by hand.
         guard let scroll = scrollView(in: view) else { throw CocoaError(.coderValueNotFound) }
-        scroll.contentView.scroll(to: NSPoint(x: 0, y: 200))
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: 100))
         scroll.reflectScrolledClipView(scroll.contentView)
-        try await wait("scroll") { abs(keys.viewport.offset - 200) < 1 }
+        try await wait("scroll") { abs(keys.viewport.offset - 100) < 1 }
         panel.sendEvent(flags(.command))
         try await wait("labels after scrolling") { !keys.numbers.isEmpty }
         guard let first = keys.numbers.first(where: { $0.value == 1 })?.key, let position = drawn.firstIndex(of: first)
