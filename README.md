@@ -72,6 +72,7 @@ brew install --cask niall-young/asky/asky
 | 功能 | 默认快捷键与指令 |
 | --- | --- |
 | 快速搜索 | `⌥Space` 唤起，`app` 应用，`file` 文件 |
+| 键盘直达 | 在启动器或剪贴板历史按住 `⌘` 显示编号，`⌘1` 到 `⌘9` 直接打开或粘贴对应的一条 |
 | 快速预览与操作 | `⌘Y` 预览选中项，`⌘K` 更多操作 |
 | 剪贴板历史 | `⌃⇧C` 或 `cb` |
 | 快速链接 | `ql` 搜索，`qlc` 新建 |
@@ -177,6 +178,7 @@ Those sources ship the original app with every feature. This repository is a sli
 | Feature | Default shortcuts and aliases |
 | --- | --- |
 | Quick Search | `⌥Space` open, `app` apps, `file` files |
+| Number keys | Hold `⌘` in the launcher or clipboard history to see the numbers; `⌘1` to `⌘9` open or paste that row |
 | Quick Preview & actions | `⌘Y` preview selected item, `⌘K` more actions |
 | Clipboard history | `⌃⇧C` or `cb` |
 | Quicklinks | `ql` search, `qlc` create |

@@ -55,6 +55,9 @@ if "--forms" in sys.argv:
 if "--plugin-ui" in sys.argv:
     test_source = "PluginUIRegression.swift"
     command += ["-j", "4"]
+if "--number-keys" in sys.argv:
+    test_source = "LauncherNumberKeysRegression.swift"
+    command += ["-j", "4"]
 if "--unified-clipboard" in sys.argv:
     command += ["-j", "4"]
 test_files = [root / "App/Tests" / test_source]
@@ -93,7 +96,7 @@ if "--plugin-ui" in sys.argv:
     shutil.copytree(products / "Asky.app/Contents/XPCServices", bundle / "XPCServices", dirs_exist_ok=True)
     subprocess.run(["codesign", "--force", "-s", "-", str(bundle.parent)], check=True)
 if ("--window-snap" in sys.argv or "--deep-links" in sys.argv or "--menu-scroll" in sys.argv
-        or "--forms" in sys.argv
+        or "--forms" in sys.argv or "--number-keys" in sys.argv
         or ("--offscreen" in sys.argv and ("--file-preview" in sys.argv or "--screenshot-annotation" in sys.argv))):
     with tempfile.TemporaryDirectory(prefix="Asky-Link-") as home:
         environment.update(ASKY_ISOLATED_CREDENTIALS="1", HOME=home, CFFIXED_USER_HOME=home, TMPDIR=home)

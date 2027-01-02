@@ -69,6 +69,7 @@ run_suite "ScreenshotAnnotationRegression" python3 App/Tests/run-launcher-window
 run_suite "WindowSnapRegression" python3 App/Tests/run-launcher-window-regression.py --window-snap
 run_suite "LauncherCommandArtworkRegression" python3 App/Tests/run-launcher-window-regression.py --command-artwork
 run_suite "LauncherEmptySearchRegression" python3 App/Tests/run-launcher-window-regression.py --empty-search
+run_suite "LauncherNumberKeysRegression" python3 App/Tests/run-launcher-window-regression.py --number-keys
 run_suite "LauncherFormRegression" python3 App/Tests/run-launcher-window-regression.py --forms
 run_suite "PluginUIRegression" python3 App/Tests/run-launcher-window-regression.py --plugin-ui
 

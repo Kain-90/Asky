@@ -10,6 +10,7 @@ struct TimeZoneResultRow: View {
     let model: LauncherModel
     let result: SearchResult
     let selected: Bool
+    var number: Int? = nil
     var hovered = false
 
     private struct Content {
@@ -63,6 +64,8 @@ struct TimeZoneResultRow: View {
                     .lineLimit(1)
             }
             .layoutPriority(2)
+            // The time is the answer, so it stays and the number follows it.
+            if let number { RowNumberLabel(number: number).layoutPriority(2) }
         }
         .padding(.horizontal, LauncherLayout.rowHorizontalPadding)
         .frame(height: LauncherLayout.rowHeight)
@@ -105,6 +108,8 @@ struct ResultRow: View {
     var showsType = true
     var alias: String?
     var compact = false
+    /// Takes the place of the trailing type while ⌘ is held.
+    var number: Int? = nil
     var hovered = false
     @State private var loaded: Loaded?
 
@@ -148,6 +153,7 @@ struct ResultRow: View {
                     .truncationMode(result.source == .file ? .middle : .tail)
                     .foregroundStyle(ThemeColor.kText)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                if let number { RowNumberLabel(number: number) }
             } else {
                 let badgeText = typeLabel
                 let subtitle = resolvedInlineSubtitle(typeText: badgeText)
@@ -181,22 +187,24 @@ struct ResultRow: View {
                 }
                 .layoutPriority(1)
                 Spacer(minLength: 12)
-                HStack(spacing: 8) {
-                    if let shortcutBadge, !shortcutBadge.isEmpty {
-                        LauncherActionKeyCap(value: shortcutBadge, size: .compact)
-                            .fixedSize()
-                    }
-                    if showsType {
-                        CappedWidthLayout(maxWidth: 160) {
-                            Text(badgeText)
-                                .font(LauncherTypography.rowAccessory)
-                                .foregroundStyle(ThemeColor.kTextSubtlest)
-                                .lineLimit(1)
-                                .truncationMode(.tail)
+                RowNumberSlot(number: number) {
+                    HStack(spacing: 8) {
+                        if let shortcutBadge, !shortcutBadge.isEmpty {
+                            LauncherActionKeyCap(value: shortcutBadge, size: .compact)
+                                .fixedSize()
                         }
-                    } else if let commandTag, !commandTag.isEmpty {
-                        LauncherCommandTag(text: commandTag, emphasized: selected)
-                            .fixedSize()
+                        if showsType {
+                            CappedWidthLayout(maxWidth: 160) {
+                                Text(badgeText)
+                                    .font(LauncherTypography.rowAccessory)
+                                    .foregroundStyle(ThemeColor.kTextSubtlest)
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                            }
+                        } else if let commandTag, !commandTag.isEmpty {
+                            LauncherCommandTag(text: commandTag, emphasized: selected)
+                                .fixedSize()
+                        }
                     }
                 }
                 .layoutPriority(2)

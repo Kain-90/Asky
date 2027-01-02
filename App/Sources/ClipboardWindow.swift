@@ -334,7 +334,12 @@ final class ClipboardController {
         else if scope != .all { selectType(.all) }
         else { returnToLauncher() }
     }
-    var items: [ClipboardItem] = []
+    var items: [ClipboardItem] = [] {
+        didSet { rowNumbers.refresh() }
+    }
+    @ObservationIgnored private(set) lazy var rowNumbers = makeRowNumbers()
+    /// A record that arrives while the numbers are showing waits, so no row changes its number before the key goes down.
+    @ObservationIgnored private var hasDeferredRefresh = false
     var selection = 0 { didSet { if selection != oldValue { isActionsMenuPresented = false } } }
     var suppressAutoDismiss = false { didSet { updateOutsideClickDismissal() } }
     private var keepsOpenForTesting: Bool { suppressAutoDismiss }
@@ -780,6 +785,7 @@ final class ClipboardController {
             return true
         }
         if matches(.clipboardEscape) { escape(); return true }
+        if openNumberedRow(event) { return true }
         if matches(.clipboardUp) || matches(.clipboardDown) {
             let delta = matches(.clipboardUp) ? -1 : 1
             if isActionsMenuPresented {
@@ -801,6 +807,34 @@ final class ClipboardController {
         }
         if !isActionsMenuPresented, matches(.back), query.isEmpty, backspaceOnEmpty() { return true }
         return false
+    }
+
+    private func makeRowNumbers() -> RowNumberKeys {
+        RowNumberKeys(
+            layout: { [weak self] in
+                guard let self, !self.items.isEmpty, !self.isActionsMenuPresented, !self.isAppMenuPresented,
+                      !self.typeMenu.isPresented,
+                      (self.hostPanel.firstResponder as? NSTextView)?.hasMarkedText() != true else { return nil }
+                return .init(rows: self.items.map { .init(id: $0.id) })
+            },
+            isReserved: { [weak self] in self?.app.reservesCommandKey($0, alongside: .paste) ?? true },
+            onHide: { [weak self] in
+                guard let self, self.hasDeferredRefresh else { return }
+                self.hasDeferredRefresh = false
+                self.refresh()
+            }
+        )
+    }
+
+    /// Same as selecting the record and pressing Return.
+    private func openNumberedRow(_ event: NSEvent) -> Bool {
+        guard let row = rowNumbers.row(for: event) else { return false }
+        guard !event.isARepeat else { return true }
+        rowNumbers.spend()
+        guard let id = row, let index = items.firstIndex(where: { $0.id == id }) else { return true }
+        selection = index
+        submitSelection(copyOnly: false)
+        return true
     }
 
     var shortcutPreferences: SettingsPreferences { app.preferences }
@@ -872,6 +906,10 @@ final class ClipboardController {
             case .unchanged:
                 return
             case .page(let boundary, let hasMore, let changedItems):
+                if !append, !resetSelection, changedItems != nil, !self.rowNumbers.numbers.isEmpty {
+                    self.hasDeferredRefresh = true
+                    return
+                }
                 // Capture before the next refresh; a write during the scan must trigger another read.
                 if !append { self.searchRevision = revision; self.lastFullRefresh = Date() }
                 let selectedID = resetSelection ? nil : self.selectedItem?.id
@@ -1429,10 +1467,12 @@ private struct ClipboardListView: View, Equatable {
         let showsDetail = selectedID != nil
         HStack(spacing: 0) {
             ScrollViewReader { proxy in
-                LauncherScrollView(footerHeight: LauncherLayout.actionBarHeight, origin: "clipboard-list-origin") {
+                LauncherScrollView(footerHeight: LauncherLayout.actionBarHeight, origin: "clipboard-list-origin",
+                                   rowNumbers: controller.rowNumbers) {
                     LazyVStack(spacing: LauncherLayout.rowSpacing) {
                         ForEach(controller.items) { item in
-                            ClipboardHistoryRow(item: item, controller: controller, selected: item.id == selectedID) {
+                            ClipboardHistoryRow(item: item, controller: controller, selected: item.id == selectedID,
+                                                number: controller.rowNumbers.numbers[item.id]) {
                                 if controller.selectedItem?.id != item.id {
                                     pointerSelectedID = item.id
                                     controller.select(item)
@@ -1488,7 +1528,7 @@ private struct ClipboardListView: View, Equatable {
 
 private struct ClipboardHistoryRow: View, Equatable {
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.selected == rhs.selected && lhs.controller === rhs.controller && lhs.item == rhs.item
+        lhs.selected == rhs.selected && lhs.number == rhs.number && lhs.controller === rhs.controller && lhs.item == rhs.item
     }
 
     @State private var loadedKey: String?
@@ -1498,6 +1538,7 @@ private struct ClipboardHistoryRow: View, Equatable {
     let item: ClipboardItem
     let controller: ClipboardController
     let selected: Bool
+    let number: Int?
     let onPointerSelect: () -> Void
     @State private var hovering = false
     private var thumbPath: String? { item.thumbPath ?? item.filePath }
@@ -1569,6 +1610,7 @@ private struct ClipboardHistoryRow: View, Equatable {
                 .font(LauncherTypography.rowTitle).foregroundStyle(ThemeColor.kText).lineLimit(1)
                 .truncationMode(item.kind == .file ? .middle : .tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            if let number { RowNumberLabel(number: number) }
         }
         .padding(.horizontal, LauncherLayout.rowHorizontalPadding)
         .frame(height: LauncherLayout.rowHeight)

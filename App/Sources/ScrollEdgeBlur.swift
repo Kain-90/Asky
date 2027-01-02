@@ -177,6 +177,7 @@ extension View {
 
 struct ScrollViewportMetrics: Equatable, Sendable {
     var frame: CGRect = .zero
+    var viewport: CGFloat = 0
     var fade = ScrollEdgeFade()
 
     init() {}
@@ -184,7 +185,8 @@ struct ScrollViewportMetrics: Equatable, Sendable {
     init(_ geometry: GeometryProxy, header: CGFloat = 0, footer: CGFloat = 0,
          fadeEnd: CGFloat = ScrollEdgeFade.footerClearFraction, compact: Bool = false) {
         frame = geometry.frame(in: .scrollView)
-        fade = ScrollEdgeFade(frame: frame, viewport: geometry.bounds(of: .scrollView)?.height ?? 0,
+        viewport = geometry.bounds(of: .scrollView)?.height ?? 0
+        fade = ScrollEdgeFade(frame: frame, viewport: viewport,
                               header: header, footer: footer, fadeEnd: fadeEnd, compact: compact)
     }
 }

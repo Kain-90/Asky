@@ -74,6 +74,7 @@ enum LauncherLayout {
     static let shellCornerRadius: CGFloat = 24
     // Compact, single-line results with balanced hierarchy for title, inline metadata and command tags.
     static let answerCardHeight: CGFloat = 124
+    static let answerCardSpacing: CGFloat = 6
     static let rowHeight: CGFloat = 40
     static let rowIconSize: CGFloat = 24
     static let expandedHeight: CGFloat = 480
