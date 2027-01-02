@@ -73,7 +73,6 @@ final class AppModel {
     let terminal: TerminalRunner
 
     let settingsRouter = SettingsRouter()
-    @ObservationIgnored lazy var cloudSync = CloudSyncController(app: self)
     var shortcutCoordinator: ShortcutCoordinator { ShortcutCoordinator(app: self) }
     var commandCoordinator: CommandCoordinator { CommandCoordinator(app: self) }
 
@@ -279,7 +278,7 @@ final class AppModel {
                 syncHotKeys()
             }
             if !isApplyingImportedConfiguration {
-                store.setCodableSetting(SettingsPreferences.key, preferences); notifyCloudSyncSettingsChanged()
+                store.setCodableSetting(SettingsPreferences.key, preferences)
             }
             if featuresChanged { onLauncherFeaturesChange?() }
             if preferences.appearance != oldValue.appearance {
@@ -445,7 +444,7 @@ final class AppModel {
         didSet {
             guard settings != oldValue else { return }
             if !isApplyingImportedConfiguration {
-                store.setCodableSetting(AppSettings.key, settings); notifyCloudSyncSettingsChanged()
+                store.setCodableSetting(AppSettings.key, settings)
             }
             if settings.enabledSources.contains(.chrome) != oldValue.enabledSources.contains(.chrome)
                 || settings.chromeBookmarkFolderAccess != oldValue.chromeBookmarkFolderAccess {
@@ -520,11 +519,11 @@ final class AppModel {
     }
 
     func upsertSnippet(_ snippet: Snippet) {
-        snippetStore.upsert(snippet); snippetsRevision &+= 1; onSnippetsConfigChange?(); notifyCloudSyncSnippetsChanged()
+        snippetStore.upsert(snippet); snippetsRevision &+= 1; onSnippetsConfigChange?()
     }
     func deleteSnippet(id: String) {
         snippetStore.delete(id: id); preferences.snippetHotKeys.removeValue(forKey: id)
-        snippetsRevision &+= 1; onSnippetsConfigChange?(); notifyCloudSyncSnippetsChanged()
+        snippetsRevision &+= 1; onSnippetsConfigChange?()
     }
     func snippetKeywordProblem(_ value: String, excludingSnippetID id: String? = nil) -> String? {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -746,10 +745,6 @@ final class AppModel {
     func shutdown() async {
         stopForTermination()
         await terminal.stopAndWait()
-    }
-
-    func notifySnippetsChangedFromSync() {
-        snippetsRevision &+= 1; onSnippetsConfigChange?(); notifyCloudSyncSnippetsChanged()
     }
 }
 

@@ -20,7 +20,7 @@ enum SettingsSidebarGroup: String, CaseIterable, Identifiable {
 
     var tabs: [SettingsTab] {
         switch self {
-        case .core: [.general, .shortcuts, .permissions, .iCloudSync]
+        case .core: [.general, .shortcuts, .permissions]
         case .launcher: [.apps, .commands, .settingsPages, .quicklinks, .scriptCommands, .shortcutAliases]
         case .features: [.clipboard, .screenshot, .snippets, .calendar, .contacts, .colorPicker, .chrome, .search, .calculator, .terminal]
         case .system: [.extensions, .usage, .backup, .about]
@@ -40,7 +40,6 @@ enum SettingsTab: String, CaseIterable, Identifiable, Hashable {
     case settingsPages
     case shortcuts = "hotkey"
     case permissions
-    case iCloudSync
     case about
 
     var id: String { rawValue }
@@ -70,7 +69,6 @@ enum SettingsTab: String, CaseIterable, Identifiable, Hashable {
         case .extensions: SettingsPage.plugins.title
         case .shortcuts: NSLocalizedString("快捷键", comment: "")
         case .permissions: NSLocalizedString("系统权限", comment: "")
-        case .iCloudSync: L10n.text("iCloud 同步")
         case .about: NSLocalizedString("关于", comment: "")
         }
     }
@@ -80,7 +78,6 @@ enum SettingsTab: String, CaseIterable, Identifiable, Hashable {
         case .general: L10n.text("设置 Asky 的启动方式、外观和语言")
         case .shortcuts: L10n.text("自定义全局快捷键和 Asky 内的快捷键")
         case .permissions: L10n.text("查看和管理 Asky 使用的系统权限")
-        case .iCloudSync: L10n.text("通过 iCloud 在多台 Mac 之间自动同步所选数据")
         case .apps: L10n.text("用别名或快捷键打开常用应用")
         case .builtIn: L10n.text("用内置指令打开网站或在站内搜索")
         case .commands: L10n.text("为启动器中的搜索功能设置别名和快捷键")
@@ -127,7 +124,7 @@ enum SettingsTab: String, CaseIterable, Identifiable, Hashable {
         case .scriptCommands, .settingsPages: sidebarIconAsset
         case .shortcutAliases: "MingCute-layers"
         case .calculator: "Calculator"
-        case .usage, .calendar, .contacts, .screenshot, .iCloudSync: sidebarIconAsset
+        case .usage, .calendar, .contacts, .screenshot: sidebarIconAsset
         case .backup: "MingCute-transfer_vertical"
         case .snippets, .search, .chrome, .clipboard, .terminal: "Settings-" + rawValue
         case .extensions: "Settings-plugins"

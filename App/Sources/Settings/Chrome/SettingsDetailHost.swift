@@ -67,8 +67,6 @@ struct SettingsView: View {
                 BackupSettingsView(app: app)
             case .permissions:
                 PermissionSettingsView(app: app)
-            case .iCloudSync:
-                iCloudSyncSettingsPage(app: app)
             case .about:
                 AboutSettingsView(app: app)
             }

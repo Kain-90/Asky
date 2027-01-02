@@ -283,7 +283,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         #endif
         Task {
             await model.start()
-            model.cloudSync.start()
         }
         if let firstLaunch { showOnboarding(firstLaunch) }
         let queuedURLs = pendingExternalURLs.markReadyAndDrain()
@@ -433,7 +432,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let model else { return .terminateNow }
         return termination.request(prepare: { [self] in
             pluginBackground.stop()
-            model.cloudSync.stop()
             model.stopForTermination()
             settingsWindow?.close()
             appearanceObserver?.stop()
@@ -456,7 +454,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidBecomeActive(_ notification: Notification) {
         if model != nil { LaunchAtLoginModel.shared.refresh() }
         snippetExpander?.refreshPermissionState()
-        model?.cloudSync.handleAppDidBecomeActive()
         Task { [weak self] in await self?.model?.refreshBrowserHistoryAccess() }
     }
 
@@ -545,8 +542,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let model else { return }
         AppAppearance.apply(model.preferences.appearance)
         settingsWindow?.refreshAppearanceIfLoaded()
-        model.cloudSync.notifyLocalChange(.snippets)
-        model.cloudSync.notifyLocalChange(.settings)
     }
 
     private func openPanel(_ panel: PanelCommand) {

@@ -156,7 +156,7 @@ targets:
       - package: MarkdownUI
       - package: KulaCore
         products: [Contracts, Theme, Router, DirectActions, Resources, LocalStore, ToolService,
-                   Search, Adapters, ScreenshotCore, CloudSync]
+                   Search, Adapters, ScreenshotCore]
       - target: asky-ocr
         copy:
           destination: executables

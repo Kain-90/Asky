@@ -16,7 +16,6 @@ extension AskyURLSettingsTab {
     var settingsTab: SettingsTab {
         switch self {
         case .general: .general
-        case .iCloudSync: .iCloudSync
         case .search: .search
         case .commands: .commands
         case .apps: .apps

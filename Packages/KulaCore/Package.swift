@@ -12,7 +12,6 @@ let package = Package(
         .library(name: "DirectActions", targets: ["DirectActions"]),
         .library(name: "Resources", targets: ["Resources"]),
         .library(name: "LocalStore", targets: ["LocalStore"]),
-        .library(name: "CloudSync", targets: ["CloudSync"]),
         .library(name: "ToolService", targets: ["ToolService"]),
         .library(name: "Search", targets: ["Search"]),
         .library(name: "Adapters", targets: ["Adapters"]),
@@ -34,7 +33,6 @@ let package = Package(
         .target(name: "ToolService", dependencies: ["Contracts", "LocalStore", "DirectActions", "Resources", "TextRecognition", "CurlShim"], linkerSettings: [.linkedLibrary("xml2")]),
         .target(name: "Search", dependencies: ["Contracts", "LocalStore", "ToolService"]),
         .target(name: "Adapters", dependencies: ["Contracts", "LocalStore", "ToolService", "Search", "DirectActions", "Router"]),
-        .target(name: "CloudSync", dependencies: ["Contracts", "LocalStore", "ToolService"]),
 
         .testTarget(name: "ContractsTests", dependencies: ["Contracts"]),
         .testTarget(name: "ThemeTests", dependencies: ["Theme"]),
@@ -46,7 +44,6 @@ let package = Package(
         .testTarget(name: "SearchTests", dependencies: ["Search", "LocalStore"]),
         .testTarget(name: "AdaptersTests", dependencies: ["Adapters", "ToolService", "LocalStore"]),
         .testTarget(name: "ScreenshotCoreTests", dependencies: ["ScreenshotCore"]),
-        .testTarget(name: "CloudSyncTests", dependencies: ["CloudSync", "LocalStore", "ToolService", "Contracts"]),
     ],
     swiftLanguageModes: [.v6]
 )
@@ -57,6 +54,6 @@ if Context.environment["ASKY_SKIP_STRESS_BUILD"] != "1" {
     package.targets.append(.executableTarget(
         name: "asky-stress", dependencies: ["Contracts", "LocalStore", "ToolService", "Search",
                                            "ScreenshotCore", "DirectActions", "TextRecognition",
-                                           "CloudSync", "Resources"]
+                                           "Resources"]
     ))
 }

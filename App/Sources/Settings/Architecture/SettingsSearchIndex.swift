@@ -154,14 +154,6 @@ enum SettingsSearchIndex {
                 keywords: ["Raycast", "从 Raycast 导入", ".rayconfig", "rayconfig", "JSON"],
                 destination: .tab(.backup, highlightID: "backup-raycast")
             ),
-            SettingsSearchItem(
-                id: "icloud-sync",
-                title: loc("启用 iCloud 同步"),
-                breadcrumb: SettingsSidebarGroup.core.title,
-                iconAsset: SettingsTab.iCloudSync.iconAsset,
-                keywords: [SettingsTab.iCloudSync.title, "Enable iCloud Sync", "iCloud", "云同步", "同步", "sync", "多设备", "CloudKit"],
-                destination: .tab(.iCloudSync, highlightID: "icloud-sync")
-            ),
         ]
 
         for (id, key, terms) in [

@@ -147,7 +147,7 @@ final class SettingsRouter {
             return SettingsExtensionID.commands.descriptor.legacyTabID(router: self)
         case .search, .clipboard, .screenshot, .terminal, .snippets, .calendar, .contacts, .chrome, .colorPicker, .calculator, .backup:
             return selectedTab.rawValue
-        case .scriptCommands, .settingsPages, .usage, .iCloudSync:
+        case .scriptCommands, .settingsPages, .usage:
             return selectedTab.rawValue
         case .extensions:
             return SettingsExtensionRegistry.legacyTabID(for: extensionPath.first, router: self)
