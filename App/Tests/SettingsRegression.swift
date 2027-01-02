@@ -635,9 +635,9 @@ enum SettingsRegression {
                 let reloadedWindowMode = try AppModel(root: root)
                 precondition(reloadedWindowMode.preferences.launcherWindowMode == .expanded)
                 model.preferences.launcherWindowMode = .compact
-                let disabledTabCommand = try JSONDecoder().decode(SettingsPreferences.self,
-                    from: Data(#"{"disabledSearchCommands":["tabs"]}"#.utf8))
-                precondition(disabledTabCommand.disabledSearchCommands == ["tabs"])
+                let disabledCommand = try JSONDecoder().decode(SettingsPreferences.self,
+                    from: Data(#"{"disabledSearchCommands":["files"]}"#.utf8))
+                precondition(disabledCommand.disabledSearchCommands == ["files"])
                 let explicitlyEnabled = try JSONDecoder().decode(SettingsPreferences.self,
                     from: Data(#"{"disabledBuiltInCommands":[]}"#.utf8))
                 precondition(explicitlyEnabled.disabledBuiltInCommands.isEmpty)
