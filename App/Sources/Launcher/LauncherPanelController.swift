@@ -27,6 +27,7 @@ final class LauncherPanel: NSPanel {
     var onEscape: () -> Void = {}
     var onBlur: () -> Void = {}
     var onKeyChange: (Bool) -> Void = { _ in }
+    var onDragEnd: () -> Void = {}
     var onOpenSettings: () -> Void = {}
     var onActionKey: (NSEvent) -> Bool = { _ in false }
     var onClipboardMouseDown: (NSEvent) -> Void = { _ in }
@@ -207,6 +208,9 @@ final class LauncherController {
     private var suspendedAt: Date?
     private var popToRootTask: Task<Void, Never>?
     var nowProvider: @MainActor () -> Date = { Date() }
+    private static let positionKey = "launcher.position"
+    /// Nil until the user drags the launcher; read once, so opening stays free of database work.
+    private lazy var position = model.app.store.codableSetting(Self.positionKey, as: LauncherPosition.self)
 
     enum InitialMode {
         case search(query: String?)
@@ -273,6 +277,12 @@ final class LauncherController {
                   !self.model.isConfirmingPluginCommand,
                   !AppDialogPresenter.shared.isPresenting(in: self.panel) else { return }
             self.hide(preservingState: true)
+        }
+        panel.onDragEnd = { [weak self] in
+            guard let self, let visible = self.panel.screen?.visibleFrame else { return }
+            let position = LauncherPosition(frame: self.panel.frame, in: visible)
+            self.position = position
+            self.model.app.store.setCodableSetting(Self.positionKey, position)
         }
         panel.typeMenuPresented = { [weak self] in
             guard let self else { return false }
@@ -837,7 +847,11 @@ final class LauncherController {
         targetShellHeight = shellHeight
         resultReveal.set(Double(shellHeight))
         // Install first content at its final screen frame, not at the origin.
-        layoutSurfaces(at: screen.map { WindowSnapPlacement.launcher.topLeft(in: $0.visibleFrame, size: panel.frame.size) })
+        let size = NSSize(width: LauncherLayout.toolbarWidth, height: shellHeight)
+        layoutSurfaces(at: screen.map {
+            position?.topLeft(in: $0.visibleFrame, size: size)
+                ?? WindowSnapPlacement.launcher.topLeft(in: $0.visibleFrame, size: size)
+        })
         if hosting == nil {
             let view = NSHostingView(rootView: AnyView(LauncherView(
                 model: model,
@@ -878,7 +892,6 @@ final class LauncherController {
             )
             .frame(maxHeight: .infinity, alignment: .top)))
             view.sizingOptions = []
-            let size = NSSize(width: LauncherLayout.toolbarWidth, height: shellHeight)
             let container = NSView(frame: NSRect(origin: .zero, size: size))
             container.clipsToBounds = true
             view.frame = NSRect(x: 0, y: size.height - availableShellHeight,
