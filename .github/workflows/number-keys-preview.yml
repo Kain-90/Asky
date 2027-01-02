@@ -48,10 +48,13 @@ jobs:
             tail -5 "$RUNNER_TEMP/suite.log"
           done
           exit $status
+      # The fixtures are made up, so the pictures can go in the log as text.
       - name: Pictures
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: number-keys
-          path: build/number-keys-*.png
-          retention-days: 3
+        run: |
+          for name in launcher-rest-NSAppearanceNameAqua launcher-held-NSAppearanceNameAqua launcher-held-NSAppearanceNameDarkAqua \
+                      launcher-scrolled-NSAppearanceNameAqua clipboard-held-NSAppearanceNameAqua clipboard-held-NSAppearanceNameDarkAqua; do
+            [ -f "build/number-keys-$name.png" ] || continue
+            sips -Z 900 -s format jpeg -s formatOptions 70 "build/number-keys-$name.png" --out "$RUNNER_TEMP/p.jpg" > /dev/null
+            echo "PICTURE $name $(base64 < "$RUNNER_TEMP/p.jpg" | tr -d '\n')"
+          done
