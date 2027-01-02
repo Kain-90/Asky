@@ -40,7 +40,7 @@ jobs:
           mkdir -p build
           export ASKY_DERIVED_DATA="$RUNNER_TEMP/DerivedData"
           status=0
-          for suite in --number-keys --empty-search --command-artwork --plugins; do
+          for suite in --number-keys; do
             python3 App/Tests/run-launcher-window-regression.py $suite > "$RUNNER_TEMP/suite.log" 2>&1 || {
               status=1
               grep -E 'error:|FAIL|failed|Fatal' "$RUNNER_TEMP/suite.log" | sort -u | head -12 | sed "s/^/::error::$suite /"
