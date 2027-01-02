@@ -65,7 +65,7 @@ extension StressRun {
         _ = submit(window)
         try await Task.sleep(for: .milliseconds(100))
         for visit in ["first", "second"] {
-            for tab in [SettingsTab.chrome, .snippets, .permissions, .commands] {
+            for tab in [SettingsTab.builtIn, .screenshot, .permissions, .commands] {
                 let probe = StressProbe(ping: true)
                 let startForms = UIBodyCounts.forms
                 let sample = submit(window) { app.settingsRouter.selectTab(tab) }
@@ -82,7 +82,7 @@ extension StressRun {
         let changes = StressProbe(ping: true)
         let sidebar = UIBodyCounts.sidebar
         let toggles = (0..<10).map { _ in
-            submit(window) { app.preferences.snippetPreviewEnabled.toggle() }
+            submit(window) { app.preferences.useNumberGroupingSeparator.toggle() }
         }
         rows.append(try await changes.interactionRow("toggle", toggles,
             ["sidebarBodies": Double(UIBodyCounts.sidebar - sidebar)]))

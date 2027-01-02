@@ -21,48 +21,20 @@ extension CommandLinkDispatcher {
             if prefs.disabledBuiltInCommands.contains(id), KeywordCommand.builtIn.contains(where: { $0.keyword == id }) {
                 return disabled("builtIn")
             }
-            if CalendarCommand(rawValue: id) != nil && !app.calendarEnabled { return .sourceDisabled(.calendar) }
-            if route.feature == .browserSearch && !app.chromeEnabled { return .sourceDisabled(.chrome) }
             if !app.isSearchCommandEnabled(id) {
-                let tabs = ["clipboard": "clipboard",
-                            "script-search": "scriptCommands", "script-history": "scriptCommands",
-                            "script-create": "scriptCommands", "quickLinks": "quicklinks", "quicklink-create": "quicklinks"]
+                let tabs = ["clipboard": "clipboard", "quickLinks": "quicklinks", "quicklink-create": "quicklinks"]
                 return disabled(route.feature?.settingsTab ?? tabs[id] ?? "commands")
             }
-            if (id == "bookmark" && !model.canSearchBookmarks) || (id == "browserHistory" && !app.hasBrowserHistory) {
-                return .permissionDenied(id)
-            }
-        case .contact:
-            if !app.isSearchCommandEnabled("contacts") { return disabled("contacts") }
-        case .snippet:
-            if app.snippets.contains(where: { $0.id == id && !$0.enabled }) { return disabled("snippets") }
         case .fileSearch:
             if !app.isSearchCommandEnabled("files") { return disabled("search") }
-        case .shortcut:
-            if prefs.hiddenShortcutNames.contains(id) { return disabled("shortcutAliases") }
-        case .shortcutID:
-            if prefs.hiddenShortcutNames.contains(where: { AskyCommandLink.catalogID($0) == id }) { return disabled("shortcutAliases") }
-        case .script:
-            if app.scriptCommands.contains(where: { $0.id == UUID(uuidString: id) && !$0.isEnabled }) { return disabled("scriptCommands") }
         case .application, .quicklink, .quicklinkSelection, .plugin: break
         }
         return nil
     }
 
     func permissionDenial(_ link: AskyCommandLink) async -> OpenRouteOutcome? {
-        let permission: SystemPermission
-        switch link.kind {
-        case .contact: permission = .contacts
-        case .snippet: permission = .accessibility
-        case .command:
-            if ScreenshotCommand(rawValue: link.id) != nil { permission = .screenRecording }
-            else if CalendarCommand(rawValue: link.id) != nil { permission = .calendar }
-            else if ["contacts", "contacts-create"].contains(link.id) { permission = .contacts }
-            else if link.id == "menuItems" {
-                permission = .accessibility
-            } else { return nil }
-        default: return nil
-        }
+        guard link.kind == .command, ScreenshotCommand(rawValue: link.id) != nil else { return nil }
+        let permission = SystemPermission.screenRecording
         return await SystemPermissions.state(permission) == .authorized ? nil : .permissionDenied(permission.rawValue)
     }
 

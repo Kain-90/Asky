@@ -336,21 +336,9 @@ class FormContractTests(unittest.TestCase):
         self.reject('LauncherPanelController.swift', 'FormKeyLoop.handle', 'legacy.handle')
         self.reject('FormKeyLoop.swift', 'view is SettingsChoiceAnchorView', 'false')
 
-    def test_localized_alias_subtitles(self):
-        for lang in rules.BUNDLED_LANGUAGES:
-            rel = Path('App/Resources', lang + '.lproj', 'Localizable.strings')
-            (self.root / rel).parent.mkdir(parents=True)
-            (self.root / rel).write_text((rules.ROOT / rel).read_text())
-        self.assertEqual(rules.check_form_choices_and_aliases(self.root), [])
-        path = self.root / 'App/Resources/en.lproj/Localizable.strings'
-        path.write_text(path.read_text().replace('Run local scripts with aliases', 'Run local scripts with keywords'))
-        self.assertIn('[E42]', rules.check_form_choices_and_aliases(self.root)[0])
-
-    def test_alias_storage_and_copy(self):
-        self.reject('ScriptCommandStore.swift', 'var title:', 'var keyword: String?\n    var title:')
-        self.reject('ScriptForm.swift', 'saveAlias(alias, for: .script(id))', 'saveAlias(alias, for: .plugin(id))')
-        self.reject('ScriptCommandsSettingsView.swift', 'scriptAlias(for: id)', 'scriptKeywords[id]')
-        self.reject('ScriptCommandBrowser.swift', '别名', '关键词')
+    def test_alias_copy(self):
+        self.reject('QuicklinkApplicationPicker.swift', 'struct QuicklinkApplication',
+                    'private let label = "关键词"\nstruct QuicklinkApplication')
         path = self.root / 'App/Resources/zh-Hans.lproj/Commands.strings'
         path.parent.mkdir(parents=True)
         path.write_text('"别名" = "关键词（可选）";')
@@ -464,10 +452,10 @@ class LauncherFooterTests(unittest.TestCase):
     def test_edge_overrides(self):
         padding = '.padding([.horizontal, .bottom], GlassWindowLayout.edgeInset)'
         for before, after in (
-            ('var isPrompt', 'var trailingInset = GlassWindowLayout.edgeInset\n    var isPrompt'),
-            ('var isPrompt', 'let leadingInset: CGFloat\n    var isPrompt'),
-            ('var isPrompt', 'let footerInset: CGFloat\n    var isPrompt'),
-            ('var isPrompt', 'let actionBarInset: CGFloat\n    var isPrompt'),
+            ('var submitTitle', 'var trailingInset = GlassWindowLayout.edgeInset\n    var submitTitle'),
+            ('var submitTitle', 'let leadingInset: CGFloat\n    var submitTitle'),
+            ('var submitTitle', 'let footerInset: CGFloat\n    var submitTitle'),
+            ('var submitTitle', 'let actionBarInset: CGFloat\n    var submitTitle'),
             (padding, '.padding(.trailing, 55) // ' + padding),
             (padding, padding + '\n            .padding(.leading, 4)'),
             (padding, '.padding([.horizontal, .bottom], 8)'),
@@ -497,22 +485,22 @@ class LauncherLinkTests(unittest.TestCase):
     def test_omissions(self):
         for index, before, after in (
             (0, 'switch target {', 'switch target { default: return nil'),
-            (0, 'return .init(.snippet, id)', 'return nil'),
+            (0, 'return .init(.plugin, id)', 'return nil'),
             (0, 'return .init(.command, "files", query: id)', 'return .init(.command, "ghost", query: id)'),
-            (1, 'case AppModel.scriptCreate.0:', 'case "missing":'),
-            (9, '("tabs",', '("future",'),
-            (0, 'case .tabSearch:', 'case .unused:'),
-            (0, 'asky://settings/', 'asky://unhandled/'),
-            (1, 'case .snippet:', 'case .missing:'),
-            (1, 'case .snippet:', 'case .snippet: return nil'),
+            (1, 'case AppModel.quicklinkCreate.0:', 'case "missing":'),
+            (9, '("clipboard",', '("future",'),
+            (0, 'case .fileSearch:', 'case .unused:'),
+            (0, 'commandLink(for: result)?.url', 'URL(string: "asky://unhandled/")'),
+            (1, 'case .plugin:', 'case .missing:'),
+            (1, 'case .plugin:', 'case .plugin: return nil'),
             (12, 'case app, file,', 'case future, app, file,'),
             (2, 'matches(.copyCommandLink)', 'false'),
-            (3, 'case shortcut, application', 'case shortcut, application, future'),
+            (3, 'case command, quicklink', 'case future, command, quicklink'),
             (4, 'case "screenshot":', 'case "missing":'),
             (5, 'AskyCommandLink.Kind.allCases', '[]'),
             (5, 'case .plugin:', 'case .missing:'),
             (7, 'commandDispatcher.open(link)', 'return'),
-            (8, 'SettingsPageCommands.allTabs', '[]'),
+            (8, 'KeywordCommand.builtIn', '[]'),
         ):
             with self.subTest(before=before):
                 path = self.root / rules._LINK_FILES[index]
@@ -1786,23 +1774,16 @@ class RuntimeSafetyTests(unittest.TestCase):
         self.assertTrue(any('AdHocAction.swift:1:' in e for e in errors))
         self.assertTrue(any('BackupSettingsView.swift:1:' in e for e in errors))
 
-    def test_e10_narrowed_block_allowlist_for_surface_and_share_card(self):
+    def test_e10_narrowed_block_allowlist_for_surface(self):
         self.swift('''enum SolidWindowPalette {
             static let ok = Color(.sRGB, red: 1, green: 1, blue: 1, opacity: 1)
         }
         struct StraySurfaceHelper {
             let bad = Color(.sRGB, red: 0.5, green: 0.5, blue: 0.5, opacity: 1)
         }''', 'App/Sources/SurfaceWindow.swift')
-        self.swift('''final class ShareCardBackdropCache {
-            let ok = NSColor(calibratedRed: 0.1, green: 0.2, blue: 0.3, alpha: 1)
-        }
-        struct StrayShareWidget {
-            let bad = Color(red: 0.2, green: 0.3, blue: 0.4)
-        }''', 'App/Sources/ChatShareCard.swift')
         errors = rules.check_color_token_discipline(self.root)
-        self.assertEqual(len(errors), 2, errors)
+        self.assertEqual(len(errors), 1, errors)
         self.assertTrue(any('SurfaceWindow.swift:5:' in e for e in errors))
-        self.assertTrue(any('ChatShareCard.swift:5:' in e for e in errors))
 
     def test_e27_blocks_objc_filehandle_and_async_getaddrinfo(self):
         self.swift('''func syncResolve() {
@@ -1908,12 +1889,11 @@ class RuntimeSafetyTests(unittest.TestCase):
             }
         }''', 'App/Sources/AskyApp.swift')
         errors = rules.check_resource_and_timer_leak_guards(self.root)
-        self.assertEqual(len(errors), 5, errors)
+        self.assertEqual(len(errors), 4, errors)
         self.assertTrue(any('Widget.swift:3:' in e for e in errors))
         self.assertTrue(any('Widget.swift:4:' in e for e in errors))
         self.assertTrue(any('Bridge.swift:2:' in e for e in errors))
         self.assertTrue(any('PreviewGradients.purge()' in e for e in errors))
-        self.assertTrue(any('ShareCardBackdropCache.shared.purge()' in e for e in errors))
 
     def test_e34_blocks_unsafe_string_draw_force_unwraps_and_missing_recursion_guards(self):
         self.swift('''final class BadCanvas: NSView {

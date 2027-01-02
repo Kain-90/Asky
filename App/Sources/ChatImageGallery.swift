@@ -5,7 +5,6 @@ import ToolService
 
 struct ChatImageGallery: View {
     let images: [ChatGalleryImage]
-    var snapshot: ChatGallerySnapshot? = nil
     @Namespace private var scrollSpace
     @State private var contentOffset: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -14,14 +13,6 @@ struct ChatImageGallery: View {
     private let spacing = ChatCardTokens.actionSpacing
 
     var body: some View {
-        if let snapshot {
-            snapshot.grid(images)
-        } else {
-            scrollingGallery
-        }
-    }
-
-    private var scrollingGallery: some View {
         GeometryReader { viewport in
             ScrollViewReader { proxy in
                 AskyScrollView(.horizontal) {
@@ -75,88 +66,6 @@ struct ChatImageGallery: View {
     private func move(to index: Int, proxy: ScrollViewProxy) {
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
             proxy.scrollTo(index, anchor: .leading)
-        }
-    }
-}
-
-/// A static gallery uses preloaded images and expands into rows instead of scrolling.
-struct ChatGallerySnapshot {
-    let images: [URL: CGImage]
-    let isLoading: Bool
-    let borderColor: Color
-    let placeholderColor: Color
-
-    @ViewBuilder
-    func singleImage(_ url: URL?, maxHeight: CGFloat, cornerRadius: CGFloat, placeholderHeight: CGFloat) -> some View {
-        if let url, let cgImage = images[url] {
-            let width = CGFloat(max(1, cgImage.width))
-            let height = CGFloat(max(1, cgImage.height))
-            let aspect = width / height
-            let maxWidth = min(width, maxHeight * aspect)
-            let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-
-            Image(decorative: cgImage, scale: 1.0)
-                .resizable()
-                .aspectRatio(aspect, contentMode: .fit)
-                .clipShape(shape)
-                .overlay {
-                    shape.strokeBorder(borderColor, lineWidth: 0.5)
-                }
-                .frame(maxWidth: maxWidth, alignment: .leading)
-        } else if isLoading {
-            let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-            shape.fill(placeholderColor)
-                .frame(maxWidth: .infinity)
-                .frame(height: placeholderHeight)
-                .overlay { ProgressView().controlSize(.small) }
-                .overlay { shape.strokeBorder(borderColor, lineWidth: 0.5) }
-        }
-    }
-
-    @MainActor @ViewBuilder
-    fileprivate func grid(_ photos: [ChatGalleryImage]) -> some View {
-        if photos.count == 1, let photo = photos.first {
-            singleImage(photo.url, maxHeight: 360, cornerRadius: ChatCardTokens.previewCornerRadius, placeholderHeight: ChatCardTokens.coverHeight)
-        } else if photos.count >= 2 {
-            let columns = (photos.count == 2 || photos.count == 4) ? 2 : 3
-            let rows = stride(from: 0, to: photos.count, by: columns).map {
-                Array(photos[$0..<min($0 + columns, photos.count)])
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                    HStack(spacing: 8) {
-                        ForEach(Array(row.enumerated()), id: \.offset) { _, photo in
-                            tile(for: photo)
-                        }
-                        if row.count < columns {
-                            ForEach(0..<(columns - row.count), id: \.self) { _ in
-                                Color.clear.aspectRatio(1, contentMode: .fit)
-                            }
-                        }
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    @MainActor @ViewBuilder
-    private func tile(for photo: ChatGalleryImage) -> some View {
-        let shape = RoundedRectangle(cornerRadius: ChatCardTokens.gallerySnapshotRadius, style: .continuous)
-        ChatGalleryTile {
-            if let cgImage = images[photo.url] {
-                Image(decorative: cgImage, scale: 1.0)
-                    .resizable()
-                    .scaledToFill()
-            } else if isLoading {
-                shape
-                    .fill(placeholderColor)
-                    .overlay { ProgressView().controlSize(.small) }
-            }
-        }
-        .clipShape(shape)
-        .overlay {
-            shape.strokeBorder(borderColor, lineWidth: 0.5)
         }
     }
 }

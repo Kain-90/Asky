@@ -137,7 +137,6 @@ final class StreamingMarkdownBlocks {
         let tail = source[start...]
         guard tail.contains("\n\n") else { return completed + [String(tail)] }
         var fence = ChatMarkdownFenceTracker(includesBlockquotes: true)
-        var mathEnd: String?
         var blockStart = start
         var lineStart = start
         var blank = false
@@ -157,15 +156,9 @@ final class StreamingMarkdownBlocks {
                 inList = false
             }
             blank = false
-            if let end = mathEnd {
-                if trimmed.contains(end) { mathEnd = nil }
-            } else if !fence.consumes(value) {
-                if trimmed.hasPrefix("$$"), !trimmed.dropFirst(2).contains("$$") { mathEnd = "$$" }
-                else if trimmed.hasPrefix("\\["), !trimmed.contains("\\]") { mathEnd = "\\]" }
-                else {
-                    if listItem { inList = true }
-                    blank = trimmed.isEmpty
-                }
+            if !fence.consumes(value) {
+                if listItem { inList = true }
+                blank = trimmed.isEmpty
             }
             if line.endIndex < source.endIndex { lineStart = source.index(after: line.endIndex) }
         }
@@ -206,14 +199,13 @@ private final class EphemeralBlockCache {
 
     func galleryParts(for text: String) -> [ChatGalleryPart] {
         if galleryKey == text { return galleryValue }
-        let mathMarkdown = ChatMarkdownView.prepareMath(text)
         let parts: [ChatGalleryPart]
-        if mathMarkdown.contains("![") || mathMarkdown.contains("<!-- end list -->") {
+        if text.contains("![") || text.contains("<!-- end list -->") {
             parts = ChatImageGalleryContent.parts(
-                markdownContent(for: mathMarkdown).renderMarkdown()
+                markdownContent(for: text).renderMarkdown()
             )
         } else {
-            let trimmed = mathMarkdown.trimmingCharacters(in: .newlines)
+            let trimmed = text.trimmingCharacters(in: .newlines)
             parts = trimmed.isEmpty ? [] : [.markdown(trimmed)]
         }
         galleryKey = text
@@ -265,10 +257,10 @@ struct ChatMarkdownView: View, Equatable {
 
     let text: String
     /// Set for local Markdown files: relative images resolve inside this directory,
-    /// and chat-only rewrites (math, photo galleries) are skipped so file content renders as written.
+    /// and chat-only photo galleries are skipped so file content renders as written.
     var fileDirectory: URL? = nil
     /// Compact non-interactive rendering used inside sent reply quote bubbles so formatted
-    /// Markdown, LaTeX formulas, tables, and code blocks keep their real structure.
+    /// Markdown, tables, and code blocks keep their real structure.
     var compactQuote: Bool = false
     var isStreaming = false
     var isEphemeralStreaming = false
@@ -382,20 +374,15 @@ struct ChatMarkdownView: View, Equatable {
     }
 
     static func blocks<Content: View>(_ parts: [ChatGalleryPart], spacing: CGFloat,
-                                     snapshot: ChatGallerySnapshot? = nil,
                                      @ViewBuilder markdown: @escaping (String) -> Content) -> some View {
         VStack(alignment: .leading, spacing: spacing) {
             ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
                 switch part {
                 case .markdown(let content): markdown(content)
-                case .images(let images): ChatImageGallery(images: images, snapshot: snapshot)
+                case .images(let images): ChatImageGallery(images: images)
                 }
             }
         }
-    }
-
-    static func prepareMath(_ text: String) -> String {
-        (text.contains("$") || text.contains("\\(") || text.contains("\\[")) ? ChatMath.markdown(text) : text
     }
 
     static func parsedMarkdown(_ content: String) -> MarkdownContent {
@@ -1035,12 +1022,9 @@ struct ChatMarkdownView: View, Equatable {
             .markdownTableBorderStyle(.init(.horizontalBorders,
                 color: ThemeColor("border").color(for: colorScheme), width: 0))
             .markdownImageProvider(ChatImageProvider(
-                fileDirectory: fileDirectory,
-                compactQuote: isCompact,
-                foreground: foregroundTheme
+                fileDirectory: fileDirectory
             ))
             .markdownInlineImageProvider(ChatInlineImageProvider(
-                color: NSColor(foregroundTheme.color(for: colorScheme)),
                 fileDirectory: fileDirectory,
                 fontSize: fontSize
             ))
@@ -1167,14 +1151,13 @@ private final class ChatMarkdownCache {
 
     func galleryParts(for text: String) -> [ChatGalleryPart] {
         if let hit = galleryCache[text] { return hit }
-        let mathMarkdown = ChatMarkdownView.prepareMath(text)
         let parts: [ChatGalleryPart]
-        if mathMarkdown.contains("![") || mathMarkdown.contains("<!-- end list -->") {
+        if text.contains("![") || text.contains("<!-- end list -->") {
             parts = ChatImageGalleryContent.parts(
-                markdownContent(for: mathMarkdown).renderMarkdown()
+                markdownContent(for: text).renderMarkdown()
             )
         } else {
-            let trimmed = mathMarkdown.trimmingCharacters(in: .newlines)
+            let trimmed = text.trimmingCharacters(in: .newlines)
             parts = trimmed.isEmpty ? [] : [.markdown(trimmed)]
         }
         galleryCache[text] = parts
@@ -1377,7 +1360,7 @@ private final class ChatInlineLayoutManager: MarkdownLayoutManager {
             super.drawGlyphs(forGlyphRange: glyphsToShow, at: origin)
             return
         }
-        // Tint only the visible ink of formula images and bullets, leaving photos and badges intact.
+        // Tint only the visible ink of bullets, leaving photos and badges intact.
         let visible = characterRange(forGlyphRange: glyphsToShow, actualGlyphRange: nil)
         let selected = NSIntersectionRange(visible, selection.range)
         var masks: [NSRect] = []
@@ -1476,121 +1459,17 @@ private struct ChatInlineBaselineLayout: Layout {
 }
 
 private struct ChatInlineRun {
-    let formula: ChatMath.Formula?
     let stronglyEmphasized: Bool
     let emphasized: Bool
     let strikethrough: Bool
     let code: Bool
 
     init(_ run: AttributedString.Runs.Run) {
-        formula = ChatMath.formula(run.imageURL)
         let intent = run.inlinePresentationIntent ?? []
         stronglyEmphasized = intent.contains(.stronglyEmphasized)
         emphasized = intent.contains(.emphasized)
         strikethrough = intent.contains(.strikethrough)
         code = intent.contains(.code)
-    }
-
-    @MainActor static func render(_ formula: ChatMath.Formula, color: NSColor, fontSize: CGFloat) -> ChatMathRenderer.Rendered? {
-        ChatMathRenderer.render(formula, color: color, fontSize: formula.display ? fontSize + 2.5 : fontSize)
-    }
-
-    @MainActor static func image(_ image: CGImage, height: CGFloat) -> NSImage {
-        let width = height * CGFloat(max(1, image.width)) / CGFloat(max(1, image.height))
-        return NSImage(cgImage: image, size: NSSize(width: width, height: height))
-    }
-}
-
-private struct ChatSnapshotTextColorKey: EnvironmentKey {
-    static let defaultValue: Color? = nil
-}
-
-extension EnvironmentValues {
-    var chatSnapshotTextColor: Color? {
-        get { self[ChatSnapshotTextColorKey.self] }
-        set { self[ChatSnapshotTextColorKey.self] = newValue }
-    }
-}
-
-private struct ChatSnapshotMath: View {
-    let formula: ChatMath.Formula
-    let fallbackColor: Color
-    @Environment(\.chatSnapshotTextColor) private var envTextColor
-
-    var body: some View {
-        let color = envTextColor ?? fallbackColor
-        let fontSize: CGFloat = formula.display ? 17 : 14
-        if let rendered = ChatMathRenderer.render(formula, color: NSColor(color), fontSize: fontSize) {
-            Image(nsImage: rendered.image)
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .frame(maxWidth: rendered.image.size.width, alignment: .leading)
-                .accessibilityLabel(formula.source)
-        } else {
-            Text(formula.source)
-                .font(.system(size: 13, design: .monospaced))
-                .foregroundStyle(color)
-        }
-    }
-}
-
-/// ImageRenderer cannot draw NSTextView. Use the same parsed runs and formula metrics
-/// as native chat, with SwiftUI Text for the synchronous, non-interactive output.
-extension ChatInlineText {
-    struct Snapshot: View {
-        let markdown: String
-        let fontSize: CGFloat
-        let weight: Font.Weight
-        let fallbackColor: Color
-        let codeBackgroundColor: Color
-        let images: [URL: CGImage]
-        @Environment(\.chatSnapshotTextColor) private var envTextColor
-
-        var body: some View {
-            let textColor = envTextColor ?? fallbackColor
-            let nsColor = NSColor(textColor)
-            let parsed = ChatInlineText.parsed(markdown)
-            let segments: [Text] = parsed.runs.compactMap { run in
-                let style = ChatInlineRun(run)
-                if let url = run.imageURL {
-                    if let formula = style.formula {
-                        if let rendered = ChatInlineRun.render(formula, color: nsColor, fontSize: fontSize) {
-                            return Text(Image(nsImage: rendered.image)).baselineOffset(-rendered.descent)
-                        }
-                        return Text(formula.source)
-                            .font(.system(size: fontSize, design: .monospaced))
-                            .foregroundStyle(textColor)
-                    }
-                    guard let image = images[url] else { return nil }
-                    return Text(Image(nsImage: ChatInlineRun.image(image, height: fontSize))).baselineOffset(-2)
-                }
-
-                let runText = String(parsed[run.range].characters)
-                guard !runText.isEmpty else { return nil }
-                if style.code {
-                    var attr = AttributedString(runText)
-                    attr.font = .system(size: max(11, fontSize - 1.5), design: .monospaced)
-                    attr.foregroundColor = textColor
-                    attr.backgroundColor = codeBackgroundColor
-                    return Text(attr)
-                }
-
-                let resolvedWeight: Font.Weight = style.stronglyEmphasized ? .semibold : weight
-                var segment = Text(runText)
-                    .font(.system(size: fontSize, weight: resolvedWeight))
-                    .foregroundStyle(textColor)
-                if style.emphasized {
-                    segment = segment.italic()
-                }
-                if style.strikethrough {
-                    segment = segment.strikethrough()
-                }
-                return segment
-            }
-            segments.reduce(Text("")) { combined, segment in
-                Text("\(combined)\(segment)")
-            }
-        }
     }
 }
 
@@ -1642,7 +1521,7 @@ struct ChatInlineText: View {
         let mayHaveLinks = !literal && (markdown.contains("](") || markdown.contains("http"))
         let mayHaveImages = !literal && markdown.contains("![")
         let sources = mayHaveLinks ? ChatSourceTextView.sources(in: content) : []
-        let imageURLs = mayHaveImages ? Array(Set(content.runs.compactMap(\.imageURL).filter { ChatMath.formula($0) == nil })).sorted { $0.absoluteString < $1.absoluteString } : []
+        let imageURLs = mayHaveImages ? Array(Set(content.runs.compactMap(\.imageURL))).sorted { $0.absoluteString < $1.absoluteString } : []
         let resolvedSourceName = sources.first.flatMap { sourceNames[$0] ?? ChatLinkService.shared.cachedPreview(for: $0)?.siteName }
         ChatInlineBaselineLayout(baselineBox: baselineBox) {
             ChatInlineNativeText(content: content, monospaced: monospaced, monospacedDigits: monospacedDigits, shrinkToFit: shrinkToFit, weight: weight, bullet: bullet, syntaxLanguage: syntaxLanguage, monospacedMinWidth: monospacedMinWidth, fontSize: fontSize, nonInteractive: nonInteractive, colorScheme: colorScheme, baselineBox: baselineBox, images: images, sourceName: resolvedSourceName,
@@ -2177,21 +2056,6 @@ private final class ChatSourceTextViewPool {
                     }
                     if style.strikethrough { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
                     if let url = run.imageURL {
-                        if let formula = style.formula {
-                            if let rendered = ChatInlineRun.render(formula, color: foreground, fontSize: fontSize) {
-                                let attachment = NSTextAttachment()
-                                attachment.image = rendered.image
-                                attachment.bounds = NSRect(x: 0, y: -rendered.descent,
-                                    width: rendered.image.size.width, height: rendered.image.size.height)
-                                let fragment = NSMutableAttributedString(attachment: attachment)
-                                fragment.addAttributes([.chatSelectionText: formula.source, .chatMonochromeAttachment: true],
-                                                       range: NSRange(location: 0, length: fragment.length))
-                                result.append(fragment)
-                            } else {
-                                result.append(NSAttributedString(string: formula.source, attributes: attributes))
-                            }
-                            continue
-                        }
                         let image = images.data[url].flatMap(NSImage.init(data:)) ?? MingCute.image("photo")
                         let attachment = NSTextAttachment()
                         attachment.image = image
@@ -2395,8 +2259,6 @@ struct ChatCodeBlock: View {
     var standaloneInBubble = false
     var compactQuote = false
     var isStreaming = false
-    @Environment(\.chatRichCopyToastAction) private var richCopyToast
-    @State private var showingMermaidSource = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
@@ -2408,21 +2270,11 @@ struct ChatCodeBlock: View {
         return text
     }
 
-    private var isMermaidFence: Bool {
-        configuration.language?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "mermaid"
-    }
-
-    private var parsedMermaid: MermaidDiagram? {
-        guard !compactQuote, !isStreaming, isMermaidFence else { return nil }
-        return MermaidDiagram.parse(codeContent)
-    }
-
     private var syntaxLanguage: SyntaxLanguage? {
         configuration.language.flatMap(SyntaxLanguage.init(fenceLanguage:))
     }
 
     private var languageLabel: String {
-        if isMermaidFence { return "Mermaid" }
         if let syntaxLanguage { return syntaxLanguage.displayName }
         if let raw = configuration.language?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty {
             return raw
@@ -2444,55 +2296,6 @@ struct ChatCodeBlock: View {
         useTranslucentSurface
             ? ThemeColor.kBorder.color(for: scheme)
             : SolidWindowPalette.cardBorder(scheme, contrast: contrast)
-    }
-
-    private var mermaidModeToggle: some View {
-        let trackShape = RoundedRectangle(cornerRadius: 6, style: .continuous)
-        let thumbShape = RoundedRectangle(cornerRadius: 4.5, style: .continuous)
-        return HStack(spacing: 2) {
-            modeSegmentButton(
-                title: CaptureMermaidCopy.diagramTab,
-                active: !showingMermaidSource,
-                shape: thumbShape
-            ) { showingMermaidSource = false }
-            modeSegmentButton(
-                title: CaptureMermaidCopy.sourceTab,
-                active: showingMermaidSource,
-                shape: thumbShape
-            ) { showingMermaidSource = true }
-        }
-        .padding(2)
-        .background(trackShape.fill(SolidWindowPalette.segmentedTrackBackground(scheme)))
-        .overlay {
-            trackShape.strokeBorder(SolidWindowPalette.segmentedTrackBorder(scheme, contrast: contrast), lineWidth: 0.75)
-                .allowsHitTesting(false)
-        }
-    }
-
-    private func modeSegmentButton(
-        title: String,
-        active: Bool,
-        shape: RoundedRectangle,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: 11.5, weight: .medium))
-                .foregroundStyle(active ? ThemeColor.kText : ThemeColor.kTextSubtle)
-                .lineLimit(1)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 2)
-                .background {
-                    if active {
-                        shape.fill(SolidWindowPalette.segmentedThumbBackground(scheme))
-                            .overlay {
-                                shape.strokeBorder(SolidWindowPalette.segmentedThumbBorder(scheme, contrast: contrast), lineWidth: 0.5)
-                            }
-                    }
-                }
-                .contentShape(shape)
-        }
-        .buttonStyle(.pressless)
     }
 
     var body: some View {
@@ -2535,13 +2338,10 @@ struct ChatCodeBlock: View {
                     }
             }
         } else {
-        let mermaid = parsedMermaid
-        let showingDiagram = mermaid != nil && !showingMermaidSource
-
         let block = ChatCodeBlockLayout(
             headerSpacing: 10,
             minHeaderGap: 24,
-            fillsProposedWidth: !standaloneInBubble || showingDiagram
+            fillsProposedWidth: !standaloneInBubble
         ) {
             HStack(spacing: 6) {
                 Image(systemName: "chevron.left.forwardslash.chevron.right")
@@ -2552,53 +2352,22 @@ struct ChatCodeBlock: View {
                     .foregroundStyle(ThemeColor.kText)
                     .lineLimit(1)
             }
-            HStack(spacing: 4) {
-                if mermaid != nil { mermaidModeToggle }
-                if let mermaid, showingDiagram {
-                    ChatRichBlockActionBar(
-                        previewHelp: CaptureMermaidCopy.zoomPreview, copyHelp: CaptureMermaidCopy.copyPNG,
-                        onPreview: { ChatMermaidActions.zoomInPreview(diagram: mermaid, scheme: scheme, contrast: contrast) },
-                        onCopy: { ChatMermaidActions.copyPNG(diagram: mermaid, scheme: scheme, contrast: contrast) }
-                    )
-                } else {
-                    ChatRichBlockActionBar(
-                        copyHelp: L10n.text("复制代码"),
-                        onPreview: ChatRichBlockActionBar.needsCodePreview(codeContent) ? {
-                            ContentPreviewWindow.shared.showCode(text: codeContent, language: syntaxLanguage, title: languageLabel)
-                        } : nil,
-                        onCopy: { MessageClipboard.copy(codeContent) }
-                    )
-                }
-            }
-            if let mermaid, !showingMermaidSource {
-                ChatMermaidCanvasView(
-                    diagram: mermaid,
-                    onCopyPNG: {
-                        ChatRichBlockActionBar.copy({
-                            ChatMermaidActions.copyPNG(diagram: mermaid, scheme: scheme, contrast: contrast)
-                        }, toast: richCopyToast)
-                    },
-                    onExportPNG: {
-                        ChatMermaidActions.exportPNG(diagram: mermaid, scheme: scheme, contrast: contrast)
-                    },
-                    onZoomPreview: {
-                        ChatMermaidActions.zoomInPreview(diagram: mermaid, scheme: scheme, contrast: contrast)
-                    },
-                    onToggleSource: {
-                        showingMermaidSource = true
-                    }
+            ChatRichBlockActionBar(
+                copyHelp: L10n.text("复制代码"),
+                onPreview: ChatRichBlockActionBar.needsCodePreview(codeContent) ? {
+                    ContentPreviewWindow.shared.showCode(text: codeContent, language: syntaxLanguage, title: languageLabel)
+                } : nil,
+                onCopy: { MessageClipboard.copy(codeContent) }
+            )
+            ChatMarkdownTable {
+                ChatInlineText(
+                    markdown: codeContent,
+                    literal: true,
+                    monospaced: true,
+                    syntaxLanguage: syntaxLanguage,
+                    monospacedMinWidth: standaloneInBubble ? 0 : 200
                 )
-            } else {
-                ChatMarkdownTable {
-                    ChatInlineText(
-                        markdown: codeContent,
-                        literal: true,
-                        monospaced: true,
-                        syntaxLanguage: syntaxLanguage,
-                        monospacedMinWidth: standaloneInBubble ? 0 : 200
-                    )
-                    .fixedSize(horizontal: false, vertical: true)
-                }
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
 
@@ -2626,33 +2395,14 @@ private struct MarkdownGalleryImage: View {
 
 struct ChatImageProvider: ImageProvider {
     var fileDirectory: URL? = nil
-    var compactQuote: Bool = false
-    var foreground: ThemeColor = ThemeColor("text")
-
-    var snapshot: ChatGallerySnapshot? = nil
-    var snapshotTextColor: Color = .primary
 
     @ViewBuilder func makeImage(url: URL?) -> some View {
         if let fileDirectory { PreviewMarkdownBlockImage(url: url, directory: fileDirectory) }
-        else if let formula = ChatMath.formula(url) {
-            if snapshot != nil {
-                ChatSnapshotMath(formula: formula, fallbackColor: snapshotTextColor)
-            } else {
-                ChatMathBlock(
-                    formula: formula,
-                    fontSize: compactQuote ? (formula.display ? 15 : 12.5) : nil,
-                    foreground: foreground,
-                    scrollable: !compactQuote
-                )
-            }
-        } else if let snapshot {
-            snapshot.singleImage(url, maxHeight: 320, cornerRadius: ChatCardTokens.gallerySnapshotRadius, placeholderHeight: 140)
-        } else if let url { MarkdownGalleryImage(url: url) }
+        else if let url { MarkdownGalleryImage(url: url) }
     }
 }
 
 struct ChatInlineImageProvider: InlineImageProvider {
-    let color: NSColor
     var fileDirectory: URL? = nil
     var fontSize: CGFloat = 14
 
@@ -2665,12 +2415,6 @@ struct ChatInlineImageProvider: InlineImageProvider {
             let height: CGFloat = fontSize
             return Image(nsImage: NSImage(cgImage: image, size: NSSize(
                 width: height * CGFloat(image.width) / CGFloat(max(1, image.height)), height: height)))
-        }
-        if let formula = ChatMath.formula(url) {
-            return await MainActor.run {
-                if let rendered = ChatInlineRun.render(formula, color: color, fontSize: fontSize) { return Image(nsImage: rendered.image) }
-                return Image(nsImage: ChatMathRenderer.sourceImage(formula.source, color: color))
-            }
         }
         do {
             let data = try await ChatImageService.shared.imageData(from: url)

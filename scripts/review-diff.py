@@ -140,7 +140,6 @@ HOTSPOT_RULES: tuple[HotspotRule, ...] = (
             r'^App/Sources/AppDialogModifier\.swift$',
             r'^App/Sources/AppDialogPresenter\.swift$',
             r'^App/Sources/Settings/Components/SettingsDialog\.swift$',
-            r'^App/Sources/Launcher/SnippetForm\.swift$',
             r'^App/Sources/ContentPreviewWindow\.swift$',
         ),
         history='821dc568, 6cdf6b43, 0095a6bf, 2cfd3a9f, adaa1eb8, c1b910e9, 975956c6, 4542ac6d',
@@ -152,7 +151,7 @@ HOTSPOT_RULES: tuple[HotspotRule, ...] = (
         tests=(
             'python3 App/Tests/run-settings-regression.py --dialog-surfaces',
             'python3 App/Tests/run-launcher-window-regression.py --file-preview',
-            'python3 App/Tests/run-launcher-window-regression.py --snippets',
+            'python3 App/Tests/run-launcher-window-regression.py --forms',
         ),
     ),
     HotspotRule(

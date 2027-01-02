@@ -253,10 +253,5 @@ import Testing
         manifest.entry = "rules.json"
         try Data(rules.replacingOccurrences(of: "extra.team", with: "name").utf8).write(to: file)
         #expect(throws: Error.self) { try manifest.validate(at: directory) }
-        var item = Snippet(name: "Signature", content: "Regards")
-        item.attributes = ["extra.team":"Design"]
-        let decoded = try JSONDecoder().decode(Snippet.self, from: JSONEncoder().encode(item))
-        #expect(SnippetSearch.search("Design", in: [decoded], searchFields: ["extra.team"]).first?.snippet == item)
-        #expect(SnippetSearch.search("Design", in: [decoded]).isEmpty)
     }
 }

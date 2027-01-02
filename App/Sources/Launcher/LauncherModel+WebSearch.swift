@@ -11,7 +11,7 @@ extension AppModel {
 }
 
 extension LauncherModel {
-    func openSearchURL(_ url: URL, result: SearchResult? = nil,
+    func openSearchURL(_ url: URL,
                        failure: String = L10n.text("无法打开链接，请检查网址或默认浏览器。")) {
         let id = app.webSearchBrowserID
         func openDefault() {
@@ -24,9 +24,7 @@ extension LauncherModel {
         }
 
         let revision = inputRevision
-        func stillCurrent() -> Bool {
-            isCurrentAction(revision) && (result.map { isPermitted($0) && results.contains($0) } ?? true)
-        }
+        func stillCurrent() -> Bool { isCurrentAction(revision) }
         Task {
             let application = await resolveWebBrowser(id)
             guard stillCurrent() else { return }

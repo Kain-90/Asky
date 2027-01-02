@@ -11,13 +11,8 @@ import DirectActions
         #expect(router.route("   ") == .empty)
     }
 
-    @Test func terminalOnlyWithExplicitPrefix() {
-        #expect(router.route("> ls -la") == .terminal(command: "ls -la"))
-        #expect(router.route("ls -la") == .search(query: "ls -la"))
-        #expect(router.route(">") == .search(query: ">"))
-        #expect(router.route(">pwd") == .search(query: ">pwd"))
-        #expect(router.route("> ") == .search(query: ">"))
-        #expect(router.route(">\u{3000}pwd") == .terminal(command: "pwd"))
+    @Test func shellPrefixIsPlainSearch() {
+        #expect(router.route("> ls -la") == .search(query: "> ls -la"))
     }
 
     @Test func calculationBeatsSearch() {
@@ -204,7 +199,7 @@ import DirectActions
             Issue.record("explicit keyword must win"); return
         }
         #expect(query == "帮我梳理一下日程")
-        #expect(router.route("> explain command") == .terminal(command: "explain command"))
+        #expect(router.route("> explain command") == .search(query: "> explain command"))
         let custom = IntentRouter(keywords: KeywordRegistry(triggerKeywords: ["go": "please"]))
         guard case .keyword = custom.route("please help me plan") else {
             Issue.record("renamed built-in keyword must win"); return

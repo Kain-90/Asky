@@ -42,7 +42,6 @@ struct SettingsCommandSearch {
         return app.commandKeyword(id).localizedStandardContains(term)
             || matchesShortcut(CommandShortcut.launcher(app, commandID: id).label)
             || AppModel.commandAliases(for: id).contains { $0.localizedStandardContains(term) }
-            || CalendarCommand(rawValue: id)?.matchesAlias(term) == true
             || id.localizedStandardContains(term)
             || matchesTitle(key) || matchesTitle(L10n.text(key))
     }

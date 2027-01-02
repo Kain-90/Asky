@@ -41,19 +41,24 @@ struct AlmaSysSecurityTests {
 
     // MARK: - 3. ToolService.authorize Timeout & SystemPermissions.pending Cleanup
 
-    @Test func authorizeTimeoutCleansUpSystemPermissionsPendingAndReturnsTimeoutError() async throws {
-        let dir = try tempDir()
-        defer { try? FileManager.default.removeItem(at: dir) }
-
+    @Test func cancellingAPendingPermissionRequestStopsAndForgetsIt() async {
         let hungTask = await MainActor.run { () -> Task<PermissionState, Error> in
             let task = Task<PermissionState, Error> {
                 try await Task.sleep(for: .seconds(60))
                 return .authorized
             }
-            SystemPermissions.registerPendingTask(task, for: .calendar)
+            SystemPermissions.registerPendingTask(task, for: .accessibility)
+            #expect(SystemPermissions.hasPendingRequest(.accessibility))
+            SystemPermissions.cancelPending(.accessibility)
+            #expect(!SystemPermissions.hasPendingRequest(.accessibility))
             return task
         }
-        defer { hungTask.cancel() }
+        #expect(hungTask.isCancelled)
+    }
+
+    @Test func authorizeTimeoutReturnsTimeoutError() async throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
 
         let service = ToolService(
             store: try LocalStore(inMemoryWithRoot: dir),
@@ -76,8 +81,6 @@ struct AlmaSysSecurityTests {
         #expect(start.duration(to: .now) < .seconds(3))
         #expect(result.status == .failed)
         #expect(result.error?.code == .timeout)
-        let stillPending = await MainActor.run { SystemPermissions.hasPendingRequest(.calendar) }
-        #expect(!stillPending)
     }
 
     // MARK: - 4. Four-State ConfirmationDecision, Session Cache & Parallel Auto-Release
@@ -189,58 +192,5 @@ struct AlmaSysSecurityTests {
         #expect(rejected.status == .rejected)
         #expect(rejected.error?.code == .userRejected)
         #expect(rejected.error?.message.contains("请改为周五 15:00") == true)
-    }
-
-    // MARK: - 5. ForbiddenAutomationTargets & HapticFeedback
-
-    @Test func forbiddenAutomationTargetsBlocks30PlusHighRiskBundlesCaseInsensitively() {
-        #expect(ForbiddenAutomationTargets.bundleIdentifiers.count >= 30)
-        let mustBlock = [
-            "com.apple.systempreferences",
-            "COM.APPLE.SYSTEMSETTINGS",
-            "com.apple.tccd",
-            "com.apple.tcc.AuthorizationPromptService",
-            "com.apple.SecurityAgent",
-            "com.apple.Passwords",
-            "com.apple.keychainaccess",
-            "com.1password.1password",
-            "com.bitwarden.desktop",
-            "org.keepassxc.keepassxc",
-            "com.dashlane.Dashlane",
-            "in.sinew.Enpass-Desktop",
-            "com.apple.WindowServer",
-            "com.apple.dock",
-        ]
-        for bundle in mustBlock {
-            #expect(ForbiddenAutomationTargets.isForbidden(bundleIdentifier: bundle), "Must block \(bundle)")
-            #expect(throws: ToolError.self) {
-                try ForbiddenAutomationTargets.validate(bundleIdentifier: bundle)
-            }
-        }
-        let allowed = ["com.apple.Safari", "com.apple.finder", "com.apple.TextEdit", "com.example.MySettingsViewer", nil]
-        for bundle in allowed {
-            #expect(!ForbiddenAutomationTargets.isForbidden(bundleIdentifier: bundle))
-        }
-    }
-
-    @Test func hapticFeedbackSequenceParsingClampsDelaysAndSteps() {
-        let steps = HapticFeedback.parseSequence("weak, 30, strong, 9999, medium, -20, alignment")
-        #expect(steps == [
-            .pulse(.weak),
-            .delayMilliseconds(30),
-            .pulse(.strong),
-            .delayMilliseconds(HapticFeedback.maxStepDelayMilliseconds),
-            .pulse(.medium),
-            .pulse(.alignment),
-        ])
-
-        let huge = Array(repeating: "weak", count: 64).joined(separator: ",")
-        #expect(HapticFeedback.parseSequence(huge).count == HapticFeedback.maxSequenceSteps)
-
-        let previous = HapticFeedback.isEnabled
-        HapticFeedback.isEnabled = false
-        defer { HapticFeedback.isEnabled = previous }
-        HapticFeedback.perform(.weak)
-        HapticFeedback.performSequence("weak,20,strong")
     }
 }

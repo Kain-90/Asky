@@ -46,8 +46,7 @@ def compile_bundle(cache, configuration):
         inputs += sorted(Path(__file__).parent.glob("*.swift"))
         inputs += [SHARED / name for name in ("StressMetrics.swift", "StressFixtures.swift")]
     inputs += sorted(products.glob("*.o"))
-    resources = [products / "Asky.app/Contents/Resources/Assets.car", products / "KulaCore_Contracts.bundle",
-                 products / "SwiftMath_SwiftMath.bundle"]
+    resources = [products / "Asky.app/Contents/Resources/Assets.car", products / "KulaCore_Contracts.bundle"]
     if configuration == "Debug":
         command += ["-D", "DEBUG"]
     resources += sorted((products / "Asky.app/Contents/Resources").glob("*.lproj"))

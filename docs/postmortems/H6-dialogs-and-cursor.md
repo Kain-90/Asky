@@ -2,11 +2,11 @@
 
 - **Hotspot ID**: `H6-dialogs-and-cursor`
 - **Historical Fix Commits**: `821dc568`, `6cdf6b43`, `0095a6bf`, `2cfd3a9f`, `adaa1eb8`, `c1b910e9`, `975956c6`, `4542ac6d`
-- **Affected Paths**: `App/Sources/AppDialogModifier.swift`, `App/Sources/AppDialogPresenter.swift`, `App/Sources/Settings/Components/SettingsDialog.swift`, `App/Sources/Launcher/SnippetForm.swift`, `App/Sources/ContentPreviewWindow.swift`
+- **Affected Paths**: `App/Sources/AppDialogModifier.swift`, `App/Sources/AppDialogPresenter.swift`, `App/Sources/Settings/Components/SettingsDialog.swift`, `App/Sources/ContentPreviewWindow.swift`
 
 ## 故障现象（Symptoms）
 1. 删除确认弹窗点击「删除」后毫无反应。
-2. 鼠标悬停在确认弹窗、片段占位符菜单或设置弹窗上时，指针变成 I-Beam 文本输入光标或在箭头与输入态间高频闪烁。
+2. 鼠标悬停在确认弹窗、占位符菜单或设置弹窗上时，指针变成 I-Beam 文本输入光标或在箭头与输入态间高频闪烁。
 3. 确认弹窗出现多余右上角关闭按钮、多余内元素阴影，或更多操作菜单左侧多出空图标占位。
 
 ## 引爆根因（Root Cause & Blast Chain）
@@ -22,5 +22,5 @@
 ```sh
 python3 App/Tests/run-settings-regression.py --dialog-surfaces
 python3 App/Tests/run-launcher-window-regression.py --file-preview
-python3 App/Tests/run-launcher-window-regression.py --snippets
+python3 App/Tests/run-launcher-window-regression.py --forms
 ```

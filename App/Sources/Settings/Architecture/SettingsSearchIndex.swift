@@ -80,21 +80,6 @@ enum SettingsSearchIndex {
     static func buildItems(app: AppModel) -> [SettingsSearchItem] {
         var items: [SettingsSearchItem] = []
 
-        let scripts = SettingsTab.scriptCommands
-        items.append(SettingsSearchItem(id: "script-commands", title: scripts.title,
-            breadcrumb: SettingsSidebarGroup.launcher.title, iconAsset: scripts.iconAsset,
-            keywords: ["Script Commands", L10n.text("别名"), "alias", "Raycast", "shell", "python", L10n.text("导入脚本…"), L10n.text("新建快捷脚本")],
-            destination: .tab(.scriptCommands)))
-        for item in app.scriptCommands {
-            let id = item.id.uuidString
-            items.append(SettingsSearchItem(id: "script-" + id, title: item.title, breadcrumb: scripts.title,
-                iconAsset: MingCute.assets[ScriptLauncherDomain.listGlyph]!, keywords: [app.preferences.scriptAlias(for: id) ?? "", app.preferences.scriptHotKeys[id]?.label ?? ""],
-                destination: .tab(.scriptCommands, highlightID: "script-" + id)))
-        }
-
-        items.append(SettingsSearchItem(id: "script-import", title: L10n.text("导入脚本…"), breadcrumb: scripts.title,
-            iconAsset: scripts.iconAsset, keywords: ["script"], destination: .tab(.scriptCommands, highlightID: "script-import")))
-
         // MARK: General
         let generalCrumb = SettingsTab.general.title
         items += [
@@ -130,38 +115,6 @@ enum SettingsSearchIndex {
                 keywords: ["中文", "English", "language", "locale"],
                 destination: .tab(.general, highlightID: "general-language")
             ),
-            SettingsSearchItem(
-                id: "usage",
-                title: SettingsTab.usage.title,
-                breadcrumb: SettingsSidebarGroup.system.title,
-                iconAsset: SettingsTab.usage.iconAsset,
-                keywords: [loc("使用统计"), loc("每日使用量"), loc("活跃天数"), loc("启动器呼出次数"), "热力图", "usage", "statistics", "heatmap"],
-                destination: .tab(.usage)
-            ),
-            SettingsSearchItem(
-                id: "general-backup",
-                title: SettingsTab.backup.title,
-                breadcrumb: SettingsSidebarGroup.system.title,
-                iconAsset: SettingsTab.backup.iconAsset,
-                keywords: [loc("保存"), loc("恢复"), "导出配置", "导入配置", "配置备份", "导出备份", "导入备份", "备份", "恢复", "迁移", "JSON", "export", "import", "backup", "restore"],
-                destination: .tab(.backup, highlightID: "general-backup")
-            ),
-            SettingsSearchItem(
-                id: "backup-raycast",
-                title: loc("从 Raycast 导入"),
-                breadcrumb: SettingsTab.backup.title,
-                iconAsset: SettingsTab.backup.iconAsset,
-                keywords: ["Raycast", "从 Raycast 导入", ".rayconfig", "rayconfig", "JSON"],
-                destination: .tab(.backup, highlightID: "backup-raycast")
-            ),
-            SettingsSearchItem(
-                id: "icloud-sync",
-                title: loc("启用 iCloud 同步"),
-                breadcrumb: SettingsSidebarGroup.core.title,
-                iconAsset: SettingsTab.iCloudSync.iconAsset,
-                keywords: [SettingsTab.iCloudSync.title, "Enable iCloud Sync", "iCloud", "云同步", "同步", "sync", "多设备", "CloudKit"],
-                destination: .tab(.iCloudSync, highlightID: "icloud-sync")
-            ),
         ]
 
         for (id, key, terms) in [
@@ -179,11 +132,11 @@ enum SettingsSearchIndex {
         // MARK: Feature pages and plugins (declaratively contributed by each extension descriptor)
         items += SettingsExtensionRegistry.searchItems(app: app, hubBreadcrumb: SettingsTab.extensions.title)
 
-        for tab in [SettingsTab.apps, .shortcutAliases, .calculator, .contacts] {
-            let group = tab == .calculator || tab == .contacts ? SettingsSidebarGroup.features : .launcher
+        for tab in [SettingsTab.apps, .calculator] {
+            let group = tab == .calculator ? SettingsSidebarGroup.features : .launcher
             items.append(SettingsSearchItem(
                 id: "page-" + tab.id, title: tab.title, breadcrumb: group.title,
-                iconAsset: tab.iconAsset, keywords: [tab.id, tab == .apps || tab == .shortcutAliases ? "别名 aliases" : tab.title],
+                iconAsset: tab.iconAsset, keywords: [tab.id, tab == .apps ? "别名 aliases" : tab.title],
                 destination: .tab(tab)
             ))
         }
@@ -200,17 +153,7 @@ enum SettingsSearchIndex {
                 destination: .tab(.shortcuts, highlightID: "hotkey-global-\(slot.rawValue)")
             ))
         }
-        items.append(SettingsSearchItem(
-            id: "hotkey-global-menuSearch",
-            title: loc("搜索应用菜单"),
-            breadcrumb: "\(shortcutCrumb) › \(loc("全局快捷键"))",
-            iconAsset: SettingsTab.shortcuts.iconAsset,
-            keywords: [app.preferences.menuSearchHotKey?.label ?? "", "菜单", "应用菜单", "菜单栏", "menu", "menu search", "hotkey", "shortcut"].filter { !$0.isEmpty },
-            destination: .tab(.shortcuts, highlightID: "hotkey-global-menuSearch")
-        ))
         for panel in PanelCommand.tools {
-            // These shortcuts are indexed alongside their command keywords.
-            if PanelCommand.snippetCommands.contains(panel) { continue }
             let tab: SettingsTab
             let destination: SettingsDestination
             switch panel {
@@ -242,21 +185,13 @@ enum SettingsSearchIndex {
             ))
         }
 
-        // MARK: Settings page commands
-        items.append(SettingsSearchItem(
-            id: "settings-pages", title: SettingsTab.settingsPages.title,
-            breadcrumb: SettingsSidebarGroup.launcher.title, iconAsset: SettingsTab.settingsPages.iconAsset,
-            keywords: ["settings", "hotkey", "alias", "快捷键", "别名", "设置入口"],
-            destination: .tab(.settingsPages)
-        ))
-
         // MARK: Permissions
         items.append(SettingsSearchItem(
             id: "permissions-root",
             title: SettingsTab.permissions.title,
             breadcrumb: SettingsTab.permissions.title,
             iconAsset: SettingsTab.permissions.iconAsset,
-            keywords: ["辅助功能", "完全磁盘访问", "自动化", "Chrome 书签", "日历", "通讯录", "accessibility", "permissions"],
+            keywords: ["辅助功能", "完全磁盘访问", "自动化", "accessibility", "permissions"],
             destination: .tab(.permissions)
         ))
 

@@ -20,17 +20,10 @@ enum LauncherTokenMenu {
 
 @MainActor
 enum LauncherForm {
-    case calendar(LauncherCalendar)
-    case contact(ContactForm)
-    case snippet(SnippetForm)
-    case script(ScriptForm)
     case quicklink(QuicklinkForm)
     case pluginItem(PluginItemForm)
 
     func handle(_ event: NSEvent, model: LauncherModel) -> Bool {
-        if case .calendar(let calendar) = self, !calendar.isEditor {
-            return calendar.handle(event, model: model)
-        }
         guard event.type == .keyDown, (event.window?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return false }
         let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
         if case .quicklink(let form) = self, LauncherTokenMenu.shortcut.matches(event),
@@ -38,40 +31,19 @@ enum LauncherForm {
             if !event.isARepeat { LauncherTokenMenu.requestOpen() }
             return true
         }
-        if case .snippet(let form) = self, !form.isPrompt,
-           form.focusOrder.indices.contains(form.focusIndex), form.focusOrder[form.focusIndex] == "content" {
-            if LauncherTokenMenu.shortcut.matches(event) {
-                if !event.isARepeat { LauncherTokenMenu.requestOpen() }
-                return true
-            }
-            if let action = SnippetFormatAction.action(for: event), let editor = form.editor {
-                if !event.isARepeat {
-                    RichTextFormatting.perform(action, in: editor, scheme: RichTextFormatting.colorScheme(for: editor))
-                }
-                return true
-            }
-        }
         switch Int(event.keyCode) {
         case kVK_Escape:
             model.closeForm()
         case kVK_Return, kVK_ANSI_KeypadEnter:
-            guard modifiers == .command || (modifiers.isEmpty && model.snippetForm?.isPrompt == true) else { return false }
+            guard modifiers == .command else { return false }
             if !event.isARepeat {
                 switch self {
-                case .calendar(let form): form.submit(model)
-                case .contact(let form): form.submit(model)
-                case .snippet(let form): form.submit(model)
-                case .script(let form): form.submit(model)
                 case .quicklink(let form): form.submit(model)
                 case .pluginItem(let form): form.submit(model)
                 }
             }
         default:
-            if case .script(let form) = self {
-                return form.navigate(key: Int(event.keyCode), modifiers: modifiers)
-            }
-            guard case .snippet(let form) = self else { return false }
-            return form.navigate(key: Int(event.keyCode), modifiers: modifiers)
+            return false
         }
         return true
     }
@@ -80,22 +52,8 @@ enum LauncherForm {
 extension LauncherModel {
     func closeForm() {
         guard let activeForm else { return }
-        if case .calendar(let form) = activeForm {
-            guard !form.saving else { return }
-            closeActionsMenu()
-            form.filter.close()
-            if let parent = form.parent {
-                self.activeForm = .calendar(parent)
-                return
-            }
-        }
-        if case .script(let form) = activeForm { form.cancelTest() }
         self.activeForm = nil
         switch activeForm {
-        case .calendar(let form) where !form.direct: return
-        case .contact(let form) where !form.direct: return
-        case .snippet(let form) where !form.direct: return
-        case .script(let form) where !form.direct: return
         case .quicklink(let form) where !form.direct: return
         case .pluginItem(let form) where !form.direct: return
         default: break
@@ -105,7 +63,6 @@ extension LauncherModel {
 }
 
 struct LauncherFormLayout<Content: View>: View {
-    var isPrompt = false
     var cancelTitle = "取消"
     var submitTitle = "保存"
     var canSubmit = true
@@ -141,7 +98,7 @@ struct LauncherFormLayout<Content: View>: View {
                     }
                     .accessibilityIdentifier("launcher-form-cancel")
                     Button(action: submit) {
-                        LauncherActionLabel(title: isPrompt ? "确定" : submitTitle, shortcut: isPrompt ? "↵" : "⌘ ↵",
+                        LauncherActionLabel(title: submitTitle, shortcut: "⌘ ↵",
                                             tableName: "Localizable", isPrimary: true)
                     }
                     .accessibilityIdentifier("launcher-form-submit")
@@ -241,9 +198,6 @@ struct LauncherMultilineEditor: View {
     var placeholder = ""
     var toolbar: AnyView? = nil
     var monospaced = false
-    var richText = false
-    var styleRuns: Binding<[SnippetTextStyleRun]?>? = nil
-    var onStyleStateChange: ((SnippetTextStyle) -> Void)? = nil
     var onAttach: ((NSTextView) -> Void)?
     @Environment(\.colorScheme) private var scheme
 
@@ -251,8 +205,7 @@ struct LauncherMultilineEditor: View {
         VStack(spacing: 0) {
             SettingsMultilineTextEditor(
                 text: $text, isFocused: $isFocused, placeholder: placeholder, accessibilityLabel: label,
-                scrollsContent: true, monospaced: monospaced, richText: richText, styleRuns: styleRuns,
-                onStyleStateChange: onStyleStateChange,
+                scrollsContent: true, monospaced: monospaced,
                 minHeight: 0, verticalInset: 8,
                 onAttach: onAttach
             )

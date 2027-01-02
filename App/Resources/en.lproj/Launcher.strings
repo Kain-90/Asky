@@ -3,8 +3,6 @@
 "文件" = "Files";
 "快捷指令" = "Shortcuts";
 "链接" = "Link";
-"书签" = "Bookmark";
-"标签页" = "Tab";
 "剪贴板" = "Clipboard";
 "命令" = "Command";
 "计算" = "Calculation";
@@ -13,25 +11,20 @@
 "单位换算" = "Conversion";
 "汇率" = "Currency";
 "时区" = "Time Zone";
-"终端命令" = "Terminal command";
 "更多" = "More";
 "打开应用" = "Open application";
 "打开" = "Open";
 "复制" = "Copy";
 "复制结果" = "Copy result";
 "在访达中显示" = "Reveal in Finder";
-"切换标签页" = "Switch to tab";
 "打开链接" = "Open link";
-"运行命令" = "Run command";
 "运行快捷指令" = "Run shortcut";
 "退出 Asky" = "Quit Asky";
 "复制路径" = "Copy path";
-"搜索书签" = "Search bookmarks";
 "复制链接" = "Copy link";
 
 "拷贝" = "Copy";
 
-"搜索开启的标签页" = "Search Open Tabs";
 "搜索链接" = "Search links";
 
 "搜索文件夹" = "Search Folder";
@@ -54,22 +47,11 @@
 
 "将答案放入搜索栏" = "Put Answer in Search Bar";
 "拷贝计算" = "Copy Calculation";
-"窗口分屏" = "Window Tiling";
 "居中" = "Center";
 
 /* Snippets */
-"文本片段" = "Snippet";
-"片段预览" = "Snippet Preview";
-"暂无文本片段" = "No snippets yet";
-"没有匹配的文本片段" = "No matching snippets";
-"粘贴片段" = "Paste Snippet";
-"复制片段" = "Copy Snippet";
-"仅复制展开文本" = "Copy Expanded Text Only";
-"已复制片段" = "Snippet copied";
-"需要辅助功能权限，已复制片段" = "Accessibility permission required; snippet copied";
 
 "已开启" = "On";
-"已关闭" = "Off";
 "不可用" = "Unavailable";
 "开启" = "Turn On";
 "关闭" = "Turn Off";
@@ -82,19 +64,7 @@
 "编辑快速链接" = "Edit Quicklink";
 
 /* Application Menu Search */
-"搜索应用菜单" = "Search App Menus";
-"应用菜单" = "App Menus";
 "系统权限" = "Permissions";
-"搜索菜单命令" = "Search menu commands";
-"执行菜单项" = "Run Menu Item";
-"前往系统权限" = "Open System Permissions";
-"需要辅助功能权限以搜索应用菜单" = "Accessibility permission is required to search app menus";
-"按回车前往系统权限设置" = "Press Return to open System Permissions";
-"当前没有可读取菜单的前台应用" = "No frontmost application with a readable menu bar";
-"无法读取当前应用菜单，请重试" = "Unable to read the current app's menus; please try again";
-"该应用没有可用的菜单项" = "This application has no available menu items";
-"没有匹配的菜单项" = "No matching menu items";
-"执行应用菜单需要辅助功能权限，请在系统设置中允许 Asky" = "Accessibility permission is required to run app menu items. Allow Asky in System Settings";
 "全部类型" = "All Types";
 "仅文本" = "Text Only";
 "仅图片" = "Images Only";
@@ -120,8 +90,6 @@
 
 "最近项目" = "Recent Items";
 "暂无最近项目" = "No recent items";
-"暂无打开的标签页" = "No open tabs";
-"暂无书签" = "No bookmarks";
 "暂无可用应用" = "No apps available";
 "暂无快速链接" = "No Quicklinks yet";
 "暂无记录" = "No history yet";
@@ -146,30 +114,7 @@
 "已在搜索中隐藏 %@" = "Hidden %@ from search";
 "系统设置" = "System Settings";
 "插件" = "Plugins";
-"搜索浏览器历史记录" = "Search Browser History";
-"浏览器历史记录" = "Browser history";
-"暂无浏览器历史记录" = "No browser history";
 "联系人" = "Contacts";
-"暂无联系人" = "No contacts";
-"需要通讯录权限以搜索联系人" = "Contacts access is required to search contacts";
-"在通讯录中打开" = "Open in Contacts";
-"复制电话 %@" = "Copy phone number %@";
-"复制邮箱 %@" = "Copy email address %@";
-"发送邮件给 %@" = "Email %@";
-"拨打 %@" = "Call %@";
-"发送信息给 %@" = "Message %@";
-"FaceTime %@" = "FaceTime %@";
-"编辑联系人" = "Edit Contact";
-"复制姓名" = "Copy Full Name";
-"复制 %@" = "Copy %@";
-"FaceTime 音频 %@" = "FaceTime Audio %@";
-"删除联系人" = "Delete Contact";
-"从通讯录中删除「%@」？" = "Delete “%@” from Contacts?";
-"已删除联系人" = "Contact deleted";
-"无法删除联系人" = "Couldn’t delete contact";
-"无法编辑联系人" = "Couldn’t edit contact";
-"已更新联系人" = "Contact updated";
-"我的名片" = "My Card";
 "置顶" = "Pin";
 "取消置顶" = "Unpin";
 "已置顶" = "Pinned";

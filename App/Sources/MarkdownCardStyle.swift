@@ -10,7 +10,6 @@ enum ChatCardTokens {
     static let actionSpacing: CGFloat = 8
     static let formControlHeight: CGFloat = 34
     static let formControlRadius: CGFloat = 10
-    static let coverHeight: CGFloat = 168
     static let entrySpacing: CGFloat = 6
     static let citationNameWidth: CGFloat = 155
     static let sourceWidth: CGFloat = 300
@@ -18,10 +17,8 @@ enum ChatCardTokens {
     static let sourceInset: CGFloat = 6
     static let sourceRowInset = edgeInset - sourceInset
     static let galleryTile: CGFloat = 220
-    static let gallerySnapshotRadius: CGFloat = 10
     static let richBlockInset: CGFloat = 14
     static let richActionSize: CGFloat = 24
-    static let shareCanvasRadius: CGFloat = 28
 }
 
 enum ChatCardBodyStyle {

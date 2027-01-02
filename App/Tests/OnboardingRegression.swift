@@ -9,10 +9,7 @@ extension SettingsInteractionRegression {
     private static func onboardingLaunch(_ home: URL) async throws {
         let domain = "app.asky.onboarding-tests." + UUID().uuidString
         let defaults = UserDefaults(suiteName: domain)!
-        defer {
-            defaults.removePersistentDomain(forName: domain)
-            SettingsFileSelectionFixture.url = nil
-        }
+        defer { defaults.removePersistentDomain(forName: domain) }
         let key = "hasCompletedOnboarding"
         func pending(_ root: URL, arguments: [String] = []) -> OnboardingLaunch? {
             OnboardingLaunch.pending(root: root, defaults: UserDefaults(suiteName: domain)!,
@@ -30,7 +27,7 @@ extension SettingsInteractionRegression {
         defaults.set("{}", forKey: SettingsPreferences.key)
         guard pending(home) == nil, defaults.bool(forKey: key) else { throw Failure("Existing preferences") }
 
-        for action in ["close", "ready", "native", "raycast"] {
+        for action in ["close", "ready"] {
             defaults.removePersistentDomain(forName: domain)
             let folder = home.appending(path: "first-" + action)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -51,43 +48,23 @@ extension SettingsInteractionRegression {
                 try await click("onboarding-close", root)
             case "ready":
                 for _ in OnboardingFlow.Step.allCases { try await click("onboarding-next", root) }
-            default:
-                let file = folder.appending(path: "import.json")
-                if action == "native" {
-                    let source = try AppModel(root: folder.appending(path: "source"))
-                    guard source.keychain.isIsolated else { throw Failure("Backup isolation") }
-                    source.upsertSnippet(Snippet(name: "Restore", content: "Imported"))
-                    try ConfigurationBackupService.exportToFile(url: file, from: source, sections: [.snippets])
-                } else {
-                    try Data(#"[{"name":"Restore","text":"Imported"}]"#.utf8).write(to: file)
-                }
-                SettingsFileSelectionFixture.url = file
-                try await click("onboarding-import", root)
-                try await wait("First launch import") { element("backup-section-snippets", root) != nil }
-                guard let dialog = views(SettingsDialogOverlay.self, root).first,
-                      let confirm = views(NSButton.self, dialog).first(where: { $0.keyEquivalent == "\r" && $0.isEnabled }),
-                      !defaults.bool(forKey: key) else { throw Failure("Import preview completed onboarding") }
-                confirm.performClick(nil)
-                try await wait("Imported " + action) { app.snippets.map(\.name) == ["Restore"] && !controller.isOpen }
+            default: throw Failure("Unknown exit " + action)
             }
             guard !window.isVisible, !controller.isOpen, finished == (action == "ready"),
                   defaults.bool(forKey: key), pending(folder) == nil else { throw Failure("Repeat after " + action) }
         }
-        print("PASS onboarding isolation, upgrades, interrupted launch, close, finish and successful imports")
+        print("PASS onboarding isolation, upgrades, interrupted launch, close and finish")
     }
 
     static func onboardingMatrix(_ home: URL) async throws {
         try await onboardingLaunch(home)
         let original = SurfaceCompatibility.state.liquidGlassEnabled
-        defer {
-            SurfaceCompatibility.state.liquidGlassEnabled = original
-            SettingsFileSelectionFixture.url = nil
-        }
+        defer { SurfaceCompatibility.state.liquidGlassEnabled = original }
         for glass in [true, false] {
             for style in ["light", "dark"] {
                 let name = style + (glass ? "-glass" : "-material")
                 let app = try AppModel(root: home.appending(path: name))
-                guard app.keychain.isIsolated, !app.cloudSync.preferences.isEnabled else { throw Failure("Isolation") }
+                guard app.keychain.isIsolated else { throw Failure("Isolation") }
                 app.preferences.appearance = style
                 app.hotKeyStatus = L10n.text("已注册")
                 SurfaceCompatibility.state.liquidGlassEnabled = glass
@@ -104,8 +81,8 @@ extension SettingsInteractionRegression {
                     try await pause(step == .ready ? 1250 : 500)
                     guard controller.flow.step == step, SurfaceCompatibility.state.liquidGlassEnabled == glass,
                           root.bounds.size == CGSize(width: 720, height: 520) else { throw Failure(name) }
-                    var controls = ["onboarding-title", "onboarding-detail", "onboarding-close", "onboarding-next",
-                                    step == .welcome ? "onboarding-import" : "onboarding-back"]
+                    var controls = ["onboarding-title", "onboarding-detail", "onboarding-close", "onboarding-next"]
+                    if step != .welcome { controls.append("onboarding-back") }
                     switch step {
                     case .shortcut: controls.append("settings-launch-at-login")
                     case .permissions:
@@ -121,11 +98,6 @@ extension SettingsInteractionRegression {
                         }
                     }
                     try await onboardingCapture(root, name + "-\(step.rawValue + 1)", step: step)
-                }
-                if glass {
-                    for _ in 0..<3 { try await click("onboarding-back", root) }
-                    try await pause(500)
-                    try await onboardingImport(app, root, name)
                 }
                 print("PASS onboarding \(name) four steps")
             }
@@ -342,127 +314,5 @@ extension SettingsInteractionRegression {
         let ratio = (samples[samples.count - tail - 1] + 0.05) / (samples[tail] + 0.05)
         print("Contrast \(name) \(ratio)")
         guard ratio >= 4.5 else { throw Failure("Contrast \(name) \(ratio) at \(rect)") }
-    }
-
-    private static func onboardingImport(_ app: AppModel, _ root: NSView, _ name: String) async throws {
-        let folder = app.store.root
-        let archive = folder.appending(path: "Raycast.rayconfig")
-        try RaycastFixture.archive().write(to: archive)
-        let toast = app.settingsToast
-        func select(_ url: URL) async throws {
-            SettingsFileSelectionFixture.url = url
-            try await click("onboarding-import", root)
-            try await wait("Onboarding dialog") { !views(SettingsDialogOverlay.self, root).isEmpty }
-        }
-        func dialog() throws -> SettingsDialogOverlay {
-            root.layoutSubtreeIfNeeded()
-            guard let overlay = views(SettingsDialogOverlay.self, root).first, overlay.window === root.window
-                else { throw Failure("Missing onboarding dialog") }
-            guard overlay.bounds.contains(overlay.card.frame) else {
-                throw Failure("Onboarding dialog \(overlay.card.frame) outside \(overlay.bounds)")
-            }
-            return overlay
-        }
-        func confirm() throws {
-            guard let button = views(NSButton.self, try dialog()).first(where: { $0.keyEquivalent == "\r" && $0.isEnabled })
-                else { throw Failure("Import action") }
-            button.performClick(nil)
-        }
-        func cancel() async throws {
-            try await click("settings-dialog-close", root)
-            try await wait("Cancelled preview") { views(SettingsDialogOverlay.self, root).isEmpty }
-        }
-        func unlock(_ password: String) async throws {
-            try await wait("Password field") { views(NSSecureTextField.self, root).first?.currentEditor() != nil }
-            guard let field = views(NSSecureTextField.self, try dialog()).first,
-                  let editor = field.currentEditor() as? NSTextView else { throw Failure("Password editor") }
-            editor.insertText(password, replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
-            try await pause(60)
-            let count = toast.presentationCount
-            try confirm()
-            for _ in 0..<600 {
-                if password == RaycastFixture.password {
-                    if element("backup-section-snippets", root) != nil, views(NSSecureTextField.self, root).isEmpty { return }
-                } else if toast.presentationCount > count, toast.current?.kind == .error { return }
-                try await pause(50)
-            }
-            throw Failure("Onboarding unlock timeout")
-        }
-        func commit() async throws {
-            try confirm()
-            try await wait("Restore success") {
-                views(SettingsDialogOverlay.self, root).isEmpty && toast.current?.kind == .success
-            }
-            try await pause(350)
-            guard let probe = element("settings-status-toast-surface", root) as? NSView,
-                  abs(probe.bounds.height - 40) < 0.5 else { throw Failure("40 pt import feedback") }
-            toast.dismiss()
-        }
-        let baseline = app.preferences
-        try await select(archive)
-        try await pause(200)
-        try await onboardingCapture(root, name + "-6")
-        try await cancel()
-        guard toast.current == nil, app.preferences == baseline, app.snippets.isEmpty else { throw Failure("Cancel unlock") }
-        try await select(archive)
-        try await unlock("incorrect")
-        // The presenter mounts its hosting view on the next main-actor turn.
-        let passwordDialog = try dialog()
-        try await wait("Password feedback above the dialog") {
-            root.subviews.last !== passwordDialog && element("settings-status-toast-surface", root) != nil
-        }
-        guard toast.current?.message == L10n.text("密码错误或文件已损坏"),
-              app.preferences == baseline, app.snippets.isEmpty else { throw Failure("Wrong password") }
-        try await unlock(RaycastFixture.password)
-        try await pause(450)
-        try await onboardingCapture(root, name + "-7")
-        let review = try dialog()
-        for section in ["clipboard", "snippets", "quicklinks", "commands"] {
-            guard let item = element("backup-section-" + section, review) as AnyObject?,
-                  let frame = item.accessibilityFrame?(), !frame.isEmpty,
-                  let rect = root.window?.convertFromScreen(frame), review.card.frame.contains(rect)
-            else { throw Failure("Clipped section " + section) }
-        }
-        try await cancel()
-        guard app.preferences == baseline, app.snippets.isEmpty, toast.current == nil else { throw Failure("Cancelled restore") }
-        try await select(archive)
-        try await unlock(RaycastFixture.password)
-        try await click("backup-section-commands", root)
-        try await commit()
-        guard app.snippets.count == 2, app.preferences.quicklinks.first?.keyword == "rql",
-              app.preferences.commandKeywords == baseline.commandKeywords,
-              ClipboardStore(app.store).recent(limit: 10).isEmpty else { throw Failure("Selected Raycast sections") }
-
-        let file = folder.appending(path: "Asky.json")
-        let source = try AppModel(root: folder.appending(path: "source"))
-        guard source.keychain.isIsolated else { throw Failure("Backup source isolation") }
-        source.upsertSnippet(Snippet(name: "Native", content: "Imported"))
-        try ConfigurationBackupService.exportToFile(url: file, from: source, sections: [.snippets])
-        try await select(file)
-        try await wait("Native section") { element("backup-section-snippets", root) != nil }
-        try await commit()
-        guard app.snippets.map(\.name) == ["Native"] else { throw Failure("Native restore") }
-
-        for (section, json) in [
-            ("snippets", #"[{"name":"Plain","text":"Standalone"}]"#),
-            ("quicklinks", #"[{"name":"Docs","link":"https://example.org/docs"}]"#)
-        ] {
-            let url = folder.appending(path: section + ".json")
-            try Data(json.utf8).write(to: url)
-            try await select(url)
-            try await wait(section) { element("backup-section-" + section, root) != nil }
-            try await commit()
-        }
-        guard app.snippets.contains(where: { $0.name == "Plain" }),
-              app.preferences.quicklinks.contains(where: { $0.name == "Docs" }) else { throw Failure("Standalone JSON") }
-        let newer = #"{"schemaVersion":999,"snippets":[{"name":"Invalid","text":"Not a standalone export"}]}"#
-        try Data(newer.utf8).write(to: file)
-        SettingsFileSelectionFixture.url = file
-        try await click("onboarding-import", root)
-        try await wait("Reject unsupported backup") { toast.current?.kind == .error }
-        guard views(SettingsDialogOverlay.self, root).isEmpty,
-              !app.snippets.contains(where: { $0.name == "Invalid" }) else { throw Failure("Backup fallback") }
-        toast.dismiss()
-        print("PASS onboarding native backup, Raycast retry, cancel, selection, standalone JSON and 40 pt toast")
     }
 }

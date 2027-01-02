@@ -1,6 +1,5 @@
 "预览欢迎引导" = "Preview Welcome Tour";
 "欢迎使用 Asky" = "Welcome to Asky";
-"从备份导入" = "Import from Backup";
 "开始设置" = "Get Started";
 "上一步" = "Back";
 "设置呼出快捷键" = "Set Your Launcher Shortcut";
@@ -8,7 +7,7 @@
 "如要使用 ⌘ Space，请先在系统设置中停用 Spotlight 快捷键" = "To use ⌘ Space, first turn off the Spotlight shortcut in System Settings";
 "设置系统权限" = "Set Up System Permissions";
 "按需授权，也可以稍后在设置中开启" = "Grant access as needed, now or later in Settings";
-"自动粘贴、窗口分屏与搜索、片段展开和快速替换" = "Paste automatically, tile and find windows, expand snippets, and replace text";
+"自动粘贴，以及长截图时自动滚动" = "Paste automatically, and scroll for you in long screenshots";
 "索引桌面、文稿和下载文件夹，方便本地搜索" = "Index Desktop, Documents, and Downloads for local search";
 "准备就绪" = "You’re All Set";
 "现在按下 %@，试试快速搜索" = "Press %@ to try Quick Search";

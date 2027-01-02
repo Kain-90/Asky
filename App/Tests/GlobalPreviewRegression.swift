@@ -16,9 +16,7 @@ enum GlobalPreviewRegression {
     }
 
     static func run(app: AppModel, files: [URL], unsupported: [URL], csv: URL, csvText: String) async throws {
-        app.browserSearch.bookmarkEnabled = [.chrome]
-        app.preferences.snippetsEnabled = true
-        let model = LauncherModel(app: app, searchProviders: [], chromeBookmarkAccessAllowed: true)
+        let model = LauncherModel(app: app, searchProviders: [])
         let controller = LauncherController(model: model)
         var opened: [LauncherQuickPreview] = []
         model.onQuickPreview = { opened.append($0) }
@@ -53,17 +51,6 @@ enum GlobalPreviewRegression {
                             title: web.name, subtitle: target, actions: [.open], score: 100))
         guard case .text(let text, _, let copy, false) = model.quickPreviewPayload else { fatalError("Missing web Quicklink") }
         precondition(text == target && text == copy && model.previewLauncherAction == nil)
-        select(SearchResult(source: .bookmark, target: TargetRef(kind: "url", identifier: target),
-                            title: "Bookmark", actions: [.open], score: 100))
-        guard case .text(_, "Bookmark", target, false) = model.quickPreviewPayload else { fatalError("Missing bookmark") }
-        model.chromeBookmarkAccessAllowed = false
-        precondition(model.quickPreviewPayload == nil)
-        let snippet = Snippet(name: "Long", content: String(repeating: "Long text\n", count: 120))
-        app.upsertSnippet(snippet)
-        select(SearchResult(source: .keyword, target: TargetRef(kind: "snippet", identifier: snippet.id),
-                            title: snippet.name, actions: [.open], score: 100))
-        guard case .text(let full, _, _, _) = model.quickPreviewPayload else { fatalError("Missing snippet") }
-        precondition(full == snippet.content && model.previewLauncherAction == nil)
         select(SearchResult(source: .calculator, target: TargetRef(kind: "calculator-history", identifier: "history"),
                             title: "1 + 2 = 3", actions: [.copy("3")], score: 100))
         guard case .calculation(_, "3", _) = model.quickPreviewPayload else { fatalError("Missing calculation") }
@@ -80,11 +67,6 @@ enum GlobalPreviewRegression {
             guard case .file(let selected, _) = opened.last else { fatalError("Missing selected file") }
             precondition(selected.url == expected)
         }
-        let sample = ScreenColor(red: 255, green: 87, blue: 51)
-        try app.colorHistory.record(sample)
-        select(SearchResult(source: .keyword, target: TargetRef(kind: "color-history", identifier: app.colorHistory.entries[0].id),
-                            title: "#FF5733", actions: [.copy("#FF5733")], score: 100))
-        guard case .color(sample, _, "#FF5733") = model.quickPreviewPayload else { fatalError("Missing color") }
         for type in ["detail", "grid", "list", "form"] {
             let json = """
             {"type":"\(type)","title":"Page","text":"Page body","items":[{"id":"1","title":"Row","detail":"Row body"}]}

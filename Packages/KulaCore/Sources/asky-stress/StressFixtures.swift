@@ -88,8 +88,8 @@ enum StressFixtures {
 }
 
 struct StressProvider: SearchProvider {
-    static let sources: [SearchSource] = [.app, .bookmark, .browserHistory, .chromeTab, .keyword,
-        .link, .contact, .file, .clipboard, .shortcut, .terminal]
+    static let sources: [SearchSource] = [.app, .keyword, .link, .file, .clipboard,
+        .calculator, .conversion, .currency, .timeZone]
     let source: SearchSource
     let rows: [SearchResult]
     let prepared: [FuzzyMatch.PreparedCandidate]
@@ -106,7 +106,7 @@ struct StressProvider: SearchProvider {
 
     func search(_ query: String, limit: Int) async -> [SearchResult] {
         // Deliberately return one late batch even after cancellation.
-        if source == .terminal {
+        if source == .timeZone {
             await withCheckedContinuation { done in
                 DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(80)) { done.resume() }
             }

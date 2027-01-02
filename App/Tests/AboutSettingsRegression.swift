@@ -25,7 +25,7 @@ enum AboutSettingsRegression {
     }
 
     private static func verifyModuleIcons(_ scheme: ColorScheme) throws {
-        let tabs: [SettingsTab] = [.extensions, .backup, .about]
+        let tabs: [SettingsTab] = [.extensions, .general, .about]
         let headers = HStack(alignment: .top, spacing: 0) {
             ForEach(tabs, id: \.self) { tab in
                 SettingsModuleHeader(tab: tab, title: tab == .about ? "Asky" : tab.title, subtitle: tab.moduleDescription)

@@ -16,29 +16,17 @@ extension AskyURLSettingsTab {
     var settingsTab: SettingsTab {
         switch self {
         case .general: .general
-        case .iCloudSync: .iCloudSync
         case .search: .search
         case .commands: .commands
         case .apps: .apps
         case .builtIn: .builtIn
-        case .scriptCommands: .scriptCommands
         case .quicklinks: .quicklinks
-        case .shortcutAliases: .shortcutAliases
-        case .contacts: .contacts
-        case .snippets: .snippets
-        case .calendar: .calendar
         case .calculator: .calculator
-        case .usage: .usage
-        case .backup: .backup
         case .clipboard: .clipboard
-        case .terminal: .terminal
         case .extensions: .extensions
         case .shortcuts: .shortcuts
         case .permissions: .permissions
         case .screenshot: .screenshot
-        case .colorPicker: .colorPicker
-        case .chrome: .chrome
-        case .settingsPages: .settingsPages
         case .about: .about
         }
     }
@@ -46,37 +34,24 @@ extension AskyURLSettingsTab {
 
 /// TargetRef is shared with tools. Keep the Launcher vocabulary closed and exhaustive here.
 private enum LauncherLinkTarget: String {
-    case app, file, shortcut, contact, snippet, script, quicklink, clipboard, chromeTab
-    case url, terminal, calc, unit, tz, fx
+    case app, file, quicklink, clipboard
+    case url, calc, unit, tz, fx
     case alias = "launcher-alias"
-    case settings = "settings-page"
     case search = "search-command"
     case quit = "asky-command"
-    case terminalEntry = "terminal-command"
     case keyword = "keyword-match"
     case quicklinkKeyword = "quicklink-keyword-match"
     case quicklinkExpanded = "quicklink-expanded"
-    case tabSearch = "tab-search"
     case fileSearch = "file-search"
-    case bookmarkSearch = "bookmark-search"
-    case historySearch = "browser-history-search"
     case plugin = "plugin-command"
     case pluginPage = "plugin-page"
     case pluginRun = "plugin-run"
     case pluginResult = "plugin-result"
-    case menuItem = "application-menu-item"
-    case menuPermission = "application-menu-permission"
-    case contactPermission = "contacts-permission"
     case calculatorHistory = "calculator-history"
-    case colorHistory = "color-history"
-    case scriptRun = "script-run"
 
     static func classify(_ result: SearchResult) -> Self? {
         switch result.source {
-        case .bookmark where result.target.kind.hasPrefix("bookmark."): return .url
-        case .browserHistory where result.target.kind.hasPrefix("history."): return nil // private visits
-        case .app, .file, .contact, .link, .bookmark, .browserHistory, .chromeTab, .clipboard,
-             .keyword, .calculator, .conversion, .currency, .timeZone, .terminal, .shortcut:
+        case .app, .file, .link, .clipboard, .keyword, .calculator, .conversion, .currency, .timeZone:
             return Self(rawValue: result.target.kind)
         }
     }
@@ -92,23 +67,14 @@ extension AskyCommandLink {
 
 extension LauncherModel {
     func commandLinkURL(for result: SearchResult) -> URL? {
-        if result.target.kind == SettingsPageCommands.resultKind {
-            guard let tab = AskyURLSettingsTab.allCases.first(where: { $0.settingsTab.rawValue == result.target.identifier })
-            else { return nil }
-            return URL(string: "asky://settings/\(tab.rawValue)")
-        }
-        return commandLink(for: result)?.url
+        commandLink(for: result)?.url
     }
 
     func commandLink(for result: SearchResult) -> AskyCommandLink? {
         let id = result.target.identifier
         guard let target = LauncherLinkTarget.classify(result) else { return nil }
         switch target {
-        case .app, .alias, .shortcut:
-            if case .runShortcut(let name) = result.primaryAction {
-                let link = AskyCommandLink(.shortcut, name)
-                return link.url != nil ? link : .init(.shortcutID, AskyCommandLink.catalogID(name))
-            }
+        case .app, .alias:
             return .init(.application, AskyCommandLink.catalogID(id))
         case .file:
             // Folder browsing and explicit paths can reach files outside the configured index.
@@ -130,30 +96,13 @@ extension LauncherModel {
             let argument = quicklinkScope?.id == item.id ? quicklinkText : pendingCommandArgument
             return .init(item.canOpenFromCommandLink ? .quicklink : .quicklinkSelection, id,
                          query: item.supportsQuery ? argument : nil)
-        case .scriptRun: return .init(.command, "script-history")
-        case .script:
-            if scriptScope?.id.uuidString == id { return .init(.script, id, query: scriptArgument) }
-            let needsInput = !pendingCommandArgument.isEmpty && app.scriptCommands.contains {
-                $0.id.uuidString == id && $0.requiresArgument
-            }
-            return .init(.script, id, query: needsInput ? pendingCommandArgument : nil)
         case .search: return .init(.command, id)
-        case .contact:
-            guard result.contact != nil, canAccessContacts else { return nil }
-            return .init(.contact, id)
-        case .tabSearch: return .init(.command, "tabs", query: id)
         case .fileSearch: return .init(.command, "files", query: id)
-        case .historySearch: return .init(.command, "browserHistory", query: id)
-        case .bookmarkSearch: return .init(.command, "bookmark", query: id)
         case .plugin: return .init(.plugin, id)
         case .pluginPage, .pluginRun, .pluginResult: return pluginScopeLink
-        case .snippet: return .init(.snippet, id)
         case .quit: return .init(.command, "quit-asky")
-        case .terminalEntry: return .init(.command, "terminal-entry")
-        case .settings: return nil // dedicated route in commandLinkURL
-        case .terminal, .clipboard, .chromeTab, .menuItem, .menuPermission, .contactPermission,
-             .calc, .unit, .tz, .fx, .calculatorHistory, .colorHistory:
-            // Never serialize shell input, private content, live process handles or transient answers.
+        case .clipboard, .calc, .unit, .tz, .fx, .calculatorHistory:
+            // Never serialize private content or transient answers.
             return nil
         }
     }
@@ -168,9 +117,7 @@ extension LauncherModel {
         #if DEBUG
         if let onCopyCommandLink { onCopyCommandLink(url); return }
         #endif
-        let copied = selectedActionResult?.contact != nil
-            ? transientCopier(url.absoluteString)
-            : ToolService.copyPluginText(url.absoluteString)
+        let copied = ToolService.copyPluginText(url.absoluteString)
         if copied { onHide() }
         showToast(copied ? L10n.text("已复制链接") : L10n.text("复制失败", table: .plugins),
                   kind: copied ? .success : .error)

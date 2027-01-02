@@ -60,7 +60,7 @@ private enum LauncherFolderRegression {
         for url in [nested, excluded, folder.appending(path: "Example.app")] {
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         }
-        for name in ["Brief.md", "bm literal.txt", ".hidden"] {
+        for name in ["Brief.md", "ql literal.txt", ".hidden"] {
             try Data(name.utf8).write(to: folder.appending(path: name))
         }
         try Data().write(to: nested.appending(path: "Logo.svg"))
@@ -72,7 +72,6 @@ private enum LauncherFolderRegression {
         try require(!rows.contains { ["Excluded", ".hidden", "Logo.svg"].contains($0.title) }, "listing must respect exclusions, hidden files and depth")
         let app = try AppModel(root: root.appending(path: "store"))
         let model = LauncherModel(app: app, searchProviders: [FolderFixtureProvider(folder: folder)])
-        model.contactsPermission = { .denied }
         let controller = LauncherController(model: model)
         controller.show()
         defer { controller.hide() }
@@ -136,9 +135,9 @@ private enum LauncherFolderRegression {
         model.inputText = "b"
         try await Task.sleep(for: .milliseconds(750))
         try require(model.results.contains { $0.title == "Brief.md" }, "one-character queries must match")
-        model.inputText = "bm literal"
+        model.inputText = "ql literal"
         try await Task.sleep(for: .milliseconds(750))
-        try require(model.folderScope?.path == folder.path && !model.isBookmarkScope && model.results.count == 1,
+        try require(model.folderScope?.path == folder.path && model.results.count == 1,
                     "command-like text must stay a literal filename search")
         try require(!model.enterSelectedFolder(), "ordinary file Tab must fall through")
         model.inputText = ""
@@ -221,7 +220,7 @@ private enum LauncherFolderRegression {
             model.setFilter(splitFilter, query: "")
             try require(model.usesSplitResultLayout, "\(splitFilter) must use split result layout")
         }
-        for listFilter in [LauncherFilter.all, .applications, .shortcuts, .menuItems] {
+        for listFilter in [LauncherFilter.all, .applications] {
             model.setFilter(listFilter, query: "")
             try require(!model.usesSplitResultLayout, "\(listFilter) must keep single-column layout")
         }

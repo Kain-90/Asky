@@ -55,20 +55,12 @@ struct SettingsView: View {
             switch tab {
             case .general:
                 GeneralSettingsView(app: app)
-            case .search, .calculator, .clipboard, .terminal, .extensions, .shortcuts,
-                 .snippets, .calendar, .contacts, .chrome, .colorPicker, .screenshot, .commands, .apps, .builtIn, .quicklinks, .scriptCommands, .shortcutAliases:
+            case .search, .calculator, .clipboard, .extensions, .shortcuts,
+                 .screenshot, .commands, .apps, .builtIn, .quicklinks:
                 SettingsFeatureStack(app: app, tab: tab)
                     .id(tab)
-            case .settingsPages:
-                SettingsPageCommandsView(app: app)
-            case .usage:
-                UsageSettingsView(store: app.store)
-            case .backup:
-                BackupSettingsView(app: app)
             case .permissions:
                 PermissionSettingsView(app: app)
-            case .iCloudSync:
-                iCloudSyncSettingsPage(app: app)
             case .about:
                 AboutSettingsView(app: app)
             }

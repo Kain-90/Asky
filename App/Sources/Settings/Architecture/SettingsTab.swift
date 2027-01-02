@@ -20,27 +20,24 @@ enum SettingsSidebarGroup: String, CaseIterable, Identifiable {
 
     var tabs: [SettingsTab] {
         switch self {
-        case .core: [.general, .shortcuts, .permissions, .iCloudSync]
-        case .launcher: [.apps, .commands, .settingsPages, .quicklinks, .scriptCommands, .shortcutAliases]
-        case .features: [.clipboard, .screenshot, .snippets, .calendar, .contacts, .colorPicker, .chrome, .search, .calculator, .terminal]
-        case .system: [.extensions, .usage, .backup, .about]
+        case .core: [.general, .shortcuts, .permissions]
+        case .launcher: [.apps, .commands, .quicklinks]
+        case .features: [.clipboard, .screenshot, .builtIn, .search, .calculator]
+        case .system: [.extensions, .about]
         }
     }
 }
 
 /// Top-level Settings sidebar destinations.
 enum SettingsTab: String, CaseIterable, Identifiable, Hashable {
-    // Keep the former page ID decodable for backups, saved hotkeys and deep links.
     static var allCases: [SettingsTab] { SettingsSidebarGroup.allCases.flatMap(\.tabs) }
 
     case general = "advanced"
-    case apps, builtIn, commands, quicklinks, scriptCommands, shortcutAliases
-    case clipboard, screenshot, snippets, calendar, contacts, colorPicker, chrome, search, calculator, terminal, backup, usage
+    case apps, builtIn, commands, quicklinks
+    case clipboard, screenshot, search, calculator
     case extensions
-    case settingsPages
     case shortcuts = "hotkey"
     case permissions
-    case iCloudSync
     case about
 
     var id: String { rawValue }
@@ -53,24 +50,12 @@ enum SettingsTab: String, CaseIterable, Identifiable, Hashable {
         case .builtIn: CommandsAndAliasesTab.builtIn.title
         case .commands: CommandsAndAliasesTab.search.title
         case .quicklinks: CommandsAndAliasesTab.quicklinks.title
-        case .scriptCommands: L10n.text("快捷脚本")
-        case .shortcutAliases: CommandsAndAliasesTab.shortcut.title
-        case .colorPicker: L10n.text("屏幕取色")
-        case .chrome: L10n.text("浏览器搜索")
-        case .contacts: L10n.text("联系人", table: .launcher)
-        case .snippets: SettingsPage.snippets.title
-        case .calendar: L10n.text("日历")
-        case .settingsPages: SettingsPageCommands.groupTitle
         case .calculator: L10n.text("计算与换算")
-        case .usage: L10n.text("使用情况")
-        case .backup: L10n.text("备份")
         case .clipboard: SettingsPage.clipboard.title
         case .screenshot: L10n.text("截图")
-        case .terminal: SettingsPage.terminal.title
         case .extensions: SettingsPage.plugins.title
         case .shortcuts: NSLocalizedString("快捷键", comment: "")
         case .permissions: NSLocalizedString("系统权限", comment: "")
-        case .iCloudSync: L10n.text("iCloud 同步")
         case .about: NSLocalizedString("关于", comment: "")
         }
     }
@@ -80,27 +65,15 @@ enum SettingsTab: String, CaseIterable, Identifiable, Hashable {
         case .general: L10n.text("设置 Asky 的启动方式、外观和语言")
         case .shortcuts: L10n.text("自定义全局快捷键和 Asky 内的快捷键")
         case .permissions: L10n.text("查看和管理 Asky 使用的系统权限")
-        case .iCloudSync: L10n.text("通过 iCloud 在多台 Mac 之间自动同步所选数据")
         case .apps: L10n.text("用别名或快捷键打开常用应用")
         case .builtIn: L10n.text("用内置指令打开网站或在站内搜索")
         case .commands: L10n.text("为启动器中的搜索功能设置别名和快捷键")
-        case .settingsPages: L10n.text("用别名或快捷键直达 Asky 的设置页面")
         case .quicklinks: L10n.text("创建自定义链接，快速打开网页或发起搜索")
-        case .scriptCommands: L10n.text("通过别名或快捷键运行本机脚本")
-        case .shortcutAliases: L10n.text("在启动器中搜索并运行 Mac 上的快捷指令")
         case .clipboard: L10n.text("查找并复用之前复制的文字、图片和文件")
         case .screenshot: L10n.text("区域、窗口与长图截图，支持标注、贴图和取字")
-        case .calendar: L10n.text("查看、搜索和新建日程")
-        case .contacts: L10n.text("在启动器中搜索和新建联系人")
-        case .snippets: L10n.text("输入简短的别名，自动展开常用文本")
-        case .colorPicker: L10n.text("拾取屏幕上的颜色，按指定格式复制色值")
-        case .chrome: L10n.text("在启动器中搜索网页、书签、已打开的标签页和历史记录")
         case .search: L10n.text("搜索 Mac 上的文件和文件夹，选择要索引的目录")
         case .calculator: L10n.text("在启动器中做计算，换算单位、货币和时区")
-        case .terminal: L10n.text("从启动器在常用终端中执行命令")
         case .extensions: L10n.text("安装和更新插件，为 Asky 添加新功能")
-        case .usage: L10n.text("查看你使用 Asky 的频率")
-        case .backup: L10n.text("导出选定的设置，或从备份中恢复")
         case .about: L10n.text("搜索与剪贴板，一个快捷键呼出")
         }
     }
@@ -111,7 +84,7 @@ enum SettingsTab: String, CaseIterable, Identifiable, Hashable {
     /// Light or dark tiles that blur into dark surfaces need a hairline rim to stay defined.
     var iconNeedsDarkSurfaceRim: Bool {
         switch self {
-        case .apps, .builtIn, .shortcutAliases, .calculator, .terminal, .screenshot: true
+        case .apps, .builtIn, .calculator, .screenshot: true
         default: false
         }
     }
@@ -119,17 +92,13 @@ enum SettingsTab: String, CaseIterable, Identifiable, Hashable {
     var iconAsset: String {
         switch self {
         case .general: "Settings-advanced"
-        case .colorPicker: "MingCute-color_picker"
         case .apps: SettingsPage.aliases.iconAsset
         case .commands: "MingCute-list_check"
         case .builtIn: SettingsPage.keywords.iconAsset
         case .quicklinks: "MingCute-link"
-        case .scriptCommands, .settingsPages: sidebarIconAsset
-        case .shortcutAliases: "MingCute-layers"
         case .calculator: "Calculator"
-        case .usage, .calendar, .contacts, .screenshot, .iCloudSync: sidebarIconAsset
-        case .backup: "MingCute-transfer_vertical"
-        case .snippets, .search, .chrome, .clipboard, .terminal: "Settings-" + rawValue
+        case .screenshot: sidebarIconAsset
+        case .search, .clipboard: "Settings-" + rawValue
         case .extensions: "Settings-plugins"
         case .shortcuts: "Settings-hotkey"
         case .permissions: "Settings-permissions"
@@ -149,9 +118,8 @@ enum SettingsExtensionID: String, CaseIterable, Identifiable, Hashable {
     case search
     case clipboard
     case screenshot
-    case snippets, calendar, colorPicker, chrome
+    case builtIn
     case commands
-    case terminal
     case plugins
 
     var id: String { rawValue }
@@ -162,12 +130,8 @@ enum SettingsExtensionID: String, CaseIterable, Identifiable, Hashable {
         case .clipboard: .clipboard
         case .screenshot: .screenshot
         case .commands: .commands
-        case .terminal: .terminal
         case .plugins: .extensions
-        case .colorPicker: .colorPicker
-        case .chrome: .chrome
-        case .snippets: .snippets
-        case .calendar: .calendar
+        case .builtIn: .builtIn
         }
     }
 
@@ -185,7 +149,6 @@ enum SettingsExtensionRoute: Hashable {
     case searchIncludedFolders
     case searchExcludedDirectories
     case clipboardExcludedApps
-    case builtInWebSearch
 }
 
 /// Shared editor modes for the launcher pages.
@@ -194,13 +157,11 @@ enum CommandsAndAliasesTab: String, CaseIterable, Identifiable, Hashable {
     case builtIn
     case quicklinks
     case app
-    case shortcut
 
     var sidebarTab: SettingsTab {
         switch self {
         case .app: .apps
-        case .shortcut: .shortcutAliases
-        case .builtIn: .chrome
+        case .builtIn: .builtIn
         case .search: .commands
         case .quicklinks: .quicklinks
         }
@@ -211,10 +172,9 @@ enum CommandsAndAliasesTab: String, CaseIterable, Identifiable, Hashable {
     var title: String {
         switch self {
         case .search: NSLocalizedString("搜索指令", comment: "")
-        case .builtIn: NSLocalizedString("内置指令", comment: "")
+        case .builtIn: NSLocalizedString("内置网页搜索", comment: "")
         case .quicklinks: NSLocalizedString("快速链接", comment: "")
         case .app: NSLocalizedString("应用", comment: "")
-        case .shortcut: NSLocalizedString("快捷指令", comment: "")
         }
     }
 }
@@ -230,7 +190,7 @@ enum SettingsDestination: Hashable {
 
 /// Compatibility enum preserving legacy page identifiers for external callers and regression tests.
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case general = "advanced", search, clipboard, snippets, hotkey, aliases, keywords, terminal
+    case general = "advanced", search, clipboard, hotkey, aliases, keywords
     case permissions, plugins, about, author
 
     var id: String { rawValue }
@@ -239,12 +199,10 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         switch self {
         case .search: L10n.text("文件搜索")
         case .clipboard: NSLocalizedString("剪贴板", comment: "")
-        case .snippets: NSLocalizedString("文本片段", comment: "")
         case .general: NSLocalizedString("通用", comment: "")
         case .hotkey: NSLocalizedString("快捷键", comment: "")
         case .aliases: NSLocalizedString("别名与快捷指令", comment: "")
         case .keywords: NSLocalizedString("指令与别名", comment: "")
-        case .terminal: NSLocalizedString("终端", comment: "")
         case .permissions: NSLocalizedString("系统权限", comment: "")
         case .plugins: NSLocalizedString("插件", comment: "")
         case .about: NSLocalizedString("关于", comment: "")
@@ -261,10 +219,8 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .general: .tab(.general)
         case .search: .extensionModule(.search)
         case .clipboard: .extensionModule(.clipboard)
-        case .snippets: .extensionModule(.snippets)
         case .keywords: .commands(tab: .search)
         case .aliases: .commands(tab: .app)
-        case .terminal: .extensionModule(.terminal)
         case .plugins: .extensionModule(.plugins)
         case .hotkey: .tab(.shortcuts)
         case .permissions: .tab(.permissions)

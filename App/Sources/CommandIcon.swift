@@ -56,7 +56,6 @@ struct CommandIcon: View {
 
     private enum Content {
         case brand(String)
-        case terminal(NSImage)
         case fallback(LauncherFunctionIcon.Kind)
     }
 
@@ -70,14 +69,6 @@ struct CommandIcon: View {
         }
     }
 
-    init(terminalIcon: NSImage?) {
-        if let terminalIcon {
-            content = .terminal(terminalIcon)
-        } else {
-            content = .fallback(.applications)
-        }
-    }
-
     var body: some View {
         Group {
             switch content {
@@ -86,10 +77,6 @@ struct CommandIcon: View {
                 Image(asset).renderingMode(.original).resizable().scaledToFit()
                     .frame(width: LauncherIconTile.size, height: LauncherIconTile.size)
                     .launcherIconTile()
-            case .terminal(let nsImage):
-                // macOS application artwork also includes an inset around the app tile.
-                Image(nsImage: nsImage).resizable().scaledToFit()
-                    .frame(width: Self.size, height: Self.size)
             case .fallback(let kind):
                 LauncherFunctionIcon(kind: kind)
             }

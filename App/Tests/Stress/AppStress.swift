@@ -61,11 +61,8 @@ extension AppStress {
             try await Task.detached { try StressFixtures.clipboard(db, full: full) }.value
         }
         let providers = run.suite == "launcher" ? StressProvider.sources.map(StressProvider.init) : []
-        if ["table", "scripts"].contains(run.suite) {
-            switch run.suite {
-            case "scripts": try await run.scripts(app)
-            default: try await run.tablePreview()
-            }
+        if run.suite == "table" {
+            try await run.tablePreview()
             guard !NSApp.isActive, !NSApp.windows.contains(where: \.isVisible) else { throw StressFailure("Visible panel") }
             try run.export()
             return
@@ -235,8 +232,7 @@ extension StressRun {
     }
 
     func launcher(_ app: AppModel, _ providers: [StressProvider]) async throws -> Double {
-        let model = LauncherModel(app: app, searchProviders: providers,
-                                  chromeBookmarkAccessAllowed: false, clipboardTextProvider: { "" })
+        let model = LauncherModel(app: app, searchProviders: providers, clipboardTextProvider: { "" })
         let state = LauncherPresentationState()
         state.hasExpanded = true
         let window = panel(LauncherView(model: model, presentation: state))
@@ -332,8 +328,7 @@ extension StressRun {
         clipboard.hide()
         clips.close()
 
-        let launcher = LauncherModel(app: app, searchProviders: providers,
-                                     chromeBookmarkAccessAllowed: false, clipboardTextProvider: { "" })
+        let launcher = LauncherModel(app: app, searchProviders: providers, clipboardTextProvider: { "" })
         let state = LauncherPresentationState()
         state.hasExpanded = true
         let search = panel(LauncherView(model: launcher, presentation: state))

@@ -1,4 +1,3 @@
-import Adapters
 import AppKit
 import Contracts
 import DirectActions
@@ -15,24 +14,15 @@ final class LauncherModel {
     static let domainHandlers: [any LauncherDomainHandler] = [
         ApplicationsLauncherDomain(),
         QuicklinksLauncherDomain(),
-        ScriptLauncherDomain(),
         PluginsLauncherDomain(),
-        MenuSearchLauncherDomain(),
-        ContactsLauncherDomain(),
-        SnippetsLauncherDomain(),
-        SettingsPagesLauncherDomain(),
     ]
 
-    static let browserHistorySearchKind = "browser-history-search"
-    static let bookmarkSearchKind = "bookmark-search"
     static let fileSearchKind = "file-search"
 
     let applicationOpener: @MainActor (URL) async throws -> Void
-    let terminalOpener: @MainActor (String, URL, LauncherTerminalApplication) async throws -> Void
     #if DEBUG
     @ObservationIgnored var onCopyCommandLink: ((URL) -> Void)?
     #endif
-    let transientCopier: @MainActor (String) -> Bool
     let resultCopier: @MainActor (String) -> Bool
     let urlOpener: @MainActor (URL) -> Bool
     let resolveWebBrowser: @Sendable (String) async -> URL?
@@ -44,13 +34,6 @@ final class LauncherModel {
     var showsFileTypeFilter: Bool { filter == .files || folderScope != nil }
     var filter = LauncherFilter.all
     var filterText = ""
-    var scriptScope: ScriptCommand?
-    var scriptArgument = ""
-    let scriptActivity = ScriptActivity()
-    var scriptHistoryTarget: UUID?
-    var scriptHistoryRows: [ScriptRunRecord] = []
-    var scriptHistoryRecords: [ScriptRunRecord] = []
-    var scriptHistoryReturn: (query: String, selection: Int, direct: Bool)?
     var quicklinkScope: Quicklink?
     var quicklinkText = ""
 
@@ -75,80 +58,18 @@ final class LauncherModel {
     @ObservationIgnored private var appliedHiddenPaths: Set<String> = []
     @ObservationIgnored var isPresented = false
     @ObservationIgnored private var needsProviderRefresh = false
-    /// Last browser-row icon batch handed to the shared favicon cache.
-    @ObservationIgnored private var prefetchedSiteIconKey: String?
     var isConfirmingAction = false
 
-    @ObservationIgnored private var browserTerminationObserver: NSObjectProtocol?
-    @ObservationIgnored private var contactStatusOverride: (@MainActor () -> PermissionState)?
-    var contactsPermission: @MainActor () -> PermissionState {
-        get { contactStatusOverride ?? { SystemPermissions.contactsState } }
-        set { contactStatusOverride = newValue }
-    }
-
-    private func rootContactStatus() async -> PermissionState {
-        if let contactStatusOverride { return contactStatusOverride() }
-        return await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                continuation.resume(returning: SystemPermissions.contactsState)
-            }
-        }
-    }
-    var requestContactsPermission: @MainActor () async -> PermissionState = {
-        (try? await SystemPermissions.request(.contacts)) ?? SystemPermissions.contactsState
-    }
-    var saveContact: @Sendable (ContactsBridge, ContactsBridge.NewContact) async throws -> Void = { bridge, input in
-        _ = try await Task.detached(priority: .userInitiated) { try bridge.createContact(input) }.value
-    }
-    var supportsFaceTimeAudio = URL(string: "facetime-audio:").flatMap { NSWorkspace.shared.urlForApplication(toOpen: $0) } != nil
-    var loadContactEdit: @MainActor (ContactsBridge, String) async throws -> ContactsBridge.Edit = { bridge, id in
-        try await Task.detached(priority: .userInitiated) { try bridge.beginEdit(id: id) }.value
-    }
-    var saveContactEdit: @MainActor (ContactsBridge, ContactsBridge.Edit, ContactsBridge.NewContact) async throws -> Void = { bridge, edit, input in
-        try await Task.detached(priority: .userInitiated) { try bridge.saveEdit(edit, input: input) }.value
-    }
-    var confirmContactDeletion: @MainActor (String) async -> Bool = { name in
-        guard let window = NSApp.keyWindow as? LauncherPanel else { return false }
-        let alert = AppDialog.make()
-        alert.messageText = L10n.text("删除联系人", table: .launcher)
-        alert.informativeText = L10n.format("从通讯录中删除「%@」？", table: .launcher, name)
-        alert.addButton(withTitle: L10n.text("取消")).keyEquivalent = "\u{1b}"
-        alert.addButton(withTitle: L10n.text("删除"))
-        return await AppDialog.present(alert, for: window) == .alertSecondButtonReturn
-    }
-    var removeContact: @MainActor (ContactsBridge, String, String) async throws -> Void = { bridge, id, name in
-        try await Task.detached(priority: .userInitiated) { try bridge.deleteContact(id: id, expectedName: name) }.value
-    }
-    @ObservationIgnored var contactsPermissionTask: Task<Void, Never>?
-    var menuSnapshot: ApplicationMenuSnapshot?
-    @ObservationIgnored var menuSnapshotTask: Task<Void, Never>?
-    var menuSnapshotTargetPID: pid_t?
-    var menuSearchOpenedDirectly = false
     var filterOpenedDirectly = false
-    @ObservationIgnored var menuAccessibilityChecker: @MainActor () -> Bool = { ToolService.isAccessibilityTrusted }
-    @ObservationIgnored var menuSnapshotLoader: @Sendable (pid_t) async throws -> ApplicationMenuSnapshot = { pid in
-        try await ToolService.applicationMenuSnapshot(for: pid)
-    }
-    @ObservationIgnored var menuItemExecutor: @MainActor (String, ApplicationMenuSnapshot) async throws -> Void = { id, snapshot in
-        try await ToolService.performApplicationMenuItem(id, in: snapshot)
-    }
-    var behindLauncherExternalPID: pid_t?
     var onFormChange: (Bool) -> Void = { _ in }
     var activeForm: LauncherForm? {
         didSet { onFormChange(activeForm != nil) }
     }
-    var snippetForm: SnippetForm? {
-        get {
-            guard case .snippet(let form) = activeForm else { return nil }
-            return form
-        }
-        set { activeForm = newValue.map(LauncherForm.snippet) }
-    }
-    var snippetRows: [Snippet] = []
     let tagMenu = LauncherTagMenu()
     /// Tag selections belong to the current browser and reset when switching scopes.
     var selectedTags: Set<String> = []
-    var snippetPasteTarget: ClipboardPasteTarget = .unavailable
+    /// The app and field in front when the launcher opened. Plugins read from it and paste into it.
+    var pasteTarget: ClipboardPasteTarget = .unavailable
     var isClipboardScope = false
     var clipboardScopeText = ""
 
@@ -158,14 +79,10 @@ final class LauncherModel {
     var folderScope: URL? { folderStack.last?.url }
 
     var storedInputState = LauncherInputState()
-    /// Always parse with the current terminal keyword from settings.
+    /// Always parse with the current link keyword from settings.
     var inputState: LauncherInputState {
         get {
             var state = storedInputState
-            state.terminalKeyword = app.settings.terminalCommandKeyword
-            state.tabToken = app.isSearchCommandEnabled("tabs") ? app.commandKeyword("tabs") : ""
-            state.browserHistoryToken = canSearchBrowserHistory ? app.commandKeyword("browserHistory") : ""
-            state.bookmarkToken = app.isSearchCommandEnabled("bookmark") ? app.commandKeyword("bookmark") : ""
             state.linkToken = app.isSearchCommandEnabled("link") ? app.commandKeyword("link") : ""
             return state
         }
@@ -179,7 +96,7 @@ final class LauncherModel {
             update()
             return true
         }
-        return enterScriptCommand(value) || enterQuicklinkCommand(value) || enterPluginCommand(value) || enterCategoryCommand(value)
+        return enterQuicklinkCommand(value) || enterPluginCommand(value) || enterCategoryCommand(value)
     }
 
     private func prepareCommandChoices(_ value: String) -> Bool {
@@ -215,19 +132,17 @@ final class LauncherModel {
 
     var query: String {
         get {
-            if scriptScope != nil { return scriptArgument }
-            return isClipboardScope ? clipboardScopeText : quicklinkScope != nil ? quicklinkText : pluginScope != nil ? pluginText : folderScope != nil ? folderText : filter == .all ? inputState.rawQuery : filterText
+            isClipboardScope ? clipboardScopeText : quicklinkScope != nil ? quicklinkText : pluginScope != nil ? pluginText : folderScope != nil ? folderText : filter == .all ? inputState.rawQuery : filterText
         }
         set {
             let newValue = CompletionTextField.searchText(newValue)
             if inputState.hasScope { inputState.leaveCommand() }
             if enterRootCommand(newValue) { return }
             if isClipboardScope { clipboardScopeText = newValue }
-            else if scriptScope != nil { scriptArgument = newValue }
             else if quicklinkScope != nil { quicklinkText = newValue }
             else if pluginScope != nil { pluginText = newValue }
             else if folderScope != nil { folderText = newValue }
-            else if filter == .all { inputState.replaceRawQuery(newValue, keywords: app.keywords, bookmarksEnabled: canSearchBookmarks) }
+            else if filter == .all { inputState.replaceRawQuery(newValue, keywords: app.keywords) }
             else { filterText = newValue }
             update()
         }
@@ -255,7 +170,7 @@ final class LauncherModel {
         didSet {
             guard oldValue != isAppMenuPresented else { return }
             if !isAppMenuPresented, activeForm == nil, !isActionsMenuPresented, !typeMenu.isPresented, !tagMenu.isPresented,
-               let mainField = calendarBrowser?.filter.mainField ?? typeMenu.mainField,
+               let mainField = typeMenu.mainField,
                let window = mainField.window, window.isKeyWindow {
                 window.makeFirstResponder(mainField)
                 if let editor = mainField.currentEditor() as? NSTextView, !editor.hasMarkedText() {
@@ -275,7 +190,6 @@ final class LauncherModel {
     }
     var applicationStateRevision: UInt64 = 0
     var actionMenuTarget: SearchResult?
-    var terminal: TerminalSession?
     var status: String?
     /// Transient feedback shown above the shell, like the clipboard panel's toast.
     var toast: StatusToast?
@@ -287,13 +201,7 @@ final class LauncherModel {
     let app: AppModel
     let apps: AppsProvider
     let files: SpotlightProvider
-    var chrome = ChromeTabsProvider()
-    let shortcuts: ShortcutsProvider
     var coordinator: SearchCoordinator
-    var tabCoordinator: SearchCoordinator?
-    /// History and bookmarks are searched exclusively in their own scopes.
-    var historyCoordinator: SearchCoordinator?
-    var bookmarkCoordinator: SearchCoordinator?
     let searchProviders: [any SearchProvider]?
     var searchProviderCount = 0
     var searchSources: Set<SearchSource> = []
@@ -304,16 +212,10 @@ final class LauncherModel {
     var builtInCommandIDs: [String: String] = [:]
     var isShowingDefaultExpandedResults = false
     var defaultExpandedSectionOverrides: [String: String] = [:]
-    @ObservationIgnored var chromeSwitchTask: Task<Void, Never>?
-    @ObservationIgnored var chromeAccessTask: Task<Void, Never>?
-    private var chromeRevision = 0
-    let chromeAccessOverride: Bool?
-    var chromeBookmarkAccessAllowed = false
     @ObservationIgnored var searchTask: Task<Void, Never>?
     @ObservationIgnored var fileIndexRefreshTask: Task<Void, Never>?
     @ObservationIgnored var defaultAppsTask: Task<Void, Never>?
     @ObservationIgnored var currencyTask: Task<Void, Never>?
-    @ObservationIgnored var terminalTask: Task<Void, Never>?
     var pendingApplicationLaunch = false
     var isConfirmingQuit = false
     var cachedRoute: Route = .empty
@@ -332,12 +234,8 @@ final class LauncherModel {
     var onEnterClipboard: (String) -> Void = { _ in }
     var onLeaveClipboard: () -> Void = {}
 
-    init(app: AppModel, searchProviders: [any SearchProvider]? = nil, chromeBookmarkAccessAllowed: Bool? = nil,
+    init(app: AppModel, searchProviders: [any SearchProvider]? = nil,
          applicationOpener: @escaping @MainActor (URL) async throws -> Void = { try await ToolService.openLauncherApplication($0) },
-         terminalOpener: @escaping @MainActor (String, URL, LauncherTerminalApplication) async throws -> Void = {
-             try await ToolService.openLauncherTerminal(command: $0, workingDirectory: $1, application: $2)
-         },
-         transientCopier: @escaping @MainActor (String) -> Bool = { ClipboardAccess.copyTransient($0) },
          resultCopier: @escaping @MainActor (String) -> Bool = { ToolService.copyCalculatorResult($0) },
          urlOpener: @escaping @MainActor (URL) -> Bool = { ToolService.openLauncherURL($0) },
          resolveWebBrowser: @escaping @Sendable (String) async -> URL? = { id in
@@ -347,20 +245,15 @@ final class LauncherModel {
          clipboardTextProvider: @escaping @MainActor () -> String = { ClipboardAccess.currentText() }) {
         self.app = app
         self.applicationOpener = applicationOpener
-        self.terminalOpener = terminalOpener
         self.urlOpener = urlOpener
         self.resolveWebBrowser = resolveWebBrowser
-        self.transientCopier = transientCopier
         self.resultCopier = resultCopier
         self.quicklinkTargetOpener = quicklinkTargetOpener
         self.clipboardTextProvider = clipboardTextProvider
         self.searchProviders = searchProviders
-        self.chromeAccessOverride = chromeBookmarkAccessAllowed
         apps = searchProviders == nil ? app.launcherApps : AppsProvider()
-        shortcuts = searchProviders == nil ? app.launcherShortcuts : ShortcutsProvider()
         appliedHiddenPaths = app.preferences.hiddenApplicationPaths
         apps.setHiddenPaths(appliedHiddenPaths)
-        shortcuts.setHiddenNames(app.preferences.hiddenShortcutNames)
         let reader = SettingsReader(store: app.store)
         files = SpotlightProvider(
             cacheDirectory: searchProviders == nil
@@ -432,12 +325,8 @@ final class LauncherModel {
         }
     }
 
-    isolated deinit {
-        if let browserTerminationObserver { NSWorkspace.shared.notificationCenter.removeObserver(browserTerminationObserver) }
-    }
-
     /// Pays every per-process first-use cost in the background so the first search after
-    /// launch is as fast as later ones. Chrome is skipped: it may raise an automation prompt.
+    /// launch is as fast as later ones.
     private func prewarm() {
         app.launcherUsage.prewarm()
         apps.prewarm()
@@ -481,32 +370,7 @@ final class LauncherModel {
                 files.refreshIndex()
             }
         }
-        rebuildChromeProviders()
-    }
-
-    func chromeConfigurationChanged() {
-        chromeRevision += 1
-        chromeSwitchTask?.cancel()
-        chrome.invalidate()
-        rebuildChromeProviders()
-        BrowserHistoryService.clearCache()
-        if let target = actionMenuTarget, [.chromeTab, .bookmark, .browserHistory, .link].contains(target.source) { closeActionsMenu() }
-        if isBrowserHistoryScope {
-            searchTask?.cancel()
-            inputRevision += 1
-            inputState.replaceRawQuery("", keywords: app.keywords)
-            isSearching = false
-        }
-        let keepTypedLinks = isLinkScope
-        results.removeAll {
-            [.chromeTab, .bookmark, .browserHistory].contains($0.source) || ($0.source == .link && !keepTypedLinks) ||
-                ($0.target.kind == "search-command" && BuiltInSearchFeature.browserSearch.commandIDs.contains($0.target.identifier))
-        }
-        batches.removeAll { [.chromeTab, .bookmark, .browserHistory, .link].contains($0.provider) }
-        if (isTabScope && !canSearchTabs) || (isBookmarkScope && !canSearchBookmarks) {
-            inputState.replaceRawQuery("", keywords: app.keywords, bookmarksEnabled: false)
-        }
-        refreshProvidersIfPresented()
+        configureProviders()
     }
 
     private func refreshProvidersIfPresented() {
@@ -529,7 +393,7 @@ final class LauncherModel {
 
     private func refreshFileRowsInPlace() {
         guard filter == .all || filter == .files,
-              folderScope == nil, scriptScope == nil, quicklinkScope == nil, pluginScope == nil, !isClipboardScope,
+              folderScope == nil, quicklinkScope == nil, pluginScope == nil, !isClipboardScope,
               !inputState.hasScope, inputState.pendingKeyword == nil,
               filter.includes(.file), searchSources.contains(.file),
               !isShowingDefaultExpandedResults else { return }
@@ -551,168 +415,52 @@ final class LauncherModel {
         publish()
     }
 
-    private func rebuildChromeProviders() {
-        chromeAccessTask?.cancel()
-        chrome = ChromeTabsProvider(bridge: .init(browsers: app.browserSearch.tabSources))
-        if browserTerminationObserver == nil, searchProviders == nil, app.browserSearch.tabSources.contains(where: \.mayIncludePrivateTabs) {
-            browserTerminationObserver = NSWorkspace.shared.notificationCenter.addObserver(
-                forName: NSWorkspace.didTerminateApplicationNotification, object: NSWorkspace.shared, queue: .main
-            ) { [weak self] note in
-                let running = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-                guard let browser = SearchBrowser.allCases.first(where: {
-                    $0.mayIncludePrivateTabs && $0.bundleID == running?.bundleIdentifier
-                }) else { return }
-                Task { @MainActor [weak self] in
-                    guard let self, self.app.browserSearch.tabSources.contains(browser) else { return }
-                    self.chromeConfigurationChanged()
-                }
-            }
-        }
-        chromeBookmarkAccessAllowed = app.chromeEnabled && (chromeAccessOverride ?? (searchProviders != nil || app.hasBrowserBookmarks))
-        configureProviders()
-        guard searchProviders == nil else { return }
-        chromeAccessTask = Task { [weak self] in
-            guard let self else { return }
-            await self.app.refreshBrowserHistoryAccess()
-            guard !Task.isCancelled, self.app.isSearchCommandEnabled("bookmark"), self.chromeAccessOverride == nil else { return }
-            let state = await self.app.refreshChromeBookmarkAccess()
-            guard !Task.isCancelled else { return }
-            let allowed = state == .authorized
-            guard allowed != self.chromeBookmarkAccessAllowed else { return }
-            self.chromeBookmarkAccessAllowed = allowed
-            self.configureProviders()
-            guard self.scriptScope == nil, self.quicklinkScope == nil, self.pluginScope == nil else { return }
-            let rawQuery = self.query
-            if self.filter == .all, self.folderScope == nil, !self.isBrowserHistoryScope {
-                self.inputState.replaceRawQuery(rawQuery, keywords: self.app.keywords,
-                                                bookmarksEnabled: self.canSearchBookmarks)
-            }
-            self.refreshProvidersIfPresented()
-        }
-    }
-
     func configureProviders() {
         coordinator.cancel()
-        historyCoordinator?.cancel()
-        bookmarkCoordinator?.cancel()
-        tabCoordinator?.cancel()
         if let searchProviders {
-            let history = searchProviders.filter { $0.source == .browserHistory && canSearchBrowserHistory }
-            historyCoordinator = history.isEmpty ? nil : SearchCoordinator(providers: history, perProviderLimit: LauncherFilter.categoryLimit)
-            let general = searchProviders.filter { $0.source != .bookmark && $0.source != .browserHistory &&
-                ($0.source != .chromeTab || canSearchTabs) && ($0.source != .link || canSearchBookmarks) && filter.includes($0.source) }
-            let tabs = searchProviders.filter { $0.source == .chromeTab && canSearchTabs }
-            tabCoordinator = tabs.isEmpty ? nil : SearchCoordinator(providers: tabs, perProviderLimit: LauncherFilter.categoryLimit)
-            let marks = searchProviders.filter { $0.source == .bookmark && canSearchBookmarks }
+            let general = searchProviders.filter { filter.includes($0.source) }
             searchProviderCount = general.count
             searchSources = Set(general.map(\.source))
             coordinator = SearchCoordinator(providers: general, perProviderLimit: filter.providerLimit)
-            bookmarkCoordinator = marks.isEmpty ? nil : SearchCoordinator(providers: marks, perProviderLimit: LauncherFilter.categoryLimit)
             return
         }
-        let reader = SettingsReader(store: app.store)
-        let sources = app.browserSearch
-        let useTabs = canSearchTabs
-        let revision = chromeRevision
-        let snapshots = BrowserSearchSnapshots()
-        historyCoordinator = nil
-        if canSearchBrowserHistory {
-            var authorized = sources
-            authorized.historyEnabled = sources.historySources.filter { app.browserHistoryStates[$0] == .authorized }
-            let history = authorized
-            let access = app.settings.chromeBookmarkFolderAccess
-            let provider = BrowserHistoryProvider(load: {
-                try history.history(chromeAccess: access, snapshots: snapshots)
-            }, onFailure: { [weak self] _, _ in
-                Task { @MainActor in
-                    guard let self, self.chromeRevision == revision, self.isBrowserHistoryScope else { return }
-                    await self.app.refreshBrowserHistoryAccess()
-                }
-            })
-            historyCoordinator = SearchCoordinator(providers: [provider], perProviderLimit: LauncherFilter.categoryLimit)
-        }
-        let links = LinksProvider(knownSites: { [chrome] in
-            guard !Task.isCancelled else { return [] }
-            let settings = reader.load()
-            guard settings.enabledSources.contains(.chrome) else { return [] }
-            return ((try? sources.bookmarks(chromeAccess: settings.chromeBookmarkFolderAccess, snapshots: snapshots)) ?? []).map(\.url)
-                + (useTabs ? chrome.cachedURLs : [])
-        })
         configuredShowFilesInRootSearch = app.preferences.showFilesInRootSearch
-        var providers: [any SearchProvider] = [apps, shortcuts]
-        if filter.includes(.contact), app.preferences.contactsEnabled {
-            providers.append(ContactsSearchProvider(contacts: app.native.contacts, category: filter == .contacts))
-        }
+        var providers: [any SearchProvider] = [apps]
         if filter == .files || configuredShowFilesInRootSearch {
             providers.append(filter == .files ? files.filtered(by: fileType) : files)
         }
-        tabCoordinator = useTabs ? SearchCoordinator(providers: [chrome], perProviderLimit: LauncherFilter.categoryLimit) : nil
-        if useTabs { providers.append(chrome) }
-        if canSearchBookmarks {
-            providers.append(links)
-            bookmarkCoordinator = SearchCoordinator(providers: [ChromeBookmarksProvider(load: {
-                try Task.checkCancellation()
-                let settings = reader.load()
-                guard settings.enabledSources.contains(.chrome) else { return [] }
-                return try sources.bookmarks(chromeAccess: settings.chromeBookmarkFolderAccess, snapshots: snapshots)
-            }, onFailure: { [weak self] query, _ in
-                Task { @MainActor in
-                    guard let self, revision == self.chromeRevision, self.isBookmarkScope, self.inputText.trimmingCharacters(in: .whitespacesAndNewlines) == query else { return }
-                    self.chromeBookmarkAccessAllowed = false
-                    self.configureProviders()
-                    self.inputState.replaceRawQuery(self.query, keywords: self.app.keywords, bookmarksEnabled: false)
-                    self.refreshProvidersIfPresented()
-                }
-            })], perProviderLimit: LauncherFilter.categoryLimit)
-        } else {
-            bookmarkCoordinator = nil
-        }
+        // An address typed at the root can be opened directly.
+        providers.append(LinksProvider())
         providers = providers.filter { filter.includes($0.source) }
         searchProviderCount = providers.count
         searchSources = Set(providers.map(\.source))
         coordinator = SearchCoordinator(providers: providers, perProviderLimit: filter.providerLimit)
     }
 
-    func suspendActions() {
-        isPresented = false
-        chromeSwitchTask?.cancel()
-        chromeSwitchTask = nil
-        terminalTask?.cancel()
-        terminalTask = nil
-    }
-
     var hasRetainableState: Bool {
         activeForm != nil || pluginUI != nil || hasScope
             || !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            || terminal != nil || status != nil
+            || status != nil
     }
 
     /// Suspends transient overlays and background tasks while keeping the current query, scope, or form intact across a passive hide.
     func suspendForHide() {
         deferredZoneRevision = nil
-        suspendActions()
         isPresented = false
         closeActionsMenu()
         closeAppMenu()
         typeMenu.close()
         tagMenu.close()
-        calendarBrowser?.filter.close()
         if isSearching || searchTask != nil {
             searchTask?.cancel()
             searchTask = nil
             coordinator.cancel()
-            historyCoordinator?.cancel()
-            bookmarkCoordinator?.cancel()
-            tabCoordinator?.cancel()
             isSearching = false
             remainingSearchProviders = 0
             if activeForm == nil { needsProviderRefresh = true }
         }
         fileAvailabilityTask?.cancel()
         fileAvailabilityTask = nil
-        chromeAccessTask?.cancel()
-        behindLauncherExternalPID = nil
-        snippetPasteTarget = .unavailable
         toastTask?.cancel()
         toast = nil
     }
@@ -720,18 +468,11 @@ final class LauncherModel {
     /// Switching scopes also clears transient state, but keeps the visible panel active.
     func reset(preservingPresentation: Bool = false) {
         let wasPresented = isPresented
-        suspendActions()
         isPresented = preservingPresentation && wasPresented
         needsProviderRefresh = false
         typeMenu.close()
         fileType = .all
         inputRevision += 1
-        scriptHistoryTarget = nil
-        scriptHistoryReturn = nil
-        scriptHistoryRecords = []
-        scriptHistoryRows = []
-        scriptScope = nil
-        scriptArgument = ""
         quicklinkScope = nil
         quicklinkText = ""
         pluginCatalogTask?.cancel()
@@ -743,23 +484,14 @@ final class LauncherModel {
         pluginRunID = nil
         pluginScope = nil
         pluginText = ""
-        cancelContactsPermission()
-        cancelMenuSearchTask()
-        menuSnapshot = nil
-        menuSearchOpenedDirectly = false
         filterOpenedDirectly = false
-        behindLauncherExternalPID = nil
         folderStack = []
         folderText = ""
         lastSearchedFolder = nil
         closeActionsMenu()
         filter = .all
         filterText = ""
-        chromeAccessTask?.cancel()
         coordinator.cancel()
-        historyCoordinator?.cancel()
-        bookmarkCoordinator?.cancel()
-        tabCoordinator?.cancel()
         searchTask?.cancel()
         fileIndexRefreshTask?.cancel()
         fileIndexRefreshTask = nil
@@ -775,10 +507,8 @@ final class LauncherModel {
         defaultExpandedSectionOverrides = [:]
         pendingApplicationLaunch = false
         activeForm = nil
-        snippetRows = []
         tagMenu.close()
         selectedTags.removeAll()
-        snippetPasteTarget = .unavailable
         isClipboardScope = false
         clipboardScopeText = ""
         isSearching = false
@@ -786,10 +516,8 @@ final class LauncherModel {
         status = nil
         toastTask?.cancel()
         toast = nil
-        if terminal?.exitCode != nil || terminal == nil { terminal = nil }
-        chrome.invalidate()
         cachedRoute = .empty
-        inputState.replaceRawQuery("", keywords: app.keywords, bookmarksEnabled: canSearchBookmarks)
+        inputState.replaceRawQuery("", keywords: app.keywords)
     }
 
     func isCurrentAction(_ revision: Int) -> Bool {
@@ -814,7 +542,6 @@ final class LauncherModel {
     var router: IntentRouter {
         IntentRouter(
             keywords: app.keywords,
-            terminalKeyword: app.settings.terminalCommandKeyword,
             defaultCurrencyCode: app.preferences.defaultCurrencyCode,
             defaultTimeZoneIdentifier: app.preferences.defaultTimeZoneIdentifier,
             useNumberGroupingSeparator: app.preferences.useNumberGroupingSeparator
@@ -825,71 +552,33 @@ final class LauncherModel {
         inputState.command.map { (command: $0, text: inputState.text) }
     }
 
-    var terminalApplication: LauncherTerminalApplication {
-        app.settings.terminalApplicationID.flatMap(LauncherTerminalApplication.init(rawValue:)) ?? .system
-    }
-
-    var terminalIcon: NSImage? { ToolService.launcherTerminalIcon(terminalApplication) }
-
-    var isTerminalScope: Bool { inputState.terminal }
-    var canSearchTabs: Bool { app.isSearchCommandEnabled("tabs") }
-    var browserHistoryAccessAllowed: Bool { app.hasBrowserHistory }
-    var canSearchBrowserHistory: Bool { browserHistoryAccessAllowed && app.isSearchCommandEnabled("browserHistory") }
-    var canSearchBookmarks: Bool { chromeBookmarkAccessAllowed && app.isSearchCommandEnabled("bookmark") }
-
-    /// One rule for both display and execution: bookmarks, and links completed from Chrome
-    /// bookmark/tab data, need the Chrome grant. The standalone `link` command only opens the
-    /// URL the user typed, so it stays usable with the Chrome source off or unauthorized.
+    /// One rule for both display and execution.
     func isPermitted(_ result: SearchResult) -> Bool {
-        if result.target.kind == Self.browserHistorySearchKind ||
-            (result.target.kind == "search-command" && result.target.identifier == "browserHistory") {
-            return canSearchBrowserHistory
-        }
-        if result.target.kind == "color-history" {
-            return app.isSearchCommandEnabled("colorHistory") && colorEntry(for: result) != nil
-        }
         if result.target.kind == "launcher-alias" {
             return app.preferences.aliases.contains {
                 $0.target == result.target.identifier && $0.alias == result.title && app.preferences.isAliasEnabled($0)
             }
         }
         switch result.source {
-        case .shortcut: return !app.preferences.hiddenShortcutNames.contains(result.target.identifier)
         case .app:
             if app.preferences.hiddenApplicationPaths.isEmpty { return true }
             if appliedHiddenPaths == app.preferences.hiddenApplicationPaths,
                let visible = apps.cachedVisibility(forPath: result.target.identifier) { return visible }
             return !app.preferences.isApplicationHidden(path: result.target.identifier)
-        case .chromeTab:
-            guard let browser = SearchBrowser.source(for: result) else { return canSearchTabs }
-            return canSearchTabs && app.browserSearch.tabSources.contains(browser)
-        case .browserHistory:
-            guard isBrowserHistoryScope, canSearchBrowserHistory, let browser = SearchBrowser.source(for: result) else { return false }
-            return app.browserSearch.historySources.contains(browser) && app.browserHistoryStates[browser] == .authorized
-        case .bookmark:
-            guard let browser = SearchBrowser.source(for: result) else { return canSearchBookmarks }
-            return canSearchBookmarks && app.browserSearch.bookmarkSources.contains(browser)
-        case .link: return canSearchBookmarks || inputState.links
+        case .link: return app.isSearchCommandEnabled("link") || inputState.links
         default: return true
         }
     }
 
-    var isTabScope: Bool { inputState.tabs }
-    var isBrowserHistoryScope: Bool { inputState.browserHistory }
-    var isBookmarkScope: Bool { inputState.bookmarks }
     var isLinkScope: Bool { inputState.links }
-    var isDirectFilterSession: Bool {
-        (isMenuSearch && menuSearchOpenedDirectly)
-            || filterOpenedDirectly
-    }
-    var hasScope: Bool { isClipboardScope || scriptScope != nil || quicklinkScope != nil || pluginScope != nil || filter != .all || folderScope != nil || inputState.hasScope }
+    var isDirectFilterSession: Bool { filterOpenedDirectly }
+    var hasScope: Bool { isClipboardScope || quicklinkScope != nil || pluginScope != nil || filter != .all || folderScope != nil || inputState.hasScope }
     var showsBackButton: Bool {
-        isClipboardScope || filter != .all || folderScope != nil || isTabScope || isBookmarkScope || isBrowserHistoryScope || pluginScope != nil
+        isClipboardScope || filter != .all || folderScope != nil || pluginScope != nil
     }
     var showsScopeIcon: Bool { hasScope && !showsBackButton }
     var usesSplitResultLayout: Bool {
-        if filter == .contacts { return results.first?.contact != nil }
-        return folderScope != nil || filter == .files || filter == .calculatorHistory || filter == .colorHistory || filter == .quickLinks
+        folderScope != nil || filter == .files || filter == .calculatorHistory || filter == .quickLinks
     }
     var selectedSplitResult: SearchResult? {
         guard usesSplitResultLayout, results.indices.contains(selection) else { return nil }
@@ -903,30 +592,22 @@ final class LauncherModel {
 
     func configuredAlias(for result: SearchResult) -> String? {
         if result.target.kind == "launcher-alias" { return result.title }
-        switch result.source {
-        case .app:
-            return app.preferences.aliases.first { $0.kind == "app" && $0.target == result.target.identifier }?.alias
-        case .shortcut:
-            return app.preferences.aliases.first { $0.kind == "shortcut" && !$0.alias.isEmpty && $0.target == result.target.identifier }?.alias
-        default:
-            return nil
-        }
+        guard result.source == .app else { return nil }
+        return app.preferences.aliases.first { $0.kind == "app" && $0.target == result.target.identifier }?.alias
     }
 
     var inputText: String {
         get {
-            if scriptScope != nil { return scriptArgument }
-            return isClipboardScope ? clipboardScopeText : quicklinkScope != nil ? quicklinkText : pluginScope != nil ? pluginText : folderScope != nil ? folderText : filter == .all ? inputState.text : filterText
+            isClipboardScope ? clipboardScopeText : quicklinkScope != nil ? quicklinkText : pluginScope != nil ? pluginText : folderScope != nil ? folderText : filter == .all ? inputState.text : filterText
         }
         set {
             let newValue = CompletionTextField.searchText(newValue)
             if enterRootCommand(newValue) { return }
             if isClipboardScope { clipboardScopeText = newValue }
-            else if scriptScope != nil { scriptArgument = newValue }
             else if quicklinkScope != nil { quicklinkText = newValue }
             else if pluginScope != nil { pluginText = newValue }
             else if folderScope != nil { folderText = newValue }
-            else if filter == .all { inputState.edit(newValue, keywords: app.keywords, bookmarksEnabled: canSearchBookmarks) }
+            else if filter == .all { inputState.edit(newValue, keywords: app.keywords) }
             else { filterText = newValue }
             update()
         }
@@ -940,7 +621,6 @@ final class LauncherModel {
             appliedHiddenPaths = app.preferences.hiddenApplicationPaths
             apps.setHiddenPaths(appliedHiddenPaths)
         }
-        shortcuts.setHiddenNames(app.preferences.hiddenShortcutNames)
         if searchProviders == nil, configuredShowFilesInRootSearch != app.preferences.showFilesInRootSearch {
             configureProviders()
         }
@@ -951,12 +631,6 @@ final class LauncherModel {
         cachedRoute = .empty
         closeActionsMenu()
         builtInCommandIDs = [:]
-        if inputState.tabs && !canSearchTabs { inputState.leaveCommand() }
-        if isBrowserHistoryScope && !canSearchBrowserHistory { inputState.replaceRawQuery("", keywords: app.keywords) }
-        if inputState.bookmarks && !canSearchBookmarks {
-            let rawQuery = inputState.rawQuery
-            inputState.replaceRawQuery(rawQuery, keywords: app.keywords, bookmarksEnabled: false)
-        }
         currencyConversion = nil
         timeZoneConversions = []
         status = nil
@@ -969,9 +643,6 @@ final class LauncherModel {
         isShowingDefaultExpandedResults = false
         defaultExpandedSectionOverrides = [:]
         coordinator.cancel()
-        historyCoordinator?.cancel()
-        bookmarkCoordinator?.cancel()
-        tabCoordinator?.cancel()
         currencyTask?.cancel()
 
         if isClipboardScope {
@@ -982,21 +653,9 @@ final class LauncherModel {
             publish()
             return
         }
-        if let scope = scriptScope { updateScriptScope(scope); return }
         if let scope = quicklinkScope { updateQuicklinkScope(scope); return }
         if let scope = pluginScope { updatePluginScope(scope); return }
         if let folder = folderScope { searchFolder(folder); return }
-        if filter != .contacts, contactsPermissionTask != nil { cancelContactsPermission() }
-        if filter == .contacts, !app.isSearchCommandEnabled(ContactsCommand.search.rawValue) {
-            setFilter(.all, query: "")
-            return
-        }
-        if filter == .contacts, !prepareContactsSearch() { return }
-        if filter == .menuItems { searchMenuItems(); return }
-        if filter == .colorHistory { searchColorHistory(); return }
-        if filter == .snippets { searchSnippets(); return }
-        if filter == .scriptSearch { searchScripts(); return }
-        if filter == .scriptHistory { searchScriptHistory(); return }
         if filter == .quickLinks { searchQuicklinks(); return }
         if filter == .plugins { searchPlugins(); return }
         let emptyInput = inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -1027,17 +686,13 @@ final class LauncherModel {
             publish()
             return
         }
-        if inputState.tabs || inputState.bookmarks || isBrowserHistoryScope {
-            searchScopedBrowser(inputState.text)
-            return
-        }
         if filter == .all, !hasScope, query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
            launcherWindowMode == .expanded {
             populateDefaultExpandedResults()
             return
         }
 
-        let browsing = emptyInput && [.applications, .files, .shortcuts, .contacts].contains(filter)
+        let browsing = emptyInput && [.applications, .files].contains(filter)
         let route: Route
         if browsing {
             route = .search(query: "")
@@ -1045,8 +700,6 @@ final class LauncherModel {
             route = scopedCalculationRoute
         } else if filter != .all {
             route = query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .empty : .search(query: query)
-        } else if isTerminalScope && inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            route = .empty
         } else {
             // During cold start even ordinary mixed text may hit the locale tables.
             // Entry commands stay immediate. Recheck only the current revision.
@@ -1078,24 +731,12 @@ final class LauncherModel {
                 return result
             }
         }
-        if case .terminal(let command) = route {
-            direct = direct.map { result in
-                var result = result
-                result.title = L10n.format("运行：%@", command)
-                result.subtitle = L10n.text("↩ 在终端中运行")
-                return result
-            }
-        }
         if case .search(let text) = route, !browsing {
             populateSearchRouteDirectResults(for: text)
         }
 
         batches = router.includesSearch(route) ? retainedBatches(for: query) : []
         var excludedSources: Set<SearchSource> = []
-        if filter == .all, router.includesSearch(route), searchSources.contains(.contact),
-           !app.isSearchCommandEnabled("contacts") || query.hasPrefix("@") {
-            excludedSources.insert(.contact)
-        }
         if router.includesSearch(route), searchProviders == nil {
             if filter.includes(.app), let warmApps = browsing
                 ? apps.cachedDefaultResults(limit: filter.providerLimit)
@@ -1103,18 +744,6 @@ final class LauncherModel {
                 batches.removeAll { $0.provider == .app }
                 batches.append(SearchBatch(queryID: QueryID(0), provider: .app, results: warmApps))
                 excludedSources.insert(.app)
-            }
-            if filter.includes(.shortcut), searchSources.contains(.shortcut),
-               let warmShortcuts = shortcuts.searchCached(browsing ? "" : query, limit: filter.providerLimit) {
-                batches.removeAll { $0.provider == .shortcut }
-                batches.append(SearchBatch(queryID: QueryID(0), provider: .shortcut, results: warmShortcuts))
-                excludedSources.insert(.shortcut)
-            }
-            if filter.includes(.chromeTab), searchSources.contains(.chromeTab),
-               let warmTabs = chrome.searchCached(query, limit: filter.providerLimit) {
-                batches.removeAll { $0.provider == .chromeTab }
-                batches.append(SearchBatch(queryID: QueryID(0), provider: .chromeTab, results: warmTabs))
-                excludedSources.insert(.chromeTab)
             }
             if !browsing, filter.includes(.file), searchSources.contains(.file) {
                 let activeType = filter == .files ? fileType : .all
@@ -1151,20 +780,6 @@ final class LauncherModel {
                     do { if !browsing { try await Task.sleep(for: debounce) } }
                     catch { return }
                     guard let self, !Task.isCancelled, revision == self.inputRevision else { return }
-                    // Authorization can involve synchronous IPC. Check only surviving
-                    // root queries, before the contact provider can see any input.
-                    if self.filter == .all, self.searchSources.contains(.contact),
-                       !excludedSources.contains(.contact), await self.rootContactStatus() != .authorized {
-                        guard !Task.isCancelled, revision == self.inputRevision else { return }
-                        excludedSources.insert(.contact)
-                        self.remainingSearchProviders -= 1
-                        if self.remainingSearchProviders == 0 {
-                            self.isSearching = false
-                            self.publish()
-                            return
-                        }
-                    }
-                    guard !Task.isCancelled, revision == self.inputRevision else { return }
                     self.coordinator.query(text, excluding: excludedSources, allowEmpty: browsing, onPreview: { [weak self] previewBatch in
                         guard let self, revision == self.inputRevision else { return }
                         self.batches.removeAll { $0.provider == previewBatch.provider }
@@ -1173,15 +788,7 @@ final class LauncherModel {
                     }) { [weak self] batch in
                         guard let self, revision == self.inputRevision else { return }
                         self.batches.removeAll { $0.provider == batch.provider }
-                        if batch.provider == .contact, self.contactsPermission() != .authorized {
-                            if self.filter == .contacts { self.update(); return }
-                        } else {
-                            var visible = batch
-                            if batch.provider == .contact, self.filter == .all {
-                                visible.results = Array(batch.results.prefix(ContactsSearchProvider.rootLimit))
-                            }
-                            self.batches.append(visible)
-                        }
+                        self.batches.append(batch)
                         self.remainingSearchProviders = max(0, self.remainingSearchProviders - 1)
                         self.isSearching = self.remainingSearchProviders > 0
                         self.publish()
@@ -1219,10 +826,9 @@ final class LauncherModel {
         direct += websiteResults(for: text, allowExactMatch: true)
         direct += app.preferences.aliases.compactMap { item in
             guard item.alias.caseInsensitiveCompare(trimmed) == .orderedSame, app.preferences.isAliasEnabled(item) else { return nil }
-            let actions: [ResultAction] = item.kind == "shortcut" ? [.runShortcut(name: item.target)] : [.open, .revealInFinder]
             return SearchResult(source: .keyword, target: TargetRef(kind: "launcher-alias", identifier: item.target),
-                                title: item.alias, subtitle: item.kind == "app" ? URL(filePath: item.target).deletingPathExtension().lastPathComponent : item.target,
-                                actions: actions, score: 100)
+                                title: item.alias, subtitle: AliasDraft.displayName(item.target),
+                                actions: [.open, .revealInFinder], score: 100)
         }
         if filter == .all {
             let pinyinQuery = PinyinMatcher.normalizeQuery(trimmed)
@@ -1230,13 +836,6 @@ final class LauncherModel {
             for handler in Self.domainHandlers {
                 direct += handler.rootSearchResults(for: trimmed, pinyinQuery: pinyinQuery, in: self)
             }
-        }
-        if filter == .all, app.settings.terminalCommandKeyword.caseInsensitiveCompare(trimmed) == .orderedSame,
-           direct.contains(where: { isExactTrigger($0, query: trimmed) }) || pluginCommands.contains(where: {
-               $0.command.keyword?.caseInsensitiveCompare(trimmed) == .orderedSame
-           }) {
-            direct.append(SearchResult(source: .keyword, target: TargetRef(kind: "terminal-command", identifier: trimmed),
-                                       title: L10n.text("终端指令"), actions: [.open], score: 100))
         }
         return direct
     }
@@ -1251,21 +850,13 @@ final class LauncherModel {
             direct.append(SearchResult(source: .file, target: TargetRef(kind: Self.fileSearchKind, identifier: trimmed),
                                        title: L10n.text("搜索文件"), subtitle: trimmed, actions: [.open], score: 0))
         }
-        if filter == .all, !hasExactSearchCommand, tabCoordinator != nil, !trimmed.isEmpty {
-            direct.append(SearchResult(source: .chromeTab, target: TargetRef(kind: "tab-search", identifier: trimmed),
-                                       title: L10n.text("搜索开启的标签页"), subtitle: trimmed, actions: [.open], score: 0))
-        }
-        if filter == .all, !hasExactSearchCommand, bookmarkCoordinator != nil, !trimmed.isEmpty {
-            direct.append(SearchResult(source: .bookmark, target: TargetRef(kind: Self.bookmarkSearchKind, identifier: trimmed),
-                                       title: L10n.text("搜索书签"), subtitle: trimmed, actions: [.open], score: 0))
-        }
     }
 
     /// These rows offer to search elsewhere for any input. Every other root result
     /// represents a match, including commands added by new launcher domains.
     private static func isGenericSearch(_ result: SearchResult) -> Bool {
         switch (result.source, result.target.kind) {
-        case (.keyword, "url"), (.bookmark, bookmarkSearchKind), (.chromeTab, "tab-search"), (.file, fileSearchKind):
+        case (.keyword, "url"), (.file, fileSearchKind):
             true
         default:
             false
@@ -1275,15 +866,13 @@ final class LauncherModel {
     private func isPriorityMatch(_ result: SearchResult, query: String) -> Bool {
         switch result.target.kind {
         case "keyword-match", "quicklink-keyword-match", "launcher-alias": true
-        case "snippet": filter == .all && result.score >= 1000
         default: false
         }
     }
 
     func publish() {
         publishedRevision = inputRevision
-        let limit = isTabScope || isBookmarkScope || isBrowserHistoryScope ? LauncherFilter.categoryLimit : filter.displayLimit
-        var merged = direct + ResultMerger.merge(batches, limit: limit)
+        var merged = direct + ResultMerger.merge(batches, limit: filter.displayLimit)
         // The unit converter also accepts timestamps, whose copy and history actions are calculator actions.
         let resultFilter: LauncherFilter = filter == .conversion && timestampConversion != nil ? .calculator : filter
         merged.removeAll { !resultFilter.includes($0.source) || !isPermitted($0) }
@@ -1306,7 +895,7 @@ final class LauncherModel {
             selection = min(selection, max(0, results.count - 1))
             return
         }
-        let order: [SearchSource] = [.shortcut, .app, .link, .bookmark, .browserHistory, .file, .chromeTab, .keyword, .calculator, .conversion, .currency, .timeZone, .terminal, .contact]
+        let order: [SearchSource] = [.app, .link, .file, .keyword, .calculator, .conversion, .currency, .timeZone]
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         // Preserve the order within each group. In particular, exact triggers own
         // Return even if a built-in command also matches by prefix.
@@ -1321,7 +910,7 @@ final class LauncherModel {
                 generic[result.source, default: []].append(result)
             } else if rootSearch && isExactTrigger(result, query: trimmed) {
                 triggers.append(result)
-            } else if !isShowingDefaultExpandedResults && (kind == "search-command" || kind == "script" || kind == "plugin-command") {
+            } else if !isShowingDefaultExpandedResults && (kind == "search-command" || kind == "plugin-command") {
                 commands.append(result)
             } else if isPriorityMatch(result, query: trimmed) {
                 priority.append(result)
@@ -1334,21 +923,14 @@ final class LauncherModel {
             if let keywordRows = bySource[.keyword], keywordRows.count > 1 {
                 bySource[.keyword] = rankWithPersistentUsage(keywordRows, query: trimmed)
             }
-            if let shortcutRows = bySource[.shortcut], shortcutRows.count > 1 {
-                bySource[.shortcut] = rankWithPersistentUsage(shortcutRows, query: trimmed)
-            }
         }
         merged = triggers + commands + priority + order.flatMap { bySource[$0] ?? [] }
         merged += order.flatMap { generic[$0] ?? [] }
         // An alias and its provider result open the same target. Keep the alias
-        // in its priority position instead of listing that application/shortcut twice.
+        // in its priority position instead of listing that application twice.
         let aliases = merged.filter { $0.target.kind == "launcher-alias" }
         merged.removeAll { result in
-            guard [.app, .shortcut].contains(result.source) else { return false }
-            return aliases.contains { alias in
-                alias.target.identifier == result.target.identifier &&
-                    (result.source == .app ? alias.primaryAction == .open : alias.primaryAction == result.primaryAction)
-            }
+            result.source == .app && aliases.contains { $0.target.identifier == result.target.identifier }
         }
         merged = merged.filter(QuitAskyCommand.isResult) + merged.filter { !QuitAskyCommand.isResult($0) }
         // Keep the answer first, ahead of website searches.
@@ -1359,65 +941,9 @@ final class LauncherModel {
             closeActionsMenu()
         }
         if merged.isEmpty { closeActionsMenu() }
-        if filter != .all && filter != .menuItems && filter != .snippets && filter != .scriptSearch { merged = Array(merged.prefix(filter.displayLimit)) }
+        if filter != .all { merged = Array(merged.prefix(filter.displayLimit)) }
         if results != merged { results = merged }
         selection = min(selection, max(0, results.count - 1))
-        prefetchSiteIcons()
-    }
-
-    func historyGrant(for result: SearchResult) -> Data? {
-        guard result.source == .browserHistory, let browser = SearchBrowser.source(for: result), isPermitted(result) else { return nil }
-        return app.browserSearch.historyGrant(for: browser, chromeAccess: app.settings.chromeBookmarkFolderAccess)
-    }
-
-    /// Site icon prefetch candidates for browser rows. Tabs that may belong to a private window
-    /// (Safari and Dia) are excluded so they never enter the shared favicon cache or trigger network requests.
-    static func siteIconPrefetchTargets(for results: [SearchResult]) -> (urls: [URL], byBrowser: [SearchBrowser: [URL]]) {
-        var urls: [URL] = []
-        var byBrowser: [SearchBrowser: [URL]] = [:]
-        for result in results.prefix(24) {
-            guard [.bookmark, .chromeTab].contains(result.source),
-                  !result.mayBePrivateTab,
-                  let url = URL(string: result.subtitle),
-                  ["https", "http"].contains(url.scheme?.lowercased() ?? ""),
-                  url.host != nil,
-                  CommandIcon.siteKeyword(for: url) == nil else { continue }
-            urls.append(url)
-            if let browser = SearchBrowser.source(for: result), browser != .safari {
-                byBrowser[browser, default: []].append(url)
-            }
-        }
-        return (urls, byBrowser)
-    }
-
-    /// Warm site icons for browser rows so they draw from the shared cache on first paint
-    /// instead of flashing the bookmark placeholder. Chromium browsers answer from their own
-    /// favicon database; only what that cannot resolve falls back to the network.
-    private func prefetchSiteIcons() {
-        guard isBookmarkScope || isTabScope else { return }
-        let (urls, byBrowser) = Self.siteIconPrefetchTargets(for: results)
-        guard !urls.isEmpty else { return }
-        let key = urls.map(\.absoluteString).joined(separator: "\n")
-        guard key != prefetchedSiteIconKey else { return }
-        prefetchedSiteIconKey = key
-        let sources = app.browserSearch
-        let chromeAccess = app.settings.chromeBookmarkFolderAccess
-        Task {
-            var pending = Set(urls.map(\.absoluteString))
-            for (browser, browserURLs) in byBrowser {
-                let grant = browser == .chrome ? chromeAccess : sources.folders[browser]
-                let icons = await ChromiumFaviconService.loadIcons(for: browserURLs, browser: browser,
-                                                                   root: browser.bookmarkRoot, accessBookmark: grant)
-                for (raw, data) in icons {
-                    guard let url = URL(string: raw) else { continue }
-                    ChatLinkService.shared.seedFavicon(data, for: url)
-                    pending.remove(raw)
-                }
-            }
-            let remaining = urls.filter { pending.contains($0.absoluteString) }
-            guard !remaining.isEmpty else { return }
-            ChatLinkService.shared.prefetchFavicons(for: remaining)
-        }
     }
 
     var groupedResultSections: LauncherResultSections? {
@@ -1433,7 +959,7 @@ final class LauncherModel {
         if isActionsMenuPresented { performHighlightedAction(); return }
         if let pluginUI { pluginUI.invoke(0); return }
         if results.isEmpty, !hasStaleResults, !isSearching, activeForm == nil,
-           filter == .quickLinks || filter == .scriptSearch || emptyCreationQuery != nil,
+           filter == .quickLinks || emptyCreationQuery != nil,
            let action = primaryLauncherAction {
             performLauncherAction(action)
             return
@@ -1448,12 +974,6 @@ final class LauncherModel {
         closeActionsMenu()
         guard let action else { return }
         guard isPermitted(r) else { return }
-        if r.target.kind == "terminal-command", action == .open {
-            guard r.target.identifier.caseInsensitiveCompare(app.settings.terminalCommandKeyword) == .orderedSame else { return }
-            inputState.replaceRawQuery(app.settings.terminalCommandKeyword + " " + pendingCommandArgument, keywords: app.keywords)
-            update()
-            return
-        }
         if r.target.kind == "keyword-match", action == .open {
             guard let command = app.keywords.commands.first(where: {
                 $0.keyword.caseInsensitiveCompare(inputState.pendingKeyword ?? query.trimmingCharacters(in: .whitespacesAndNewlines)) == .orderedSame &&
@@ -1477,29 +997,6 @@ final class LauncherModel {
             recordSearchCommandUsage(commandID: "files", title: L10n.text("搜索文件"))
             let initial = r.target.identifier.caseInsensitiveCompare(app.commandKeyword("files")) == .orderedSame ? "" : r.target.identifier
             setFilter(.files, query: initial)
-            return
-        }
-        if r.target.kind == "tab-search" {
-            guard canSearchTabs, tabCoordinator != nil else { return }
-            recordSearchCommandUsage(commandID: "tabs", title: L10n.text("搜索开启的标签页"))
-            inputState.enterTabs(r.target.identifier.caseInsensitiveCompare(app.commandKeyword("tabs")) == .orderedSame ? "" : r.target.identifier)
-            update()
-            return
-        }
-        if r.target.kind == Self.browserHistorySearchKind {
-            recordSearchCommandUsage(commandID: "browserHistory", title: L10n.text("搜索浏览器历史记录"))
-            enterBrowserSearch("browserHistory", query: r.target.identifier)
-            return
-        }
-        if r.source == .browserHistory {
-            executeHistoryResult(r, action: action)
-            return
-        }
-        if r.target.kind == Self.bookmarkSearchKind {
-            guard canSearchBookmarks, bookmarkCoordinator != nil else { return }
-            recordSearchCommandUsage(commandID: "bookmark", title: L10n.text("搜索书签"))
-            inputState.enterBookmarks(r.target.identifier)
-            update()
             return
         }
         if QuitAskyCommand.isResult(r) {
@@ -1531,37 +1028,10 @@ final class LauncherModel {
         case .revealInFinder:
             ToolService.revealInFinder(URL(filePath: r.target.identifier))
             onHide()
-        case .switchTo:
-            switchChromeTab(r)
         case .copy(let s):
             copyLauncherResult(s, for: r)
         case .openURL(let url):
-            if r.source == .bookmark, let browser = SearchBrowser.source(for: r) {
-                guard app.browserSearch.bookmarkSources.contains(browser), canSearchBookmarks else { return }
-            }
-            openSearchURL(url, result: r.source == .bookmark ? r : nil)
-        case .runTerminal(let command):
-            runTerminal(command)
-        case .runShortcut(let name):
-            runShortcut(name)
-        }
-    }
-
-    // Re-probe before acting on a previously displayed URL. Neither action goes through ActivityStore.
-    private func executeHistoryResult(_ result: SearchResult, action: ResultAction) {
-        guard SearchBrowser.source(for: result) != nil, let url = LauncherWebURL.parse(result.target.identifier),
-              result.actions.contains(action), results.contains(result), !hasStaleResults else { return }
-        let revision = inputRevision
-        Task {
-            await app.refreshBrowserHistoryAccess()
-            guard isCurrentAction(revision), isPermitted(result), results.contains(result) else { return }
-            switch action {
-            case .copy(let text) where text == url.absoluteString:
-                copyLauncherResult(text, for: result)
-            case .openURL(let target) where target == url:
-                openSearchURL(url, result: result)
-            default: break
-            }
+            openSearchURL(url)
         }
     }
 }

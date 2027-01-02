@@ -2,7 +2,7 @@ import Foundation
 import Contracts
 import DirectActions
 
-/// Result of local routing. The terminal only runs via explicit `>`.
+/// Result of local routing.
 public enum Route: Sendable, Equatable {
     case empty
     case calculation(expression: String, value: Double)
@@ -11,30 +11,26 @@ public enum Route: Sendable, Equatable {
     case currency(CurrencyQuery)
     case timeZone(TimeZoneQuery)
     case keyword(KeywordCommand, query: String)
-    case terminal(command: String)
     case search(query: String)
 }
 
 public struct IntentRouter: Sendable {
     public var keywords: KeywordRegistry
-    public var terminalKeyword: String
     public var defaultCurrencyCode: String
     public var defaultTimeZoneIdentifier: String
     public var useNumberGroupingSeparator: Bool
 
     public init(keywords: KeywordRegistry = KeywordRegistry(),
-                terminalKeyword: String = LauncherInputState.defaultTerminalKeyword,
                 defaultCurrencyCode: String = CurrencyPresentation.defaultCode,
                 defaultTimeZoneIdentifier: String = TimeZonePresentation.defaultIdentifier,
                 useNumberGroupingSeparator: Bool = false) {
         self.keywords = keywords
-        self.terminalKeyword = terminalKeyword
         self.defaultCurrencyCode = defaultCurrencyCode
         self.defaultTimeZoneIdentifier = defaultTimeZoneIdentifier
         self.useNumberGroupingSeparator = useNumberGroupingSeparator
     }
 
-    /// Priority: explicit terminal → calculation → unit / currency / timezone → keyword → search.
+    /// Priority: calculation → unit / currency / timezone → keyword → search.
     public func route(_ raw: String) -> Route {
         route(raw, includeTimeZone: true)
     }
@@ -42,10 +38,6 @@ public struct IntentRouter: Sendable {
     public func route(_ raw: String, includeTimeZone: Bool) -> Route {
         let input = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if input.isEmpty { return .empty }
-        if let command = LauncherInputState.matchTerminal(raw, keyword: terminalKeyword) {
-            let cmd = command.trimmingCharacters(in: .whitespacesAndNewlines)
-            return cmd.isEmpty ? .search(query: input) : .terminal(command: cmd)
-        }
         if let timestamp = UnixTimestampConversion(input) { return .timestamp(timestamp) }
         if let v = Calculator.evaluate(input) { return .calculation(expression: input, value: v) }
         if let c = UnitConverter.convert(input) { return .conversion(c) }
@@ -59,7 +51,7 @@ public struct IntentRouter: Sendable {
     public func includesSearch(_ route: Route) -> Bool {
         switch route {
         case .search: true
-        case .empty, .terminal, .calculation, .timestamp, .conversion, .currency, .timeZone, .keyword: false
+        case .empty, .calculation, .timestamp, .conversion, .currency, .timeZone, .keyword: false
         }
     }
 
@@ -83,9 +75,6 @@ public struct IntentRouter: Sendable {
             return [SearchResult(source: .keyword, target: TargetRef(kind: "url", identifier: url.absoluteString),
                                  title: CoreLocalization.format("%@：%@", CoreLocalization.text(cmd.name), q),
                                  subtitle: url.absoluteString, actions: [.openURL(url)], score: 100)]
-        case .terminal(let cmd):
-            return [SearchResult(source: .terminal, target: TargetRef(kind: "terminal", identifier: cmd),
-                                 title: CoreLocalization.format("运行：%@", String(describing: cmd)), subtitle: CoreLocalization.text("↩ 在终端中运行"), actions: [.runTerminal(command: cmd)], score: 100)]
         case .timeZone(let q):
             let rows = TimeZoneConverter.conversions(q, preferredTarget: defaultTimeZoneIdentifier)
             return rows.map { row in

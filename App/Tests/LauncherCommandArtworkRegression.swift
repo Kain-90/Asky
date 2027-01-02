@@ -17,15 +17,7 @@ enum LauncherCommandArtworkRegression {
         let size = LauncherLayout.searchIconSize
         precondition(mark.isTemplate && mark.size == NSSize(width: size, height: size))
         verifySettingsSidebar()
-        try verifySettingsPageArtwork()
         var kinds = AppModel.searchCommands.map { Kind.searchCommand($0.0) }
-        precondition(Snippet.listGlyph == "news" && ScriptLauncherDomain.listGlyph == "brackets-angle")
-        for glyph in [Snippet.listGlyph, ScriptLauncherDomain.listGlyph] {
-            precondition(MingCute.hasSymbol(glyph) && MingCute.image(glyph).isTemplate)
-        }
-        precondition(Kind.searchCommand("script-history").assetName == "Launcher-script-history")
-        precondition(Kind.searchCommand("script-search").assetName == "Launcher-script-search")
-        precondition(Kind.searchCommand("script-create").assetName == "Launcher-script-create")
         kinds += [.quit, .timeZone]
 
         var names = Set<String>()
@@ -39,33 +31,20 @@ enum LauncherCommandArtworkRegression {
         }
         precondition(names.count == kinds.count)
         precondition(Kind.searchCommand("clipboard").assetName == "Launcher-clipboard")
-        precondition(Kind.searchCommand("colorPicker").assetName == "Launcher-colorPicker")
-        precondition(Kind.searchCommand("colorHistory").assetName == "Launcher-colorHistory")
         for id in ScreenshotCommand.allCommandIDs {
             precondition(Kind.searchCommand(id).assetName == "Launcher-" + id)
         }
-        for command in ContactsCommand.allCases {
-            precondition(Kind.searchCommand(command.rawValue).assetName == "Launcher-" + command.rawValue)
-        }
-        precondition(Kind.searchCommand("snippets").assetName == "Launcher-snippets")
         precondition(Kind.searchCommand("link").assetName == "Launcher-link")
         precondition(Kind.searchCommand("quickLinks").assetName == "Launcher-quickLinks")
         precondition(Kind.searchCommand("quicklink-create").assetName == "Launcher-quicklink-create")
         precondition(MingCute.hasSymbol(Kind.searchCommand("quicklink-create").symbol))
         precondition(QuicklinkIconCatalog.resolve(nil) == "link" && QuicklinkIconCatalog.resolve("unavailable") == "link")
         precondition(QuicklinkIconCatalog.symbols.allSatisfy(MingCute.hasSymbol))
-        precondition(Kind.searchCommand("snippet-create").assetName == "Launcher-snippet-create")
-        precondition(Kind.searchCommand("snippet-manage").assetName == "Launcher-snippet-manage")
         precondition(Kind.searchCommand("plugins").assetName == "Launcher-plugins")
-        for panel in PanelCommand.calculations + PanelCommand.calendarCommands {
+        for panel in PanelCommand.calculations {
             precondition(Kind.searchCommand(panel.id).assetName == "Launcher-\(panel.id)")
         }
-        // Application icons load in the background. Load them first so every comparison draws the same icon.
-        for bundleID in SearchBrowser.allCases.map(\.bundleID) + ["com.apple.shortcuts", "com.apple.Terminal", "com.apple.AddressBook", "com.apple.iCal"] {
-            _ = await ToolService.loadLauncherPresentation(for: .application(bundleID: bundleID))
-        }
         try verifyPluginIcons()
-        verifyPrivateTabSiteIcons()
 
         for scheme in [ColorScheme.light, .dark] {
             verifyLinkRows(scheme)
@@ -73,7 +52,7 @@ enum LauncherCommandArtworkRegression {
             for id in ScreenshotCommand.allCommandIDs {
                 verifyResultIcon(id, scheme)
             }
-            for id in ["bookmark", "tabs", "browserHistory", "colorHistory", "link", "quickLinks", "quicklink-create", "contacts", "contacts-create", "contacts-manage"] {
+            for id in ["link", "quickLinks", "quicklink-create", "files", "applications"] {
                 verifyResultIcon(id, scheme)
             }
             for scale in [1, 2] {
@@ -158,12 +137,8 @@ enum LauncherCommandArtworkRegression {
         let titleX = SettingsMetrics.sidebarContentInset + SettingsMetrics.sidebarIconSize + SettingsMetrics.sidebarIconSpacing
         precondition(titleX == 52 && SettingsMetrics.rowTitleSize == 14)
         precondition(Set(SettingsTab.allCases.map(\.iconAsset)).count == SettingsTab.allCases.count)
-        precondition(SettingsTab.contacts.iconAsset == "SettingsSidebar-contacts" && !SettingsTab.contacts.iconNeedsDarkSurfaceRim)
         precondition(SettingsTab.screenshot.iconAsset == "SettingsSidebar-screenshot" && SettingsTab.screenshot.iconNeedsDarkSurfaceRim)
-        precondition(SettingsTab.scriptCommands.iconAsset == "SettingsSidebar-scriptCommands")
-        precondition(SettingsTab.settingsPages.iconAsset == "SettingsSidebar-settingsPages")
-        precondition(NSImage(named: SettingsTab.scriptCommands.headerIconAsset)?.size == NSSize(width: 48, height: 48))
-        let monochrome: Set<SettingsTab> = [.general, .shortcuts, .permissions, .iCloudSync]
+        let monochrome: Set<SettingsTab> = [.general, .shortcuts, .permissions]
         for tab in SettingsTab.allCases {
             let name = tab.sidebarIconAsset
             guard let asset = NSImage(named: name) else { fatalError("Missing sidebar icon: \(name)") }
@@ -204,64 +179,6 @@ enum LauncherCommandArtworkRegression {
         print("Verified \(SettingsTab.allCases.count) settings sidebar icons and search results at 1x and 2x in both appearances")
     }
 
-    /// Launcher results for "Asky 设置" pages must show each page's own artwork.
-    private static func verifySettingsPageArtwork() throws {
-        let unknown = Kind.settingsPage("missing-page")
-        precondition(unknown.assetName == nil && unknown.symbol == "gearshape")
-        let tabs = [SettingsTab.settingsPages] + SettingsPageCommands.allTabs
-        precondition(!tabs.isEmpty)
-        var rowIcons = Set<Data>()
-        for tab in tabs {
-            let kind = Kind.settingsPage(tab.rawValue)
-            precondition(kind.assetName == tab.headerIconAsset, tab.rawValue)
-            precondition(kind.needsDarkSurfaceRim == tab.iconNeedsDarkSurfaceRim, tab.rawValue)
-            guard let image = kind.assetName.flatMap({ NSImage(named: $0) }) else {
-                fatalError("Missing launcher settings artwork: \(tab.headerIconAsset)")
-            }
-            precondition(!image.isTemplate, tab.headerIconAsset)
-            let result = SearchResult(
-                source: .keyword,
-                target: TargetRef(kind: SettingsPageCommands.resultKind, identifier: tab.rawValue),
-                title: tab.title, subtitle: SettingsPageCommands.groupTitle, actions: [.open]
-            )
-            for scheme in [ColorScheme.light, .dark] {
-                for scale in [1, 2] {
-                    let rendered = NSBitmapImageRep(data: pixels(
-                        LauncherFunctionIcon(kind: kind)
-                            .environment(\.colorScheme, scheme)
-                            .environment(\.displayScale, CGFloat(scale)), scheme, scale
-                    ))!
-                    precondition(rendered.pixelsWide == 24 * scale && rendered.pixelsHigh == 24 * scale)
-                    let mid = 12 * scale
-                    precondition(rendered.colorAt(x: 0, y: mid)!.alphaComponent == 0, "Missing row inset")
-                    precondition(rendered.colorAt(x: mid, y: mid)!.alphaComponent == 1,
-                                 "Empty settings tile: \(tab.rawValue)")
-                    let inset = mid - Int(LauncherIconTile.size) * scale / 2
-                    for x in [inset, rendered.pixelsWide - inset - 1] {
-                        for y in [inset, rendered.pixelsHigh - inset - 1] {
-                            precondition(rendered.colorAt(x: x, y: y)!.alphaComponent < 0.05,
-                                         "Opaque corner in \(tab.headerIconAsset) @\(scale)x at (\(x), \(y))")
-                        }
-                    }
-                }
-            }
-            let row = ResultRow(result: result, selected: false, keyword: nil, category: .command)
-                .frame(width: 300)
-            let bitmap = NSBitmapImageRep(data: pixels(row, .light, 2))!
-            let glyph = bitmap.cgImage!.cropping(to: CGRect(
-                x: Int(LauncherLayout.rowHorizontalPadding * 2),
-                y: Int((LauncherLayout.rowHeight - LauncherLayout.rowIconSize) * 2),
-                width: Int(LauncherLayout.rowIconSize * 2), height: Int(LauncherLayout.rowIconSize * 2)
-            ))!
-            guard let pixels = glyph.dataProvider?.data as Data? else {
-                fatalError("Unable to read settings page row artwork: \(tab.rawValue)")
-            }
-            rowIcons.insert(pixels)
-        }
-        precondition(rowIcons.count == tabs.count, "Settings pages share launcher artwork")
-        print("Verified \(tabs.count) settings page launcher icons at 1x and 2x in both appearances")
-    }
-
     private static func verifyPluginIcons() throws {
         let root = URL(filePath: FileManager.default.currentDirectoryPath)
         let example = root.appending(path: "examples/plugins/bookmarks")
@@ -292,7 +209,7 @@ enum LauncherCommandArtworkRegression {
             }
             let result = SearchResult(source: .keyword, target: .init(kind: "plugin-command", identifier: "bookmarks/main"),
                                       title: command.title, actions: [.open])
-            let row = ResultRow(result: result, selected: false, keyword: nil, pluginIcon: tile, category: .command)
+            let row = ResultRow(result: result, selected: false, keyword: nil, pluginIcon: tile)
                 .frame(width: 300)
             let image = NSBitmapImageRep(data: pixels(row, scheme, 2))!
             for x in 0..<48 {
@@ -310,85 +227,6 @@ enum LauncherCommandArtworkRegression {
             try pixels(strip, scheme, 3).write(to: root.appending(path: "build/" + file))
         }
         print("Verified \(PluginIcon.allCases.count) bundled plugin glyphs, logo, command tile and fallback")
-    }
-
-    private static func verifyPrivateTabSiteIcons() {
-        let safariURL = URL(string: "https://private-safari.example.test/secret")!
-        let safariBrandURL = URL(string: "https://github.com/private/repo")!
-        let diaURL = URL(string: "https://private-dia.example.test/secret")!
-        let chromeURL = URL(string: "https://public-chrome.example.test/page")!
-        let egoURL = URL(string: "https://public-ego.example.test/page")!
-        let safariBookmarkURL = URL(string: "https://safari-bm.example.test/")!
-        let diaBookmarkURL = URL(string: "https://dia-bm.example.test/")!
-
-        let safariTab = SearchResult(source: .chromeTab, target: .init(kind: "chromeTab", identifier: "safari:1:2"),
-                                     title: "Private Safari", subtitle: safariURL.absoluteString, actions: [.switchTo])
-        let safariBrandTab = SearchResult(source: .chromeTab, target: .init(kind: "chromeTab", identifier: "safari:1:3"),
-                                          title: "GitHub", subtitle: safariBrandURL.absoluteString, actions: [.switchTo])
-        let diaTab = SearchResult(source: .chromeTab, target: .init(kind: "chromeTab", identifier: "dia:win-1:tab-2"),
-                                  title: "Private Dia", subtitle: diaURL.absoluteString, actions: [.switchTo])
-        let chromeTab = SearchResult(source: .chromeTab, target: .init(kind: "chromeTab", identifier: "1:4"),
-                                     title: "Public Chrome", subtitle: chromeURL.absoluteString, actions: [.switchTo])
-        let egoTab = SearchResult(source: .chromeTab, target: .init(kind: "chromeTab", identifier: "ego:2:5"),
-                                  title: "Public Ego", subtitle: egoURL.absoluteString, actions: [.switchTo])
-        let safariBookmark = SearchResult(source: .bookmark,
-                                          target: .init(kind: "bookmark.safari", identifier: safariBookmarkURL.absoluteString),
-                                          title: "Safari Bookmark", subtitle: safariBookmarkURL.absoluteString,
-                                          actions: [.openURL(safariBookmarkURL)])
-        let diaBookmark = SearchResult(source: .bookmark,
-                                       target: .init(kind: "bookmark.dia", identifier: diaBookmarkURL.absoluteString),
-                                       title: "Dia Bookmark", subtitle: diaBookmarkURL.absoluteString,
-                                       actions: [.openURL(diaBookmarkURL)])
-
-        let targets = LauncherModel.siteIconPrefetchTargets(
-            for: [safariTab, safariBrandTab, diaTab, chromeTab, egoTab, safariBookmark, diaBookmark]
-        )
-        precondition(targets.urls == [chromeURL, egoURL, safariBookmarkURL, diaBookmarkURL],
-                     "Private-capable browser tabs must never enter site icon prefetch")
-        precondition(targets.byBrowser[.safari] == nil, "Safari has no local favicon database")
-        precondition(targets.byBrowser[.chrome] == [chromeURL])
-        precondition(targets.byBrowser[.ego] == [egoURL])
-        precondition(targets.byBrowser[.dia] == [diaBookmarkURL], "Dia tabs must not query or seed shared favicons")
-
-        precondition(ResultRow.siteIconURL(for: safariTab, category: .browser) == nil)
-        precondition(ResultRow.siteIconURL(for: safariBrandTab, category: .browser) == nil)
-        precondition(ResultRow.siteIconURL(for: diaTab, category: .browser) == nil)
-        precondition(ResultRow.siteIconURL(for: chromeTab, category: .browser) == chromeURL)
-        precondition(ResultRow.siteIconURL(for: egoTab, category: .browser) == egoURL)
-        precondition(ResultRow.siteIconURL(for: safariBookmark, category: .browser) == safariBookmarkURL)
-        precondition(ResultRow.siteIconURL(for: diaBookmark, category: .browser) == diaBookmarkURL)
-        precondition(ResultRow.siteIconURL(for: chromeTab, category: .standard) == nil)
-
-        // Even when an origin favicon is already cached or matches a bundled brand, Safari/Dia tabs draw the generic tab icon.
-        let swatch = pixels(Color.red.frame(width: 20, height: 20), .light, 1)
-        for url in [safariURL, diaURL, chromeURL] {
-            ChatLinkService.shared.seedFavicon(swatch, for: url)
-        }
-        let genericTab = SearchResult(source: .chromeTab, target: .init(kind: "chromeTab", identifier: "1:9"),
-                                      title: "Generic", subtitle: "about:blank", actions: [.switchTo])
-        func iconPixels(for result: SearchResult, scheme: ColorScheme) -> Data {
-            let row = ResultRow(result: result, selected: false, keyword: nil, category: .browser).frame(width: 320)
-            let bitmap = NSBitmapImageRep(data: pixels(row, scheme, 2))!
-            let crop = bitmap.cgImage!.cropping(to: CGRect(
-                x: Int(LauncherLayout.rowHorizontalPadding * 2),
-                y: 0,
-                width: Int(LauncherLayout.rowIconSize * 2),
-                height: bitmap.pixelsHigh
-            ))!
-            return (crop.dataProvider?.data as Data?)!
-        }
-        for scheme in [ColorScheme.light, .dark] {
-            let expected = iconPixels(for: genericTab, scheme: scheme)
-            precondition(iconPixels(for: safariTab, scheme: scheme) == expected,
-                         "Safari tabs must use the generic tab icon")
-            precondition(iconPixels(for: safariBrandTab, scheme: scheme) == expected,
-                         "Safari tabs on bundled brands must still use the generic tab icon")
-            precondition(iconPixels(for: diaTab, scheme: scheme) == expected,
-                         "Dia tabs must use the generic tab icon")
-            precondition(iconPixels(for: chromeTab, scheme: scheme) != expected,
-                         "Non-private Chrome tabs should still display cached site favicons")
-        }
-        print("Verified Safari and Dia tab rows stay off favicon prefetch and render generic tab icons")
     }
 
     private static func verifyQuicklinkTile(_ artwork: Data, reference: Data, scale: Int) {
@@ -413,27 +251,7 @@ enum LauncherCommandArtworkRegression {
 
     // At 2× the 1.5 pt inset on either side of the 21 pt tile is exactly three pixels.
     private static func verifyLinkRows(_ scheme: ColorScheme) {
-        // Both hosts use the same bundled icon. Changing the URL must not change the row.
-        let short = "https://github.com"
         let long = "https://docs.github.com/articles/using-the-api?section=authentication"
-        let sources: [(SearchSource, String)] = [
-            (.browserHistory, "history.chrome"), (.bookmark, "bookmark.chrome"), (.chromeTab, "chromeTab")
-        ]
-        for (source, kind) in sources {
-            func result(_ address: String, title: String = "API reference") -> SearchResult {
-                SearchResult(source: source, target: .init(kind: kind, identifier: "1:2"),
-                             title: title, subtitle: address, actions: [])
-            }
-            for selected in [true, false] {
-                func render(_ address: String) -> Data {
-                    let row = ResultRow(result: result(address), selected: selected, keyword: nil, category: .browser)
-                    return pixels(row.frame(width: 600), scheme, 2)
-                }
-                precondition(render(short) == render(long), "Unexpected address in \(kind)")
-            }
-            precondition(result(long, title: long).launcherRowTitle == "docs.github.com",
-                         "Untitled pages should use the host")
-        }
         for template in [long, "obsidian://open?vault=Notes", "~/Projects"] {
             let link = Quicklink(name: "Project", template: template)
             func render(_ subtitle: String) -> Data {
@@ -456,7 +274,7 @@ enum LauncherCommandArtworkRegression {
                      "Expected consistent Launcher metadata and smaller section headings")
 
         // Filled command tags must paint their interior surface without a bordered keycap outline.
-        for text in ["ss", "newcontact", "note", "cb"] {
+        for text in ["ql", "capture", "calc", "cb"] {
             let tag = NSBitmapImageRep(data: pixels(LauncherCommandTag(text: text), scheme, 2))!
             let label = Text(verbatim: text).font(LauncherTypography.rowTag).fixedSize()
             let labelWidth = NSBitmapImageRep(data: pixels(label, scheme, 2))!.pixelsWide
@@ -486,15 +304,6 @@ enum LauncherCommandArtworkRegression {
         precondition(pixels(ResultRow(result: homeFile, selected: false, keyword: nil).frame(width: 600), scheme, 2)
                      != pixels(ResultRow(result: rootFile, selected: false, keyword: nil).frame(width: 600), scheme, 2),
                      "Expected file row to render parent directory metadata")
-
-        // Search commands show module subtitle and creation commands use semantic accent color.
-        let createContact = SearchResult(source: .keyword, target: .init(kind: "search-command", identifier: ContactsCommand.create.rawValue),
-                                         title: "新建联系人", actions: [])
-        let searchContact = SearchResult(source: .keyword, target: .init(kind: "search-command", identifier: ContactsCommand.search.rawValue),
-                                         title: "新建联系人", actions: [])
-        precondition(pixels(ResultRow(result: createContact, selected: false, keyword: nil, commandTag: "newcontact").frame(width: 600), scheme, 2)
-                     != pixels(ResultRow(result: searchContact, selected: false, keyword: nil, commandTag: "newcontact").frame(width: 600), scheme, 2),
-                     "Expected creation commands to differentiate type label color")
     }
 
     private static func dumpRowPreview(to directory: URL) throws {
@@ -509,21 +318,13 @@ enum LauncherCommandArtworkRegression {
                                      title: "orca", actions: []),
                 selected: false, keyword: nil)),
             ("搜索指令", ResultRow(
-                result: SearchResult(source: .bookmark, target: .init(kind: LauncherModel.bookmarkSearchKind, identifier: "orca"),
-                                     title: "搜索书签", subtitle: "orca", actions: []),
-                selected: false, keyword: nil, commandTag: "bm")),
+                result: SearchResult(source: .keyword, target: .init(kind: "search-command", identifier: "files"),
+                                     title: "搜索文件", actions: []),
+                selected: false, keyword: nil, commandTag: "file")),
             (nil, ResultRow(
-                result: SearchResult(source: .chromeTab, target: .init(kind: "tab-search", identifier: "orca"),
-                                     title: "搜索开启的标签页", subtitle: "orca", actions: []),
-                selected: false, keyword: nil, commandTag: "st")),
-            (nil, ResultRow(
-                result: SearchResult(source: .keyword, target: .init(kind: "search-command", identifier: ContactsCommand.create.rawValue),
-                                     title: "新建联系人", actions: []),
-                selected: false, keyword: nil, commandTag: "newcontact")),
-            (nil, ResultRow(
-                result: SearchResult(source: .keyword, target: .init(kind: "search-command", identifier: SnippetCommand.search.rawValue),
-                                     title: "搜索文本片段", actions: []),
-                selected: false, keyword: nil, commandTag: "sn")),
+                result: SearchResult(source: .keyword, target: .init(kind: "search-command", identifier: "quicklink-create"),
+                                     title: "创建快速链接", actions: []),
+                selected: false, keyword: nil, commandTag: "qlc")),
             ("默认搜索", ResultRow(
                 result: SearchResult(source: .keyword, target: .init(kind: "url", identifier: "https://www.google.com/search?q=orca"),
                                      title: "Google 搜索", actions: []),
@@ -568,7 +369,7 @@ enum LauncherCommandArtworkRegression {
     private static func verifyResultIcon(_ id: String, _ scheme: ColorScheme) {
         let result = SearchResult(source: .keyword, target: .init(kind: "search-command", identifier: id),
                                   title: id, actions: [])
-        let row = ResultRow(result: result, selected: false, keyword: nil, category: .command)
+        let row = ResultRow(result: result, selected: false, keyword: nil)
             .frame(width: 300)
         let image = NSBitmapImageRep(data: pixels(row, scheme, 2))!
         let start = Int(LauncherLayout.rowHorizontalPadding * 2)

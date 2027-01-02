@@ -434,7 +434,6 @@ OVERSIZED_FILE_CEILINGS: dict[str, int] = {
     'App/Sources/AppModel.swift': 1892,
     'App/Sources/ChatFormView.swift': 2053,
     'App/Sources/ChatMarkdownView.swift': 3149,
-    'App/Sources/ChatShareCard.swift': 1567,
     'App/Sources/ClipboardWindow.swift': 2035,
     'App/Sources/ContentPreviewWindow.swift': 1733,
     'App/Sources/LauncherModel.swift': 1883,

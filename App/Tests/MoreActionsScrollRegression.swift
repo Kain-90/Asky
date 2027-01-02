@@ -70,7 +70,7 @@ enum MoreActionsScrollRegression {
             size: choice.placement.menuRect.size, count: items.count,
             index: { choice.keyboardNavigationActive ? choice.highlightedIndex : choice.lastHoveredID ?? -1 },
             move: choice.moveHighlight)
-        let model = LauncherModel(app: app, searchProviders: [], chromeBookmarkAccessAllowed: false)
+        let model = LauncherModel(app: app, searchProviders: [])
         model.results = [SearchResult(source: .keyword, target: TargetRef(kind: "test", identifier: "test"),
             title: "test", actions: [.open] + (0..<12).map { .copy("\($0)") }, score: 1)]
         precondition(model.toggleActionsMenu())
@@ -262,15 +262,15 @@ enum MoreActionsScrollRegression {
             print("SKIP panel wheel routing: synthetic wheel delivery unavailable")
             return
         }
-        let model = LauncherModel(app: app, searchProviders: [], chromeBookmarkAccessAllowed: false)
+        let model = LauncherModel(app: app, searchProviders: [])
         let windows = Set(NSApp.windows)
         let controller = LauncherController(model: model)
         guard let panel = NSApp.windows.first(where: { $0 is LauncherPanel && !windows.contains($0) }) as? LauncherPanel
         else { fatalError("Missing launcher panel") }
         defer { panel.contentView = nil; panel.close(); precondition(!controller.isVisible) }
-        let form = ScriptForm(app: app, direct: false)
-        form.draft.script = String(repeating: "echo ok\n", count: 100)
-        model.activeForm = .script(form)
+        let form = QuicklinkForm(direct: false)
+        form.template = String(repeating: "https://example.org/a/b/c?q={query}&", count: 100)
+        model.activeForm = .quicklink(form)
         let presentation = LauncherPresentationState()
         presentation.isPresented = true
         let host = NSHostingView(rootView: LauncherView(model: model, presentation: presentation))
@@ -329,16 +329,16 @@ enum MoreActionsScrollRegression {
         try await settle()
         guard panel.editingForm, let page = panel.editorDocumentProbe?.enclosingScrollView,
               let editor = form.editor?.enclosingScrollView else { fatalError("Missing pinned editor") }
-        for scroll in [page, editor] {
-            precondition(scroll.documentView!.frame.height > scroll.contentSize.height)
-            scroll.contentView.scroll(to: .zero)
-        }
+        precondition(editor.documentView!.frame.height > editor.contentSize.height)
+        // A short form may fit completely; only the editor is guaranteed to overflow.
+        let pageScrolls = page.documentView!.frame.height > page.contentSize.height + 1
+        for scroll in [page, editor] { scroll.contentView.scroll(to: .zero) }
         model.isAppMenuPresented = true
         try await settle()
         guard let menu = trackingViews(host).first?.enclosingScrollView else { fatalError("Missing app menu") }
         let point = NSPoint(x: model.appMenuFrame.midX, y: model.appMenuFrame.midY)
         precondition(editor.convert(editor.bounds, to: nil).contains(point))
-        try await checkMenu("script app menu", menu, at: point, over: [page, editor])
+        try await checkMenu("form app menu", menu, at: point, over: [page, editor])
         let footer = NSPoint(x: point.x, y: model.appMenuFrame.minY + 16)
         let origins = [page, editor].map { $0.contentView.bounds.origin }
         try await wheel(.line, at: footer, down: true)
@@ -350,7 +350,7 @@ enum MoreActionsScrollRegression {
         precondition(editor.contentView.bounds.minY > 0 && page.contentView.bounds.minY == 0)
         let offset = editor.contentView.bounds.minY
         try await wheel(.pixel, at: NSPoint(x: host.bounds.width - 4, y: point.y), down: true)
-        precondition(page.contentView.bounds.minY > 0 && editor.contentView.bounds.minY == offset)
+        precondition((page.contentView.bounds.minY > 0) == pageScrolls && editor.contentView.bounds.minY == offset)
         print("PASS search footer, editor and page restored after close")
 
         func firstAnchor(_ view: NSView) -> SettingsChoiceAnchorView? {
@@ -358,7 +358,7 @@ enum MoreActionsScrollRegression {
             return view.subviews.lazy.compactMap { firstAnchor($0) }.first
         }
         let picker = SettingsChoicePresenter.shared
-        guard let anchor = firstAnchor(host) else { fatalError("Missing script picker") }
+        guard let anchor = firstAnchor(host) else { fatalError("Missing form picker") }
         for searchable in [true, false] {
             var expanded = false
             picker.present(from: anchor, options: (0..<24).map { SettingsChoiceOption(id: $0, title: "Option \($0)") },
@@ -523,28 +523,12 @@ enum MoreActionsScrollRegression {
     }
 
     static func check(_ app: AppModel, _ count: Int, wheelDelivery: Bool) async throws {
-        let model = LauncherModel(app: app, searchProviders: [], chromeBookmarkAccessAllowed: false)
-        if count == 6 {
-            let script = ScriptCommand(title: "解析网址", script: "echo")
-            try app.scriptStore.upsert(script)
-            app.reloadScriptCommands()
-            model.enterLauncherFilter(.scriptHistory, directly: true)
-            model.scriptHistoryRecords = (0..<8).map { i in
-                ScriptRunRecord(command: script, argument: nil, exitCode: 0, errorMessage: nil,
-                                durationMs: 10, startedAt: Date(), output: "output \(i)")
-            }
-            model.searchScriptHistory()
-        } else {
-            model.results = [SearchResult(source: .keyword, target: TargetRef(kind: "test", identifier: "test"),
-                title: "test", actions: [.open] + (0..<count).map { .copy("\($0)") }, score: 1)]
-        }
+        let model = LauncherModel(app: app, searchProviders: [])
+        model.results = [SearchResult(source: .keyword, target: TargetRef(kind: "test", identifier: "test"),
+            title: "test", actions: [.open] + (0..<count).map { .copy("\($0)") }, score: 1)]
         precondition(model.toggleActionsMenu())
         let actions = model.filteredSecondaryActions
         precondition(actions.count == count, "\(actions.map(\.title))")
-        if count == 6 {
-            precondition(actions.map(\.title) == ["重新运行", "编辑脚本", "复制输出", "删除记录", "清空运行历史", "复制深层链接"])
-            precondition(model.selectedCommandLinkURL?.absoluteString == "asky://command/script-history")
-        }
         let ids = LauncherActionsMenu.rows(actions).map(\.id)
         precondition(ids == LauncherActionsMenu.rows(model.filteredSecondaryActions).map(\.id))
         precondition(Set(LauncherActionsMenu.rows(actions + actions).map(\.id)).count == count * 2)
@@ -577,7 +561,7 @@ enum MoreActionsScrollRegression {
         let viewport = clip.bounds.height
         let total = document.frame.height
         let limit = total - viewport
-        precondition(limit > 0 && (count != 6 || abs(limit - 21) <= 1), "Unexpected scroll range: \(limit)")
+        precondition(limit > 0 && (count != 6 || abs(limit - 12) <= 1), "Unexpected scroll range: \(limit)")
         precondition(scroll.verticalScrollElasticity == .none)
         let trace = Trace(clip)
         defer { NotificationCenter.default.removeObserver(trace) }

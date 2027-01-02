@@ -15,7 +15,6 @@ enum VisualToolsStress {
         AXUIElementSetAttributeValue(AXUIElementCreateApplication(getpid()), "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
         try await screenshots()
         try await desktop(app)
-        try await colorChecks()
         guard !NSApp.isActive, !NSApp.windows.contains(where: \.isVisible) else { throw StressFailure("Visible UI") }
     }
 

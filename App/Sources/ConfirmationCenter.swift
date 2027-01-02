@@ -19,12 +19,7 @@ final class ConfirmationCenter {
     nonisolated init() {}
 
     static func title(for request: ConfirmationRequest) -> String {
-        let titles = [
-            "calendar_create_event": "创建日程",
-            "calendar_update_event": "修改日程",
-            "calendar_delete_event": "删除日程"
-        ]
-        return Self.normalizedTitle(request.title ?? NSLocalizedString(titles[request.tool] ?? "执行这项操作", comment: ""))
+        return Self.normalizedTitle(request.title ?? NSLocalizedString("执行这项操作", comment: ""))
     }
 
     private static func normalizedTitle(_ value: String) -> String {
@@ -71,22 +66,9 @@ final class ConfirmationCenter {
     static func message(for request: ConfirmationRequest, remaining: Int) -> String {
         let preferred = Bundle.main.preferredLocalizations.first ?? "zh-Hans"
         let lowerPreferred = preferred.lowercased()
-        let isTraditionalChinese = lowerPreferred.hasPrefix("zh-hant") || lowerPreferred.hasPrefix("zh_hant")
-            || lowerPreferred.hasPrefix("zh-tw") || lowerPreferred.hasPrefix("zh-hk") || lowerPreferred.hasPrefix("zh-mo")
         let isChinese = lowerPreferred.hasPrefix("zh")
-        let isSimplifiedChinese = isChinese && !isTraditionalChinese
         let isJapanese = lowerPreferred.hasPrefix("ja")
         let usesCJKPunctuation = isChinese || isJapanese
-        let localeIdentifier: String = switch true {
-        case isTraditionalChinese: "zh_Hant"
-        case isChinese: "zh_CN"
-        case isJapanese: "ja"
-        case lowerPreferred.hasPrefix("ko"): "ko"
-        case lowerPreferred.hasPrefix("es"): "es"
-        case lowerPreferred.hasPrefix("fr"): "fr"
-        case lowerPreferred.hasPrefix("pt"): "pt"
-        default: "en"
-        }
         func format(_ key: String, _ values: CVarArg...) -> String {
             String(format: NSLocalizedString(key, comment: "Confirmation description"), arguments: values)
         }
@@ -98,31 +80,9 @@ final class ConfirmationCenter {
             while let last = result.last, "。！？.!?；;".contains(last) { result.removeLast() }
             return result
         }
-        var showsDates = false
-        func date(_ value: String) -> String {
-            let iso = ISO8601DateFormatter()
-            var parsed = iso.date(from: value)
-            if parsed == nil {
-                iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-                parsed = iso.date(from: value)
-            }
-            guard let parsed else { return value }
-            showsDates = true
-            let display = DateFormatter()
-            display.locale = Locale(identifier: localeIdentifier)
-            display.timeZone = .current
-            if usesCJKPunctuation { display.dateFormat = "yyyy年M月d日 HH:mm" }
-            else { display.setLocalizedDateFormatFromTemplate("yMMMd HHmm") }
-            return display.string(from: parsed)
-        }
         func change(_ value: String) -> String {
             let value = text(value)
             guard let separator = value.firstIndex(of: "：") else {
-                if value.hasPrefix("删除 "), value.hasSuffix(" 的这次日程") {
-                    return format("时间为%@", date(String(value.dropFirst(3).dropLast(6))))
-                }
-                let range = value.components(separatedBy: " – ")
-                if request.tool == "calendar_create_event", range.count == 2 { return format("时间为%@至%@", date(range[0]), date(range[1])) }
                 return clause(value)
             }
             let field = String(value[..<separator])
@@ -131,61 +91,15 @@ final class ConfirmationCenter {
             let name = NSLocalizedString(names[field] ?? field, comment: "")
             let fields = ["标题", "内容", "链接", "名称", "开始", "结束", "地点"]
             guard fields.contains(field) else { return clause(value) }
-            if request.tool == "calendar_update_event", let arrow = content.range(of: " → ") {
-                var before = String(content[..<arrow.lowerBound])
-                var after = String(content[arrow.upperBound...])
-                if field == "开始" || field == "结束" {
-                    before = date(before)
-                    after = date(after)
-                }
-                return format("%@将从「%@」改为「%@」", name, before, after)
-            }
             return format("%@为「%@」", name, content)
         }
-        var target = clause(request.target)
-        if request.tool == "calendar_create_event", target.hasPrefix("苹果日历 ·") {
-            target = "苹果日历的" + target.dropFirst("苹果日历 ·".count)
-        }
-        if !isSimplifiedChinese {
-            for (prefix, key) in [("苹果日历的", "日历"), ("日程「", "日程")] {
-                if target.hasPrefix(prefix) {
-                    let suffix = String(target.dropFirst(prefix.count))
-                    let separator = (isJapanese || isTraditionalChinese) ? "" : " "
-                    target = NSLocalizedString(key, comment: "Confirmation target type") + separator + (prefix.hasSuffix("「") ? "「" : "") + suffix
-                    break
-                }
-            }
-        }
-        let operation: String
-        switch request.tool {
-        case "calendar_create_event": operation = format("将在%@中", target)
-        case "calendar_update_event": operation = format("将修改%@，", target)
-        case "calendar_delete_event": operation = format("将删除%@，", target)
-        default: operation = target + (request.changes.isEmpty ? "" : usesCJKPunctuation ? (isJapanese ? "、" : "，") : ", ")
-        }
-        let changes = request.changes.enumerated().map { index, value in
-            if request.tool == "calendar_create_event", index == 0, value.hasPrefix("新建「") {
-                return format("新建日程「%@」", String(value.dropFirst("新建「".count).dropLast()))
-            }
-            return change(value)
-        }.joined(separator: usesCJKPunctuation ? (isJapanese ? "、" : "，") : "; ")
+        let target = clause(request.target)
+        let operation = target + (request.changes.isEmpty ? "" : usesCJKPunctuation ? (isJapanese ? "、" : "，") : ", ")
+        let changes = request.changes.map(change).joined(separator: usesCJKPunctuation ? (isJapanese ? "、" : "，") : "; ")
         var body = clause(operation + changes) + (usesCJKPunctuation ? "。" : ". ")
         if let note = request.note, !note.isEmpty {
-            let notes = ["重复日程：仅修改本次": "此次只修改重复日程中的这一次",
-                         "重复日程：仅删除本次": "此次只删除重复日程中的这一次"]
-            let overlap = note.components(separatedBy: " ")
-            let localizedNote: String
-            if overlap.count == 3, overlap[0] == "与", overlap[2] == "个日程时间重叠", let count = Int(overlap[1]) {
-                localizedNote = format("与 %d 个日程时间重叠", count)
-            } else {
-                localizedNote = NSLocalizedString(notes[note] ?? clause(note), comment: "")
-            }
+            let localizedNote = NSLocalizedString(clause(note), comment: "")
             body += localizedNote + (usesCJKPunctuation ? "。" : ". ")
-        }
-        if showsDates {
-            let zone = TimeZone.current
-            let name = zone.localizedName(for: .generic, locale: Locale(identifier: localeIdentifier)) ?? zone.identifier
-            body += format("以上时间均按%@显示。", name)
         }
         if remaining > 0 {
             if usesCJKPunctuation, !body.isEmpty, !body.hasSuffix("。") { body += "。" }

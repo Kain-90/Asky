@@ -211,16 +211,13 @@ final class LauncherController {
     enum InitialMode {
         case search(query: String?)
         case command(query: String?)
-        case menuSearch
         case launcherFilter(LauncherFilter, query: String?)
-        case scriptRun(UUID)
         case clipboard(query: String?, scope: ClipboardAccess.SearchScope, openedDirectly: Bool)
 
         var usesLauncherInputSource: Bool {
             switch self {
-            case .search, .scriptRun: true
-            case .launcherFilter(let filter, _): filter != .menuItems
-            case .command, .menuSearch, .clipboard: false
+            case .search, .launcherFilter: true
+            case .command, .clipboard: false
             }
         }
     }
@@ -269,7 +266,7 @@ final class LauncherController {
             }
             self.model.closeActionsMenu()
             self.model.closeAppMenu()
-            guard !self.model.requestingContactsAccess, !self.model.isConfirmingQuit, !self.model.isConfirmingAction,
+            guard !self.model.isConfirmingQuit, !self.model.isConfirmingAction,
                   !self.model.isConfirmingPluginCommand,
                   !AppDialogPresenter.shared.isPresenting(in: self.panel) else { return }
             self.hide(preservingState: true)
@@ -278,7 +275,6 @@ final class LauncherController {
             guard let self else { return false }
             if self.presentation.isClipboard { return self.clipboard.typeMenu.isPresented }
             return self.model.typeMenu.isPresented || self.model.tagMenu.isPresented
-                || self.model.calendarBrowser?.filter.isPresented == true
         }
         panel.onActionKey = { [weak self] event in
             guard let self else { return false }
@@ -373,12 +369,12 @@ final class LauncherController {
     var isClipboardActive: Bool { presentation.isPresented && presentation.isClipboard }
 
     private var shouldExpandSearch: Bool {
-        if model.activeForm != nil || model.launcherWindowMode == .expanded || model.isMenuSearch {
+        if model.activeForm != nil || model.launcherWindowMode == .expanded {
             return true
         }
-        let isEmptyRoot = !model.hasScope && model.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && model.terminal == nil
+        let isEmptyRoot = !model.hasScope && model.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         if isEmptyRoot { return false }
-        return !model.results.isEmpty || model.hasScope || model.status != nil || model.terminal != nil
+        return !model.results.isEmpty || model.hasScope || model.status != nil
             || model.calculation != nil || model.unitConversion != nil || model.currencyConversion != nil
             || model.timeZoneConversion != nil
     }
@@ -481,42 +477,6 @@ final class LauncherController {
         present(mode: .clipboard(query: query, scope: scope, openedDirectly: openedDirectly), on: targetScreen)
     }
 
-    func toggleMenuSearch() {
-        if !NSApp.isHidden && isVisible && !presentation.isClipboard && model.isMenuSearch {
-            hide()
-        } else {
-            showMenuSearch()
-        }
-    }
-
-    func showMenuSearch(on targetScreen: NSScreen? = nil) {
-        if isVisible {
-            if presentation.isClipboard {
-                leaveClipboardState()
-            }
-            searchInitializedInSession = true
-            if !model.isMenuSearch {
-                model.enterMenuSearch(directly: true)
-            }
-            presentation.hasExpanded = true
-            snapHeight(to: availableShellHeight)
-            focusActiveField(moveCaretToEnd: true)
-            panel.makeKeyAndOrderFront(nil)
-            return
-        }
-        present(mode: .menuSearch, on: targetScreen)
-    }
-
-    func openScriptRunHistory(selecting recordID: UUID) {
-        if isVisible {
-            if presentation.isClipboard { leaveClipboardState() }
-            model.openScriptRunHistory(selecting: recordID)
-            showLauncherFilter(.scriptHistory)
-        } else {
-            present(mode: .scriptRun(recordID))
-        }
-    }
-
     func toggleLauncherFilter(_ filter: LauncherFilter) {
         if !NSApp.isHidden && isVisible && !presentation.isClipboard && model.filter == filter {
             hide()
@@ -534,11 +494,6 @@ final class LauncherController {
             if model.filter != filter {
                 model.enterLauncherFilter(filter, directly: true, query: query ?? "")
             } else if let query {
-                // Keep the live snapshot when a new link replaces a ⌘H parent or HUD selection.
-                if filter == .scriptHistory {
-                    model.scriptHistoryReturn = nil
-                    model.scriptHistoryTarget = nil
-                }
                 model.setFilter(filter, query: query)
                 model.filterOpenedDirectly = true
             }
@@ -604,7 +559,7 @@ final class LauncherController {
                 openedDirectly: openedDirectly
             )
         }
-        model.suspendActions()
+        model.isPresented = false
         presentation.isClipboard = true
         panel.showingClipboard = true
         panel.title = NSLocalizedString("剪贴板历史", comment: "")
@@ -703,14 +658,8 @@ final class LauncherController {
         return true
     }
 
-    func show(on targetScreen: NSScreen? = nil, menuSearch: Bool = false, initialQuery: String? = nil) {
-        let mode: InitialMode
-        if menuSearch {
-            mode = .menuSearch
-        } else {
-            mode = .search(query: initialQuery)
-        }
-        present(mode: mode, on: targetScreen)
+    func show(on targetScreen: NSScreen? = nil, initialQuery: String? = nil) {
+        present(mode: .search(query: initialQuery), on: targetScreen)
     }
 
     private func present(mode: InitialMode, on targetScreen: NSScreen? = nil) {
@@ -747,8 +696,7 @@ final class LauncherController {
         }
         let capturedPasteTarget = ClipboardPasteTarget.capture()
         sessionPasteTarget = capturedPasteTarget
-        model.capturePasteTarget(capturedPasteTarget)
-        model.recordBehindLauncherTarget(externalPID: ToolService.frontmostExternalApplicationPID())
+        model.pasteTarget = capturedPasteTarget
 
         let screen = targetScreen ?? NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
         if let f = screen?.visibleFrame {
@@ -787,20 +735,6 @@ final class LauncherController {
             searchInitializedInSession = true
             clipboardInitializedInSession = false
             pendingSearchInitialQuery = initialQuery
-        case .menuSearch:
-            startsInClipboard = false
-            resumedSearchSession = false
-            startsExpanded = true
-            model.enterMenuSearch(directly: true)
-            searchInitializedInSession = true
-            clipboardInitializedInSession = false
-        case .scriptRun(let recordID):
-            startsInClipboard = false
-            resumedSearchSession = false
-            startsExpanded = true
-            model.openScriptRunHistory(selecting: recordID)
-            searchInitializedInSession = true
-            clipboardInitializedInSession = false
         case .launcherFilter(let filter, let initialQuery):
             startsInClipboard = false
             resumedSearchSession = false
@@ -913,18 +847,6 @@ final class LauncherController {
         panel.displayIfNeeded()
         LauncherPresentationTrace.record("layout-ready", panel: panel)
         panel.makeKeyAndOrderFront(nil)
-        if panel.isVisible {
-            let usage = UsageStore(model.app.store.db)
-            let opened = Date()
-            Task.detached(priority: .utility) {
-                do {
-                    try usage.recordLauncherOpen(at: opened)
-                    NotificationCenter.default.post(name: .usageDidChange, object: nil)
-                } catch {
-                    NSLog("Failed to record Launcher usage: %@", String(describing: error))
-                }
-            }
-        }
         applyInputSourceIfFocused()
         if resumedSearchSession, !panel.editingForm {
             focusActiveField(moveCaretToEnd: true)
@@ -963,7 +885,7 @@ final class LauncherController {
         }
         outsideClickDismissal.show(contains: { [weak self] point in
             guard let self else { return false }
-            if self.panel.selectingPath || self.panel.attachedSheet != nil || self.model.requestingContactsAccess || self.model.isConfirmingQuit || self.model.isConfirmingAction || self.model.isConfirmingPluginCommand
+            if self.panel.selectingPath || self.panel.attachedSheet != nil || self.model.isConfirmingQuit || self.model.isConfirmingAction || self.model.isConfirmingPluginCommand
                 || self.clipboard.isConfirmingClearAllDialog
                 || AppDialogPresenter.shared.isPresenting(in: self.panel) { return true }
             if ContentPreviewWindow.quick.contains(point, from: self.panel) { return true }

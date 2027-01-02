@@ -36,14 +36,6 @@ for language in languages:
                 errors.append(f"{path.relative_to(root)}: trailing ellipsis in display text for {key!r}")
         catalogs[language][path.stem] = dict(pairs)
 
-    labels = catalogs[language]["Localizable"]
-    for table, heading, row in [
-        ("Localizable", "iCloud 同步", "启用 iCloud 同步"),
-        ("Localizable", "终端指令", "触发指令"),
-    ]:
-        if catalogs[language][table].get(heading) == labels.get(row):
-            errors.append(f"{language}: repeated Settings heading and first row for {heading!r}")
-
 base_tables = catalogs["zh-Hans"].keys()
 for language in languages:
     if catalogs[language].keys() != base_tables:

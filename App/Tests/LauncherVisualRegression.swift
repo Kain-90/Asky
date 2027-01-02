@@ -8,18 +8,17 @@ import Router
 import SwiftUI
 import Theme
 
-/// Reuse the signed build's views and the script browser's unordered 2x renderer.
-extension ScriptCommandsRegression {
+/// Reuse the signed build's views and the host's unordered 2x renderer.
+extension LauncherSurfacesRegression {
     static func launcherVisuals(_ app: AppModel) async throws {
         let output = URL(filePath: ProcessInfo.processInfo.environment["ASKY_SCRIPT_IMAGES"]!)
         let font = AnswerPairView.valueFont
         let url = CTFontCopyAttribute(font, kCTFontURLAttribute) as? URL
         precondition(font.fontName == "DINish-Bold" && font.pointSize == 36)
-        precondition(url?.lastPathComponent == "DINish-Bold.ttf" && UsageNumbers.countFont.pointSize == 42)
+        precondition(url?.lastPathComponent == "DINish-Bold.ttf")
         for icon in ["magnifyingglass", "arrow.right"] {
             precondition(MingCute.hasSymbol(icon) && MingCute.image(icon).isTemplate)
         }
-        app.preferences.snippetsEnabled = true
         app.preferences.useNumberGroupingSeparator = false
         var cards: [NSBitmapImageRep] = []
         var browsers: [NSBitmapImageRep] = []
@@ -40,20 +39,18 @@ extension ScriptCommandsRegression {
 
     private static func illustrationGallery(_ scheme: ColorScheme) async throws -> NSBitmapImageRep {
         let samples: [(LauncherIllustration.Symbol, String)] = [
-            (.search, L10n.text("无匹配结果")), (.scripts, L10n.text("暂无快捷脚本")),
-            (.scriptHistory, L10n.text("暂无脚本运行历史")), (.snippets, L10n.text("暂无文本片段", table: .launcher)),
+            (.search, L10n.text("无匹配结果")),
             (.quicklinks, L10n.text("暂无快速链接", table: .launcher)), (.clipboard, L10n.text("暂无剪贴板历史")),
-            (.calendar, L10n.text("暂无日程")),
             (.plugin, L10n.text("尚未安装插件", table: .plugins))
         ]
         precondition(samples.map { $0.0 } == LauncherIllustration.Symbol.allCases)
         let gallery = Grid(horizontalSpacing: 0, verticalSpacing: 0) {
-            ForEach(0..<3) { row in
+            ForEach(0..<2) { row in
                 GridRow {
-                    ForEach(0..<3) { column in
+                    ForEach(0..<2) { column in
                         Group {
-                            if row * 3 + column < samples.count {
-                                let sample = samples[row * 3 + column]
+                            if row * 2 + column < samples.count {
+                                let sample = samples[row * 2 + column]
                                 SearchEmptyState(title: sample.1, symbol: sample.0)
                             } else { Color.clear }
                         }.frame(width: 192, height: 160)
@@ -62,7 +59,7 @@ extension ScriptCommandsRegression {
             }
         }.padding(16)
         let image = try await render(gallery, scheme)
-        precondition(image.pixelsWide == 1216 && image.pixelsHigh == 1024)
+        precondition(image.pixelsWide == 832 && image.pixelsHigh == 704)
         // The short layout must keep the label centered and discard the entire illustration.
         let compact = try await render(SearchEmptyState(title: samples[0].1).frame(width: 192, height: 72), scheme)
         func hasContent(_ range: Range<Int>) -> Bool {
@@ -74,7 +71,7 @@ extension ScriptCommandsRegression {
             }
         }
         precondition(!hasContent(0..<48) && hasContent(48..<96) && !hasContent(96..<144))
-        print("PASS", scheme, "nine illustrations and compact title")
+        print("PASS", scheme, "all illustrations and compact title")
         return image
     }
 
@@ -95,7 +92,7 @@ extension ScriptCommandsRegression {
         var models: [LauncherModel] = []
         for (query, result) in [("(128+32)*24", "3840"), ("2.5 km in m", "2500"),
                                 ("1798444800000", local), ("1798444800", local), (local, "1798444800")] {
-            let model = LauncherModel(app: app, searchProviders: [], chromeBookmarkAccessAllowed: false,
+            let model = LauncherModel(app: app, searchProviders: [],
                                       resultCopier: { copied.append($0); return true })
             model.query = query
             precondition(model.hasAnswerCard && model.selection == 0 && model.secondaryActions.count == 2)
@@ -105,7 +102,7 @@ extension ScriptCommandsRegression {
             models.append(model)
         }
         precondition(copied.count == models.count)
-        let probe = LauncherModel(app: app, searchProviders: [], chromeBookmarkAccessAllowed: false)
+        let probe = LauncherModel(app: app, searchProviders: [])
         for raw in ["1234", "123456", "1234567", "12345678", "946684800", "13800138000", "1798444800+1"] {
             probe.query = raw
             precondition(probe.timestampConversion == nil)
@@ -122,23 +119,16 @@ extension ScriptCommandsRegression {
     }
 
     private static func createChecks(_ app: AppModel) throws {
-        for (command, filter, query) in [("scr", LauncherFilter.scriptSearch, "Daily Report"),
-                                         ("sn", .snippets, "Release notes"), ("ql", .quickLinks, "Team page"),
+        for (command, filter, query) in [("ql", LauncherFilter.quickLinks, "Team page"),
                                          ("ql", .quickLinks, "https://example.com/Docs?q=Ab"),
                                          ("ql", .quickLinks, "HTTP://example.org/Foo")] {
-            let model = LauncherModel(app: app, searchProviders: [], chromeBookmarkAccessAllowed: false)
+            let model = LauncherModel(app: app, searchProviders: [])
             model.onHide = { preconditionFailure("Browser dismissed") }
             model.inputText = command + " "
             precondition(model.filter == filter && model.emptyCreationQuery == nil)
-            if filter == .scriptSearch {
-                precondition(ScriptCommandBrowser(model: model).emptyTitle == L10n.text("暂无快捷脚本"))
-            }
             model.inputText = "  " + query + "  "
             let input = model.inputText
             precondition(model.results.isEmpty && model.emptyCreationQuery == query)
-            if filter == .scriptSearch {
-                precondition(ScriptCommandBrowser(model: model).emptyTitle == L10n.text("无匹配结果"))
-            }
             model.isSearching = true
             precondition(model.emptyCreationAction == nil)
             model.submit()
@@ -149,14 +139,6 @@ extension ScriptCommandsRegression {
                 if save { model.performLauncherAction(model.primaryLauncherAction!) }
                 else { precondition(model.handleActionKey(key(kVK_Return))) }
                 switch model.activeForm {
-                case .script(let form):
-                    precondition(!form.direct && form.draft.title == query && filter == .scriptSearch)
-                    precondition(form.alias.isEmpty)
-                    if save { form.draft.script = "echo OK" }
-                case .snippet(let form):
-                    precondition(!form.direct && form.draft.name == query && filter == .snippets)
-                    precondition(form.draft.keyword.isEmpty)
-                    if save { form.draft.content = "Snippet" }
                 case .quicklink(let form):
                     precondition(!form.direct && form.isNew && filter == .quickLinks)
                     precondition(form.keyword.isEmpty)
@@ -177,9 +159,9 @@ extension ScriptCommandsRegression {
 
     private static func emptyBrowsers(_ app: AppModel, _ scheme: ColorScheme) async throws -> NSBitmapImageRep {
         let width = LauncherLayout.toolbarWidth
-        let models = [LauncherFilter.scriptSearch, .snippets, .quickLinks].map { filter in
-            let model = LauncherModel(app: app, searchProviders: [], chromeBookmarkAccessAllowed: false)
-            model.setFilter(filter, query: filter == .scriptSearch ? "每日简报" : filter == .snippets ? "邮件签名" : "https://example.com/docs")
+        let models = ["每日简报", "https://example.com/docs"].map { query in
+            let model = LauncherModel(app: app, searchProviders: [])
+            model.setFilter(.quickLinks, query: query)
             precondition(model.emptyCreationAction != nil)
             return model
         }

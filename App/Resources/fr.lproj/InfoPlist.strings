@@ -1,3 +1,1 @@
-"NSCalendarsFullAccessUsageDescription" = "Asky lit ou crée des événements de calendrier et vérifie les conflits uniquement lorsque vous le demandez explicitement.";
-"NSContactsUsageDescription" = "Asky recherche des contacts sur ce Mac et identifie les contacts pour les tâches que vous lancez.";
-"NSAppleEventsUsageDescription" = "Asky liste et bascule les onglets du navigateur.";
+"NSAppleEventsUsageDescription" = "Asky ouvre la fenêtre Lire les informations des fichiers dans le Finder.";

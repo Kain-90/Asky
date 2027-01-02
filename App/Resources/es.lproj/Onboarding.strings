@@ -1,6 +1,5 @@
 "预览欢迎引导" = "Vista previa de la guía de bienvenida";
 "欢迎使用 Asky" = "Te damos la bienvenida a Asky";
-"从备份导入" = "Importar una copia de seguridad";
 "开始设置" = "Empezar";
 "上一步" = "Atrás";
 "设置呼出快捷键" = "Configura el atajo del lanzador";
@@ -8,7 +7,7 @@
 "如要使用 ⌘ Space，请先在系统设置中停用 Spotlight 快捷键" = "Para usar ⌘ Space, desactiva el atajo de Spotlight en Ajustes del Sistema";
 "设置系统权限" = "Configurar permisos del sistema";
 "按需授权，也可以稍后在设置中开启" = "Concede los permisos que necesites ahora o más tarde en Ajustes";
-"自动粘贴、窗口分屏与搜索、片段展开和快速替换" = "Pegado automático, organización y búsqueda de ventanas, expansión y sustitución de texto";
+"自动粘贴，以及长截图时自动滚动" = "Pegar automáticamente y desplazarse por ti en capturas largas";
 "索引桌面、文稿和下载文件夹，方便本地搜索" = "Indexar Escritorio, Documentos y Descargas para la búsqueda local";
 "准备就绪" = "Todo listo";
 "现在按下 %@，试试快速搜索" = "Pulsa %@ para probar la búsqueda rápida";

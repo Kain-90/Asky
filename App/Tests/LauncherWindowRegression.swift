@@ -7,7 +7,6 @@ import Carbon.HIToolbox
 import Contracts
 import Search
 import LocalStore
-import Adapters
 import ToolService
 
 private struct WindowSearchProvider: SearchProvider {
@@ -53,11 +52,9 @@ enum LauncherWindowRegression {
         let lifecycleOnly = CommandLine.arguments.contains("--lifecycle-offscreen")
         let popToRootOnly = CommandLine.arguments.contains("--pop-to-root")
         let selectionOnly = CommandLine.arguments.contains("--stale-selection")
-        let historyOnly = CommandLine.arguments.contains("--browser-history")
-        let offscreenBookmarks = CommandLine.arguments.contains("--bookmarks") && CommandLine.arguments.contains("--offscreen")
         let offscreenPreview = CommandLine.arguments.contains("--file-preview") && CommandLine.arguments.contains("--offscreen")
         let offscreen = offscreenPreview || actionsLayoutOnly || secondaryActionsOnly || unifiedClipboardOnly || searchEdgeOnly
-            || lifecycleOnly || popToRootOnly || selectionOnly || offscreenBookmarks || historyOnly
+            || lifecycleOnly || popToRootOnly || selectionOnly
         application.setActivationPolicy(offscreen ? .prohibited : .accessory)
         Task { @MainActor in
             do {
@@ -75,7 +72,6 @@ enum LauncherWindowRegression {
                         try await checkActionsLayout()
                     } else if secondaryActionsOnly {
                         try await checkSecondaryActions()
-                        try await checkContactForm()
                     } else if searchEdgeOnly {
                         try await checkSearchEdge(appearance)
                     } else if unifiedClipboardOnly {
@@ -106,10 +102,6 @@ enum LauncherWindowRegression {
                         try await checkFilePreview()
                     } else if CommandLine.arguments.contains("--compact-results") {
                         try await checkCompactResults()
-                    } else if historyOnly {
-                        try await checkBrowserHistory()
-                    } else if CommandLine.arguments.contains("--bookmarks") {
-                        try await checkBookmarks(offscreen: offscreenBookmarks)
                     } else if selectionOnly {
                         try await checkStaleSelection()
                     } else if CommandLine.arguments.contains("--accessories-preview") {
@@ -147,9 +139,7 @@ enum LauncherWindowRegression {
         typealias Mode = LauncherController.InitialMode
         precondition(Mode.search(query: nil).usesLauncherInputSource)
         precondition(Mode.launcherFilter(.files, query: "notes").usesLauncherInputSource)
-        precondition(Mode.launcherFilter(.contacts, query: nil).usesLauncherInputSource)
-        for mode in [Mode.command(query: ""), .menuSearch,
-                     .launcherFilter(.menuItems, query: nil),
+        for mode in [Mode.command(query: ""),
                      .clipboard(query: nil, scope: .all, openedDirectly: true)] {
             precondition(!mode.usesLauncherInputSource)
         }
@@ -740,21 +730,12 @@ enum LauncherWindowRegression {
                                       title: "Removed alias", actions: [.open, .revealInFinder], score: 1)]
         try require(!model.copySelectedPath() && !model.revealSelectionInFinder(), "reject revoked aliases")
         let before = model.inputRevision
-        model.chromeConfigurationChanged()
-        try require(model.inputRevision == before, "provider notifications must not restart hidden search")
         model.prepareForPresentation()
         try require(model.inputRevision > before, "presenting must pick up deferred changes")
-        model.menuAccessibilityChecker = { false }
-        model.enterMenuSearch(directly: true)
+        model.enterLauncherFilter(.quickLinks, directly: true)
         try require(model.isPresented, "a scope change must keep a presented launcher active")
         let actionRevision = model.inputRevision
-        let chrome = Task<Void, Never> {}
-        let terminal = Task<Void, Never> {}
-        model.chromeSwitchTask = chrome
-        model.terminalTask = terminal
         model.reset()
-        try require(chrome.isCancelled && terminal.isCancelled,
-                    "reset must cancel pending actions")
         try require(!model.isCurrentAction(actionRevision), "reset must invalidate action revisions")
 
         weak var released: SurfaceSpring?
@@ -1334,75 +1315,9 @@ enum LauncherWindowRegression {
         for brand in CommandIcon.Brand.allCases {
             try check(.asset(brand.asset), brand.asset)
         }
-        try check(.command(.tabs), "tabs")
-        try check(.command(.settingsPageFallback), "command without artwork")
-        try check(.command(.bookmark), "bookmark", row: SearchResult(
-            source: .keyword, target: TargetRef(kind: "search-command", identifier: "bookmark"),
-            title: "搜索书签", actions: [.open]))
-    }
-
-    private static func checkContactForm() async throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: "Asky-contact-form-\(UUID())")
-        defer { try? FileManager.default.removeItem(at: root) }
-        let app = try AppModel(root: root)
-        let model = LauncherModel(app: app, searchProviders: [], chromeBookmarkAccessAllowed: false)
-        var hides = 0
-        model.onHide = { hides += 1 }
-        model.contactsPermission = { .denied }
-        model.saveContact = { _, _ in preconditionFailure("Denied access must never write a contact") }
-        func key(_ code: Int, _ modifiers: NSEvent.ModifierFlags = []) -> NSEvent {
-            NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0,
-                            windowNumber: 0, context: nil, characters: "", charactersIgnoringModifiers: "",
-                            isARepeat: false, keyCode: UInt16(code))!
-        }
-        let create = model.matchSearchCommands(for: "newcontact", pinyinQuery: nil).first!
-        model.executeSearchCommand(create)
-        guard case .contact(let form) = model.activeForm else { preconditionFailure("Expected launcher contact editor") }
-        try require(!form.direct && !form.canSave && form.input.phones.count == 1 && form.input.emails.count == 1,
-                    "Contact editor from launcher must start blank and return to launcher")
-        form.input.familyName = " \n "
-        form.input.jobTitle = "Designer"
-        form.input.phones[0].value = "123"
-        try require(!form.canSave, "Phone and job alone cannot identify a contact")
-        form.input.nickname = "Alex"
-        try require(form.canSave && model.activeForm?.handle(key(kVK_Return, .command), model: model) == true,
-                    "Command Return should submit a named contact")
-        for _ in 0..<100 where form.isSaving { try await Task.sleep(for: .milliseconds(10)) }
-        try require(form.needsAccess && form.error != nil, "Missing permission feedback")
-        try require(model.activeForm?.handle(key(kVK_Escape), model: model) == true && model.activeForm == nil && hides == 0,
-                    "Escape from launcher creation form should return to launcher")
-        for keyword in ["qlc", "caln", "snc"] {
-            let command = model.matchSearchCommands(for: keyword, pinyinQuery: nil).first!
-            model.executeSearchCommand(command)
-            try require(model.activeForm != nil, "Expected launcher form for \(keyword)")
-            try require(model.activeForm?.handle(key(kVK_Escape), model: model) == true && model.activeForm == nil && hides == 0,
-                        "Escape from \(keyword) should return to launcher")
-        }
-        model.createContact(direct: true)
-        try require(model.activeForm?.handle(key(kVK_Escape), model: model) == true && model.activeForm == nil && hides == 1,
-                    "Escape should close a direct contact editor")
-        model.contactsPermission = { .authorized }
-        model.setFilter(.contacts, query: "")
-        try require(model.handleActionKey(key(kVK_ANSI_N, .command)), "Missing scoped create shortcut")
-        guard case .contact(let scoped) = model.activeForm else { preconditionFailure("Expected scoped contact editor") }
-        model.contactsPermission = { .notDetermined }
-        model.requestContactsPermission = { [weak model] in
-            model?.contactsPermission = { .authorized }
-            return .authorized
-        }
-        model.saveContact = { _, input in precondition(input.organizationName == "Example") }
-        scoped.input.organizationName = "Example"
-        scoped.submit(model)
-        for _ in 0..<100 where scoped.isSaving { try await Task.sleep(for: .milliseconds(10)) }
-        try require(model.activeForm == nil && model.filter == .contacts && hides == 1 &&
-                    model.toast?.message == L10n.text("已添加联系人"), "Scoped save must return to contacts")
-        model.setFilter(.all, query: "")
-        let manage = model.matchSearchCommands(for: "contacts", pinyinQuery: nil).first!
-        model.results = [manage]
-        try require(model.secondaryActions.contains { $0.actionIcon == .application(bundleID: "com.apple.AddressBook") },
-                    "Manage Contacts must offer the system app")
-        model.executeSearchCommand(manage)
-        try require(app.settingsRouter.selectedTab == .contacts && hides == 2, "Manage Contacts must open Settings")
+        try check(.command(.quickLinks), "quicklinks", row: SearchResult(
+            source: .keyword, target: TargetRef(kind: "search-command", identifier: "quickLinks"),
+            title: "搜索快速链接", actions: [.open]))
     }
 
     private static func checkSecondaryActions() async throws {
@@ -1411,27 +1326,21 @@ enum LauncherWindowRegression {
         let app = try AppModel(root: root)
         let model = LauncherModel(app: app, searchProviders: [])
         model.results = [
-            SearchResult(source: .bookmark, target: TargetRef(kind: LauncherModel.bookmarkSearchKind, identifier: "orca"),
-                         title: "搜索书签", actions: [.open], score: 1),
+            SearchResult(source: .keyword, target: TargetRef(kind: "search-command", identifier: "quickLinks"),
+                         title: "搜索快速链接", actions: [.open], score: 1),
             SearchResult(source: .calculator, target: TargetRef(kind: "calculator-history", identifier: "1"),
                          title: "1+1 = 2", actions: [.open], score: 1),
         ]
         guard case .menu = model.secondaryActionPresentation,
               let action = model.secondaryActions.first, case .copyCommandLink(let url) = action.kind else {
             throw NSError(domain: "LauncherWindowRegression", code: 1,
-                          userInfo: [NSLocalizedDescriptionKey: "Bookmark search must expose Copy Deep Link in More"])
+                          userInfo: [NSLocalizedDescriptionKey: "Search commands must expose Copy Deep Link in More"])
         }
         try require(url == model.commandLink(for: model.results[0])?.url &&
                     action.shortcut == app.preferences.shortcut(.copyCommandLink).label,
                     "Menu action must preserve the selected command URL and shortcut")
-        try require(action.actionIcon == .glyph("copy") && SnippetOperation.copy.action.actionIcon == action.actionIcon,
-                    "Copy Deep Link and Copy Expanded Text must share the copy icon")
-        try require(SnippetOperation.edit.action.actionIcon == .glyph("edit-3") &&
-                    MingCute.assets["edit-3"] == "MingCute-edit_3", "Edit Snippet must use the MingCute edit-3 glyph")
-        let create = SnippetOperation.create.action
-        try require(create.actionIcon == .command(.snippetCreate) &&
-                    LauncherActionsMenu.icon(for: create) == .glyph("add-circle-dash"),
-                    "New Snippet must keep command artwork in the footer and use the add glyph in More")
+        try require(action.actionIcon == .glyph("copy"), "Copy Deep Link must use the copy icon")
+        try require(MingCute.assets["edit-3"] == "MingCute-edit_3", "Edit must use the MingCute edit-3 glyph")
         let finder = LauncherAction(action: .revealInFinder, source: .file)
         try require(LauncherActionsMenu.icon(for: finder) == .application(bundleID: "com.apple.finder"),
                     "Reveal in Finder must keep the target application logo in More")
@@ -1487,7 +1396,7 @@ enum LauncherWindowRegression {
                     "Unconfigured actions must share the settings icon")
         let path = model.results[model.selection].target.identifier
         app.preferences.aliases = [LauncherAlias(alias: "notes", kind: "app", target: path)]
-        app.preferences.setApplicationHotKey(SnippetOperation.edit.shortcut, forPath: path)
+        app.preferences.setApplicationHotKey(.init(code: 14, modifiers: 256, label: "⌘ E"), forPath: path)
         let actions = model.secondaryActions
         try require(actions.first { $0.title == "编辑应用别名" }?.actionIcon == .glyph("edit-3") &&
                     actions.first { $0.title == "编辑全局快捷键" }?.actionIcon == .glyph("edit-3"),
@@ -1904,287 +1813,6 @@ enum LauncherWindowRegression {
         print("compact results: PDF/folder types and mixed native rows rendered")
     }
 
-    private static func checkBrowserHistory() async throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: "Asky-history-\(UUID())")
-        defer { try? FileManager.default.removeItem(at: root) }
-        let app = try AppModel(root: root)
-        let folder = root.appending(path: "Fixture")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let database = folder.appending(path: "History.db")
-        var db: OpaquePointer?
-        try require(sqlite3_open(database.path, &db) == SQLITE_OK, "Create history fixture")
-        let rc = sqlite3_exec(db, """
-            CREATE TABLE history_items(id INTEGER PRIMARY KEY, url TEXT);
-            CREATE TABLE history_visits(history_item, title, visit_time);
-            INSERT INTO history_items VALUES (1, 'https://fixture.invalid/page');
-            INSERT INTO history_visits VALUES (1, 'Fixture page', \(Date.now.timeIntervalSinceReferenceDate));
-            """, nil, nil, nil)
-        sqlite3_close(db)
-        try require(rc == SQLITE_OK, "Write synthetic visit")
-        app.browserSearch.enabled = [.safari]
-        app.browserSearch.historyFolders[.safari] = try folder.bookmarkData(
-            options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess], includingResourceValuesForKeys: nil, relativeTo: nil)
-        let snapshot = app.browserSearch
-        let provider = BrowserHistoryProvider(load: {
-            var settings = snapshot
-            settings.historyEnabled = [.safari]
-            return try settings.history(chromeAccess: nil)
-        })
-        var opened: [URL] = []
-        var targeted: [(URL, URL)] = []
-        let application = URL(filePath: "/Applications/Fixture.app")
-        var copied: [String] = []
-        let model = LauncherModel(app: app, searchProviders: [provider],
-            transientCopier: { copied.append($0); return true },
-            resultCopier: { _ in preconditionFailure("History copy must be transient") },
-            urlOpener: { opened.append($0); return true },
-            resolveWebBrowser: { $0 == "fixture" ? application : nil },
-            quicklinkTargetOpener: { targeted.append(($0, $1)) })
-        app.onChromeConfigurationChange = { [weak model] in model?.chromeConfigurationChanged() }
-        model.prepareForPresentation()
-        try require(AppModel.searchCommands.filter { $0.2 == "hy" }.map { $0.0 } == ["browserHistory"] &&
-                    !KeywordCommand.builtIn.contains { $0.keyword == "hy" }, "Unique history keyword")
-        try require(BuiltInSearchFeature.browserSearch.commandIDs.contains("browserHistory") &&
-                    PanelCommand.standalone.contains { $0.id == "browserHistory" }, "History in both settings lists")
-        model.query = "hy fixture"
-        try require(!model.isBrowserHistoryScope && !model.canSearchBrowserHistory, "History must default to off")
-        app.browserSearch.historyEnabled = [.safari]
-        model.query = "hy"
-        try require(!model.results.contains { $0.target.identifier == "browserHistory" }, "No command before authorization")
-        await app.refreshBrowserHistoryAccess()
-        try require(model.canSearchBrowserHistory, "A readable synthetic folder enables the command")
-        for query in ["fixture", "hy", "搜索浏览器历史记录"] {
-            model.query = query
-            try await Task.sleep(for: .milliseconds(130))
-            try require(!model.results.contains { $0.source == .browserHistory }, "History escaped its scope")
-            if query != "fixture" {
-                try require(model.results.contains { $0.target.identifier == "browserHistory" }, "Missing command")
-            }
-        }
-        guard let command = model.results.first(where: { $0.target.identifier == "browserHistory" }) else {
-            throw CocoaError(.coderValueNotFound)
-        }
-        model.execute(command, action: .open)
-        try await Task.sleep(for: .milliseconds(200))
-        try require(model.isBrowserHistoryScope && model.results.count == 1, "Command must show recent visits")
-        try require(model.showsBackButton && !model.showsScopeIcon, "History must show only the back button")
-        let presentation = LauncherPresentationState()
-        presentation.isPresented = true
-        presentation.hasExpanded = true
-        let panel = LauncherPanel()
-        panel.setContentSize(NSSize(width: LauncherLayout.toolbarWidth, height: LauncherLayout.expandedHeight))
-        var searchField: NSTextField?
-        let view = NSHostingView(rootView: LauncherView(model: model, presentation: presentation,
-                                                       onSearchFieldCreated: { searchField = $0 }))
-        panel.contentView = view
-        view.layoutSubtreeIfNeeded()
-        guard let field = searchField else { throw CocoaError(.coderValueNotFound) }
-        let textX = field.convert(field.bounds, to: nil).minX + field.alignmentRectInsets.left
-        let titleX = LauncherLayout.listHorizontalPadding + LauncherLayout.rowHorizontalPadding
-            + LauncherLayout.rowIconSize + LauncherLayout.iconSpacing
-        try require(abs(textX - titleX) <= 1, "History search text must align with result titles")
-        let trailingSpace = view.bounds.maxX - field.convert(field.bounds, to: view).maxX
-        try require(trailingSpace <= GlassWindowLayout.contentInset + 2, "History must not reserve space for a filter")
-        try require(!panel.isVisible && !NSApp.isActive, "History layout check must stay offscreen")
-        panel.contentView = nil
-        let copyKey = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
-            windowNumber: 0, context: nil, characters: "c", charactersIgnoringModifiers: "c", isARepeat: false,
-            keyCode: UInt16(kVK_ANSI_C))!
-        model.inputText = "no-match"
-        try require(model.results.isEmpty, "Previous history rows must be removed synchronously")
-        try require(!model.handleActionKey(copyKey), "Copy must ignore a previous history selection")
-        try await Task.sleep(for: .milliseconds(170))
-        try require(model.results.isEmpty && model.emptySearchTitle != nil, "Empty history has no AI fallback")
-        model.query = "hy fixture"
-        try await Task.sleep(for: .milliseconds(200))
-        guard let row = model.selectedActionResult, row.source == .browserHistory,
-              case .direct(let copy) = model.secondaryActionPresentation,
-              case .result(.copy) = copy.kind else { throw CocoaError(.coderValueNotFound) }
-        try require(copy.shortcut == "⌘ C", "History copy button must display Command-C")
-        guard case .text(let target, _, let copyText, true) = model.quickPreviewPayload else {
-            throw CocoaError(.coderValueNotFound)
-        }
-        try require(target == row.subtitle && copyText == target, "Preview the URL and keep history copies transient")
-        try require(model.commandLink(for: row) == nil, "No command links for visits")
-        let activityCount = ActivityStore(app.store).count()
-        try require(model.handleActionKey(copyKey), "Command-C must copy the selected history URL")
-        for _ in 0..<40 where copied.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
-        try require(copied == [row.subtitle], "Command-C must transiently copy only the URL")
-        model.performLauncherAction(copy)
-        try await Task.sleep(for: .milliseconds(200))
-        model.submit()
-        try await Task.sleep(for: .milliseconds(200))
-        try require(ActivityStore(app.store).count() == activityCount, "History actions must not create activity records")
-        try require(copied == [row.subtitle, row.subtitle] && opened.count == 1 && opened.first?.absoluteString == row.subtitle,
-                    "Expected transient copy and default-browser open")
-        app.webSearchBrowserID = "fixture"
-        model.submit()
-        for _ in 0..<40 where targeted.isEmpty { try await Task.sleep(for: .milliseconds(25)) }
-        try require(targeted.count == 1 && targeted.first?.0.absoluteString == row.subtitle && targeted.first?.1 == application
-                    && ActivityStore(app.store).count() == activityCount, "Selected browser must preserve history privacy")
-        app.browserSearch.historyEnabled.remove(.safari)
-        try require(!model.isBrowserHistoryScope && !model.results.contains(row), "Disable clears visible results")
-        try require(!model.handleActionKey(copyKey), "Disabled history must not intercept Command-C")
-        model.execute(command, action: .open)
-        model.execute(row, action: row.primaryAction)
-        model.execute(row, action: .copy(row.subtitle))
-        try require(!model.isBrowserHistoryScope, "Stale command must be rejected")
-        var retry = BrowserSearchAuthorization(app: app, browser: .safari, scheme: .light)
-        retry.chooseFolder = { _, _ in preconditionFailure("A valid history grant must be reused") }
-        await retry.enable(.history)
-        try require(app.hasBrowserHistory && !app.hasBrowserBookmarks, "History grant must only enable history")
-        model.query = "hy "
-        try await Task.sleep(for: .milliseconds(150))
-        guard let current = model.selectedActionResult, current.source == .browserHistory else {
-            throw CocoaError(.coderValueNotFound)
-        }
-        try FileManager.default.removeItem(at: database)
-        model.execute(current, action: current.primaryAction)
-        for _ in 0..<40 where model.isBrowserHistoryScope { try await Task.sleep(for: .milliseconds(50)) }
-        try require(!model.isBrowserHistoryScope && !model.canSearchBrowserHistory, "Lost permission must invalidate the scope")
-        try require(copied.count == 2 && opened.count == 1 && targeted.count == 1, "Stale results must block opening and copying")
-        try await checkCombinedBrowserHistory()
-        print("Combined browser history, scope, isolation, authorization, open and copy passed")
-    }
-
-    private static func checkCombinedBrowserHistory() async throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: "Asky-combined-history-\(UUID())")
-        defer { try? FileManager.default.removeItem(at: root) }
-        let app = try AppModel(root: root)
-        var settings = BrowserSearchSettings()
-        settings.enabled = Set(SearchBrowser.allCases)
-        settings.historyEnabled = [.chrome, .dia, .ego]
-        let now = Int64(Date.now.timeIntervalSince1970 + 11_644_473_600) * 1_000_000
-        for (index, browser) in [SearchBrowser.chrome, .dia, .ego].enumerated() {
-            let folder = root.appending(path: browser.rawValue)
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            var db: OpaquePointer?
-            try require(sqlite3_open(folder.appending(path: "History").path, &db) == SQLITE_OK, "Create browser fixture")
-            defer { sqlite3_close(db) }
-            let url = browser == .ego ? "other" : "shared"
-            try require(sqlite3_exec(db, """
-                CREATE TABLE urls(url, title, last_visit_time);
-                INSERT INTO urls VALUES ('https://fixture.invalid/\(url)', '\(browser.name)', \(now - Int64(index) * 1_000_000));
-                """, nil, nil, nil) == SQLITE_OK, "Write browser fixture")
-            settings.historyFolders[browser] = try folder.bookmarkData(
-                options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess], includingResourceValuesForKeys: nil, relativeTo: nil)
-        }
-        app.browserSearch = settings
-        await app.refreshBrowserHistoryAccess()
-        let model = LauncherModel(app: app, chromeBookmarkAccessAllowed: false)
-        func expectSources(_ expected: [SearchBrowser]) async throws {
-            for _ in 0..<100 where model.isSearching { try await Task.sleep(for: .milliseconds(20)) }
-            try require(!model.isSearching && model.results.count == expected.count &&
-                        model.results.compactMap(SearchBrowser.source(for:)) == expected, "Expected sources \(expected)")
-        }
-
-        // Chrome and Dia share a URL. Keep its newest visit alongside ego's distinct URL.
-        model.enterBrowserSearch("browserHistory", query: "")
-        try await expectSources([.chrome, .ego])
-        let shortcut = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
-            windowNumber: 0, context: nil, characters: "p", charactersIgnoringModifiers: "p", isARepeat: false,
-            keyCode: UInt16(kVK_ANSI_P))!
-        try require(!model.handleActionKey(shortcut), "Browser history should not intercept the filter shortcut")
-        model.inputText = "fixture"
-        try await expectSources([.chrome, .ego])
-        model.inputText = "other"
-        try await expectSources([.ego])
-    }
-
-    private static func checkBookmarks(offscreen: Bool) async throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: "Asky-bookmarks-\(UUID())")
-        defer { try? FileManager.default.removeItem(at: root) }
-        let app = try AppModel(root: root)
-        app.browserSearch.bookmarkEnabled = [.chrome]
-        app.browserSearch.tabsEnabled = [.chrome]
-        let fixture = Data(#"{"roots":{"bookmark_bar":{"type":"folder","children":[{"type":"url","name":"DeepSeek 开放平台","url":"https://platform.deepseek.com/usage"}]}}}"#.utf8)
-        let provider = ChromeBookmarksProvider(load: { ChromeBookmarkService.decode(fixture) })
-        let denied = LauncherModel(app: app, searchProviders: [provider,
-            WindowSearchProvider(source: .link, delay: .milliseconds(10), count: 1),
-            WindowSearchProvider(source: .app, delay: .milliseconds(10), count: 1)],
-            chromeBookmarkAccessAllowed: false)
-        for text in ["deepseek", "https://deepseek.com", "bm deepseek"] {
-            denied.query = text
-            try await Task.sleep(for: .milliseconds(250))
-            try require(!denied.isBookmarkScope, "ungranted bm must stay out of bookmark scope")
-            try require(!denied.results.contains { [.link, .bookmark].contains($0.source) },
-                        "ungranted link and bookmark features must not appear")
-        }
-        let staleEntry = SearchResult(source: .bookmark,
-            target: TargetRef(kind: "bookmark-search", identifier: "deepseek"), title: "搜索书签", actions: [.open])
-        denied.execute(staleEntry, action: .open)
-        try require(!denied.isBookmarkScope, "stale bookmark entry cannot bypass authorization")
-        // The standalone link command needs no Chrome grant: what it shows must also open.
-        var openedWithoutGrant: [URL] = []
-        let linkOnly = LauncherModel(app: app, searchProviders: [provider], chromeBookmarkAccessAllowed: false,
-                                     urlOpener: { openedWithoutGrant.append($0); return true })
-        linkOnly.query = "link https://example.com/docs?q=1"
-        try await Task.sleep(for: .milliseconds(250))
-        try require(linkOnly.isLinkScope, "link token must enter link scope without the bookmark grant")
-        try require(linkOnly.results.count == 1 && linkOnly.results[0].source == .link,
-                    "a typed URL must stay visible in the link command")
-        linkOnly.submit()
-        try require(openedWithoutGrant.map(\.absoluteString) == ["https://example.com/docs?q=1"],
-                    "a plain link must open while bookmarks are unauthorized")
-        let staleBookmark = SearchResult(source: .bookmark,
-            target: TargetRef(kind: "url", identifier: "https://example.com/docs?q=1"),
-            title: "书签", actions: [.openURL(URL(string: "https://example.com/docs?q=1")!)])
-        linkOnly.execute(staleBookmark, action: staleBookmark.primaryAction)
-        try require(openedWithoutGrant.count == 1, "bookmark results must stay blocked without the bookmark grant")
-        let model = LauncherModel(app: app, searchProviders: [provider,
-            WindowSearchProvider(source: .app, delay: .milliseconds(10), count: 1)])
-        let controller = offscreen ? nil : LauncherController(model: model)
-        controller?.show()
-        (NSApp.windows.first { $0 is LauncherPanel && $0.isVisible } as? LauncherPanel)?.onBlur = {}
-        defer { controller?.hide() }
-        model.query = "deepseek"
-        try await Task.sleep(for: .milliseconds(350))
-        guard let entry = model.results.first(where: { $0.target.kind == "bookmark-search" }) else {
-            throw NSError(domain: "LauncherWindowRegression", code: 1, userInfo: [NSLocalizedDescriptionKey: "bookmark entry must be available"])
-        }
-        model.execute(entry, action: entry.primaryAction)
-        try await Task.sleep(for: .milliseconds(350))
-        try require(model.isBookmarkScope && model.results.count == 1, "bookmark keyword must show matching result")
-        print("Bookmark entry results", model.results.map(\.title))
-        model.inputText = "deep"
-        model.inputText = "deepseek"
-        try await Task.sleep(for: .milliseconds(350))
-        try require(model.results.count == 1 && !model.isSearching, "replacement bookmark queries must finish")
-        if CommandLine.arguments.contains("--live-bookmarks") {
-            let live = LauncherModel(app: app)
-            for _ in 0..<40 {
-                if live.chromeBookmarkAccessAllowed { break }
-                try await Task.sleep(for: .milliseconds(50))
-            }
-            live.query = "bm deepseek"
-            try await Task.sleep(for: .milliseconds(500))
-            try require(live.results.contains { $0.title == "DeepSeek 开放平台" }, "local Chrome DeepSeek bookmark must be delivered")
-            live.query = "kimi"
-            try await Task.sleep(for: .milliseconds(500))
-            try require(live.results.contains { $0.source == .link }, "authorized known-site link search must be restored")
-        }
-        // Turning the Chrome data source off must not break the link command either.
-        let offRoot = FileManager.default.temporaryDirectory.appending(path: "Asky-link-source-off-\(UUID())")
-        defer { try? FileManager.default.removeItem(at: offRoot) }
-        let offApp = try AppModel(root: offRoot)
-        offApp.settings.enabledSources.remove(.chrome)
-        var openedWithSourceOff: [URL] = []
-        let sourceOff = LauncherModel(app: offApp, searchProviders: [provider], chromeBookmarkAccessAllowed: true,
-                                      urlOpener: { openedWithSourceOff.append($0); return true })
-        sourceOff.query = "link example.com"
-        try await Task.sleep(for: .milliseconds(250))
-        try require(sourceOff.isLinkScope && sourceOff.results.count == 1 && sourceOff.results[0].source == .link,
-                    "link command must show a typed URL with the Chrome source off")
-        sourceOff.submit()
-        try require(openedWithSourceOff.map(\.absoluteString) == ["https://example.com"],
-                    "a plain link must open while the Chrome data source is off")
-        let offBookmark = SearchResult(source: .bookmark,
-            target: TargetRef(kind: "url", identifier: "https://example.com"), title: "书签",
-            actions: [.openURL(URL(string: "https://example.com")!)])
-        sourceOff.execute(offBookmark, action: offBookmark.primaryAction)
-        try require(openedWithSourceOff.count == 1, "bookmark results must stay blocked with the Chrome source off")
-    }
-
     /// Slow scoped provider whose rows are query-specific, so a superseded query is
     /// recognisable if it ever lands. Cancellation is deliberately ignored.
     /// The primary action opens a URL that only reaches the injected observer and therefore
@@ -2217,8 +1845,6 @@ enum LauncherWindowRegression {
         let root = FileManager.default.temporaryDirectory.appending(path: "Asky-stale-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }
         let app = try AppModel(root: root)
-        app.browserSearch.bookmarkEnabled = [.chrome]
-        app.browserSearch.tabsEnabled = [.chrome]
         func settle(_ model: LauncherModel) async throws {
             for _ in 0..<80 {
                 if !model.isSearching, !model.results.isEmpty { return }
@@ -2231,8 +1857,8 @@ enum LauncherWindowRegression {
         let matcher = BuiltInCommandMatcher(longWord)
         try require(matcher.matches(in: [longWord]) && !matcher.matches(in: ["xylophone"]),
                     "A long exact trigger remains valid without matching unrelated short aliases")
-        try require(BuiltInCommandMatcher("con cre").matches(in: ["Create Contact"]) &&
-                    BuiltInCommandMatcher("联系人").matches(in: ["创建联系人"]),
+        try require(BuiltInCommandMatcher("qui cre").matches(in: ["Create Quicklink"]) &&
+                    BuiltInCommandMatcher("快速链接").matches(in: ["创建快速链接"]),
                     "Aliases preserve unordered word prefixes and localized substring matches")
 
         let zones = LauncherModel(app: app, searchProviders: [])
@@ -2241,51 +1867,13 @@ enum LauncherWindowRegression {
         try require(zones.timeZoneConversion?.source.formattedTime == "08:00",
                     "A current cold-start time zone query must resolve after warmup")
 
-        // Superseded root queries must not probe Contacts or leak old results.
-        let contacts = LauncherModel(app: app, searchProviders: [CompactProvider(source: .contact, results: [])])
-        var checks = 0
-        contacts.contactsPermission = { checks += 1; return .denied }
-        contacts.query = "pr"
-        contacts.query = "proj"
-        contacts.query = "project"
-        try require(checks == 0, "Contact authorization must stay off the synchronous setter path")
-        for _ in 0..<100 where contacts.isSearching { try await Task.sleep(for: .milliseconds(10)) }
-        try require(checks == 1 && !contacts.isSearching && contacts.remainingSearchProviders == 0,
-                    "Only the latest query checks authorization, and denial must finish an all-contact search")
-        try require(contacts.batches.isEmpty && contacts.query == "project", "No stale contact or time zone results")
-
-        // A concrete file match precedes the grouped generic browser searches.
-        let folderURL = root.appending(path: "orca", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: folderURL, withIntermediateDirectories: true)
-        let folder = SearchResult(source: .file, target: TargetRef(kind: "file", identifier: folderURL.path),
-                                  title: "orca", actions: [.open], score: 1)
-        let grouped = LauncherModel(app: app, searchProviders: [
-            CompactProvider(source: .bookmark, results: []),
-            CompactProvider(source: .chromeTab, results: []),
-            CompactProvider(source: .file, results: [folder]),
-        ])
-        grouped.query = "orca"
-        try await settle(grouped)
-        try require(grouped.selectedActionResult?.target == folder.target, "Local matches must precede generic searches")
-        grouped.move(1)
-        try require(grouped.selectedActionResult?.target.kind == "bookmark-search", "Down must cross into browser searches")
-        grouped.move(1)
-        try require(grouped.selectedActionResult?.target.kind == "tab-search", "Down must reach tab search after bookmarks")
-        grouped.move(-1)
-        try require(grouped.selectedActionResult?.target.kind == "bookmark-search", "Up must return to bookmarks")
-        grouped.move(-1)
-        try require(grouped.selectedActionResult?.target == folder.target, "Up must cross the header to the folder")
-        grouped.move(2)
-        grouped.submit()
-        try require(grouped.isTabScope && grouped.inputText == "orca", "Return must search open tabs with the original query")
-
-        for (name, source, keyword) in [("bookmark", SearchSource.bookmark, app.commandKeyword("bookmark")),
-                                       ("tab", SearchSource.chromeTab, app.commandKeyword("tabs"))] {
+        for (name, source, keyword) in [("file", SearchSource.file, app.commandKeyword("files")),
+                                       ("app", SearchSource.app, app.commandKeyword("applications"))] {
             let recorder = ExecuteRecorder()
             let model = LauncherModel(app: app, searchProviders: [ScopedDelayProvider(source: source, delay: .milliseconds(300))],
                                       urlOpener: { recorder.record($0.host() ?? ""); return true })
             model.query = "\(keyword) alpha"
-            try require(source == .bookmark ? model.isBookmarkScope : model.isTabScope, "\(name): token must enter its scope")
+            try require(model.filter == (source == .file ? .files : .applications), "\(name): token must enter its scope")
             try await settle(model)
             try require(model.results.map(\.title) == ["row-alpha"], "\(name): first scoped query must settle")
             try require(recorder.prompts.isEmpty, "\(name): nothing may execute before Return")
@@ -2336,7 +1924,6 @@ enum LauncherWindowRegression {
         let model = LauncherModel(app: app, searchProviders: [
             WindowSearchProvider(source: .app, delay: .milliseconds(10), count: 3),
             WindowSearchProvider(source: .file, delay: .milliseconds(250), count: 2),
-            WindowSearchProvider(source: .shortcut, delay: .milliseconds(10), count: 2),
         ])
         let controller = LauncherController(model: model)
         defer { controller.hide() }
@@ -2427,7 +2014,6 @@ enum LauncherWindowRegression {
         let model = LauncherModel(app: app, searchProviders: [
             WindowSearchProvider(source: .app, delay: .milliseconds(10), count: 3),
             WindowSearchProvider(source: .file, delay: .milliseconds(250), count: 2),
-            WindowSearchProvider(source: .shortcut, delay: .milliseconds(10), count: 2),
         ])
         let controller = LauncherController(model: model)
         controller.show()
@@ -2475,7 +2061,7 @@ enum LauncherWindowRegression {
         try await Task.sleep(for: .milliseconds(400))
         try require(abs(field.frame.width - emptyFieldWidth) <= 1, "clearing input must preserve the original field width")
 
-        for filter in [LauncherFilter.applications, .files, .shortcuts, .quickLinks] {
+        for filter in [LauncherFilter.applications, .files, .quickLinks] {
             model.setFilter(filter)
             model.inputText = filter == .quickLinks ? "go" : "Safari"
             try await Task.sleep(for: .milliseconds(450))
@@ -2557,15 +2143,6 @@ enum LauncherWindowRegression {
             model.inputText = ""
             try require(model.backspaceOnEmptyInput() && !model.hasScope,
                         "empty Backspace must leave \(command.keyword) mode")
-        }
-        model.query = "> pwd"
-        try require(model.isTerminalScope && model.inputText == "pwd", "terminal scope must still work")
-        try await Task.sleep(for: .milliseconds(200))
-        panel.contentView?.layoutSubtreeIfNeeded()
-        if let view = panel.contentView, let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
-            view.cacheDisplay(in: view.bounds, to: bitmap)
-            try bitmap.representation(using: .png, properties: [:])?.write(to: URL(filePath:
-                "build/command-icon-\(NSApp.appearance!.name.rawValue)-terminal.png"))
         }
         print("All \(app.keywords.commands.count) native command fields, bundled logos, scoped results and Backspace passed")
     }
@@ -2763,7 +2340,7 @@ enum LauncherWindowRegression {
         let app = try AppModel(root: root)
         let model = LauncherModel(app: app, searchProviders: [
             WindowSearchProvider(source: .app, delay: .milliseconds(10), count: 2),
-            WindowSearchProvider(source: .shortcut, delay: .milliseconds(250), count: 1),
+            WindowSearchProvider(source: .file, delay: .milliseconds(250), count: 1),
         ])
         let controller = LauncherController(model: model)
         controller.show()
@@ -2781,8 +2358,8 @@ enum LauncherWindowRegression {
             try await Task.sleep(for: .milliseconds(50))
         }
         try require(!model.isSearching, "search providers must finish within three seconds")
-        try require(model.results.prefix(2).map(\.source) == [.keyword, .shortcut] && model.selection == 0,
-                    "late app and shortcut batches must leave the alias first and selected")
+        try require(model.results.prefix(2).map(\.source) == [.keyword, .app] && model.selection == 0,
+                    "late app and file batches must leave the alias first and selected")
         if let view = panel?.contentView,
            let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
             view.cacheDisplay(in: view.bounds, to: bitmap)
@@ -2836,8 +2413,8 @@ enum LauncherWindowRegression {
             try await Task.sleep(for: .milliseconds(50))
         }
         try require(!model.isSearching, "search providers must finish within three seconds")
-        try require(model.results.first?.source == .shortcut && model.selection == 0,
-                    "shortcut results must precede apps")
+        try require(model.results.first?.source == .app && model.selection == 0,
+                    "app results must come first")
         model.query = "go SwiftUI"
         try require(model.commandInput != nil && model.results.count == 1 &&
                     model.results[0].target.identifier.contains("q=SwiftUI"),
@@ -2850,13 +2427,12 @@ enum LauncherWindowRegression {
         try require(!model.isSearching, "search providers must finish within three seconds")
         try require(!model.results.contains { $0.target.kind == "keyword-match" },
                     "partial keywords must not count as exact aliases")
-        // Use a valid custom alias; `sc` is reserved by the shortcuts search command.
-        app.preferences.aliases = [LauncherAlias(alias: "daily", kind: "shortcut", target: "Daily")]
+        app.preferences.aliases = [LauncherAlias(alias: "daily", kind: "app", target: "/System/Applications/Notes.app")]
         model.query = "DAILY"
         try await Task.sleep(for: .milliseconds(500))
         try require(model.results.first?.target.kind == "launcher-alias" &&
-                    model.results.first?.primaryAction == .runShortcut(name: "Daily"),
-                    "configured shortcut aliases must survive late search batches and remain selected")
+                    model.results.first?.target.identifier == "/System/Applications/Notes.app",
+                    "configured app aliases must survive late search batches and remain selected")
         let restored = try AppModel(root: root)
         try require(restored.preferences.aliases == app.preferences.aliases,
                     "aliases must survive app reload")
@@ -2866,7 +2442,7 @@ enum LauncherWindowRegression {
         try require(reloaded.preferences.appearance == "dark" && reloaded.preferences.hotKeyLabel == "⌃⌥ Space",
                     "appearance and hotkey preferences must survive reload")
         NSApp.appearance = NSAppearance(named: .aqua)
-        print("Exact alias, case folding, late batches, shortcut priority and spaced command passed")
+        print("Exact alias, case folding, late batches, app priority and spaced command passed")
     }
 
     private static func searchField(in view: NSView) -> NSTextField? {
@@ -2888,7 +2464,7 @@ enum LauncherWindowRegression {
         let root = FileManager.default.temporaryDirectory.appending(path: "Asky-edge-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }
         let app = try AppModel(root: root)
-        let model = LauncherModel(app: app, searchProviders: [], chromeBookmarkAccessAllowed: false)
+        let model = LauncherModel(app: app, searchProviders: [])
         // Finish plugin discovery before installing fixed rows without starting a new search.
         await model.pluginCatalogTask?.value
         model.inputState.replaceRawQuery("orca", keywords: app.keywords)
@@ -3019,27 +2595,6 @@ enum LauncherWindowRegression {
         presentation.isClipboard = true
         try await checkPage("clipboard", count: 2)
         presentation.isClipboard = false
-        model.filter = .snippets
-        model.snippetRows = (0..<24).map { Snippet(name: "Snippet \($0)", content: text) }
-        model.results = model.snippetRows.map {
-            SearchResult(source: .keyword, target: TargetRef(kind: "snippet", identifier: $0.id),
-                         title: $0.name, actions: [.open], score: 1)
-        }
-        try await checkPage("snippets", count: 2)
-        let template = (0..<18).map { "{argument:Field \($0)}" }.joined()
-        model.snippetForm = SnippetForm(name: "Arguments", arguments: SnippetRenderer.render(template: template).missingArguments,
-                                       direct: false) { _ in }
-        try await checkPage("arguments", count: 1, search: false)
-
-        model.snippetForm = nil
-        model.filter = .all
-        model.terminal = TerminalSession(command: "example", output: text, exitCode: 0)
-        try await capture("terminal-top")
-        guard let output = scrollView(in: view) else { throw CocoaError(.coderValueNotFound) }
-        output.contentView.scroll(to: NSPoint(x: 0, y: LauncherLayout.rowHeight))
-        output.reflectScrolledClipView(output.contentView)
-        try await capture("terminal-scrolled")
-        try require(output.contentView.bounds.minY > 0, "terminal output must scroll under its command")
     }
 
     private static func checkScrolling(panel: LauncherPanel, content: NSView,
@@ -3444,7 +2999,7 @@ enum LauncherWindowRegression {
         let app = try AppModel(root: root)
         try require(app.preferences.launcherWindowMode == .compact, "default window mode must be compact")
 
-        let model = LauncherModel(app: app, chromeBookmarkAccessAllowed: false)
+        let model = LauncherModel(app: app)
         let controller = LauncherController(model: model)
         controller.show()
         defer { controller.hide() }
@@ -4099,11 +3654,10 @@ enum LauncherWindowRegression {
             throw NSError(domain: "LauncherWindowRegression", code: 3,
                           userInfo: [NSLocalizedDescriptionKey: "Missing offscreen launcher panel"])
         }
-        model.menuAccessibilityChecker = { false }
-        model.enterMenuSearch(directly: true)
-        try require(model.isDirectFilterSession, "Menu Search must start in a direct session")
+        model.enterLauncherFilter(.quickLinks, directly: true)
+        try require(model.isDirectFilterSession, "Quicklinks must start in a direct session")
         panel.sendEvent(escape)
-        try require(!model.hasScope && !model.isDirectFilterSession, "Escape must leave direct Menu Search")
+        try require(!model.hasScope && !model.isDirectFilterSession, "Escape must leave direct Quicklinks")
         try require(app.keychain.isIsolated && Keychain.systemOperationCount == 0, "Navigation must use isolated credentials")
         try require(!controller.isVisible, "Offscreen navigation must not present the panel")
     }
@@ -4119,7 +3673,7 @@ enum LauncherWindowRegression {
                     "Settings search index must expose general-pop-to-root")
 
         var clock = Date(timeIntervalSince1970: 1_760_000_000)
-        let model = LauncherModel(app: app, searchProviders: [], chromeBookmarkAccessAllowed: false)
+        let model = LauncherModel(app: app, searchProviders: [])
         let controller = LauncherController(model: model)
         controller.nowProvider = { clock }
         defer { controller.hide() }
@@ -4145,21 +3699,21 @@ enum LauncherWindowRegression {
         panel.onBlur = {}
         try require(model.inputText.isEmpty, "reopening after timeout must pop to root")
 
-        // 2. Passive hide retains a calendar draft and its in-progress edits;
+        // 2. Passive hide retains a quicklink draft and its in-progress edits;
         // explicit hide / Escape resets immediately.
-        let form = LauncherCalendar(.create, text: "评审会")
-        model.activeForm = .calendar(form)
-        form.title = "修改后的评审会"
+        let form = QuicklinkForm()
+        model.activeForm = .quicklink(form)
+        form.name = "修改后的链接"
         controller.hide(preservingState: true)
-        guard case .calendar(let retained) = model.activeForm, retained === form, retained.title == "修改后的评审会" else {
+        guard case .quicklink(let retained) = model.activeForm, retained === form, retained.name == "修改后的链接" else {
             throw NSError(domain: "LauncherWindowRegression", code: 11,
-                          userInfo: [NSLocalizedDescriptionKey: "passive hide must preserve calendar draft and edits"])
+                          userInfo: [NSLocalizedDescriptionKey: "passive hide must preserve quicklink draft and edits"])
         }
         controller.show()
         panel.onBlur = {}
-        guard case .calendar(let resumed) = model.activeForm, resumed === form, panel.editingForm else {
+        guard case .quicklink(let resumed) = model.activeForm, resumed === form, panel.editingForm else {
             throw NSError(domain: "LauncherWindowRegression", code: 12,
-                          userInfo: [NSLocalizedDescriptionKey: "reopen must resume calendar draft in editing mode"])
+                          userInfo: [NSLocalizedDescriptionKey: "reopen must resume quicklink draft in editing mode"])
         }
 
         // Explicit hide (Cancel / Escape / Submit) resets immediately.

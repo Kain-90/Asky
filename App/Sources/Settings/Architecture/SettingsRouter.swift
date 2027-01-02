@@ -94,10 +94,6 @@ final class SettingsRouter {
             triggerHighlight(highlightID)
 
         case .tab(let tab, let highlightID):
-            if tab == .builtIn {
-                openFeature([.module(.chrome), .builtInWebSearch], highlightID: highlightID)
-                break
-            }
             selectedTab = tab
             if tab == .shortcuts, let highlightID {
                 shortcutScope = highlightID.hasPrefix("hotkey-local-") ? .local : .global
@@ -112,7 +108,6 @@ final class SettingsRouter {
 
         case .commands(let tab, let editCommandID, let editQuicklinkID, let highlightID):
             selectedTab = tab.sidebarTab
-            if tab == .builtIn { extensionPath = [.builtInWebSearch] }
             triggerHighlight(highlightID)
             if let editCommandID {
                 pendingCommandEditID = editCommandID
@@ -143,11 +138,9 @@ final class SettingsRouter {
         switch selectedTab {
         case .general:
             return SettingsPage.general.rawValue
-        case .commands, .quicklinks, .apps, .builtIn, .shortcutAliases:
+        case .commands, .quicklinks, .apps, .builtIn:
             return SettingsExtensionID.commands.descriptor.legacyTabID(router: self)
-        case .search, .clipboard, .screenshot, .terminal, .snippets, .calendar, .contacts, .chrome, .colorPicker, .calculator, .backup:
-            return selectedTab.rawValue
-        case .scriptCommands, .settingsPages, .usage, .iCloudSync:
+        case .search, .clipboard, .screenshot, .calculator:
             return selectedTab.rawValue
         case .extensions:
             return SettingsExtensionRegistry.legacyTabID(for: extensionPath.first, router: self)
@@ -164,7 +157,7 @@ final class SettingsRouter {
     var activePageTitle: String {
         if let selectedPlugin { return selectedPlugin.title }
         switch selectedTab {
-        case .extensions, .search, .clipboard, .shortcuts, .chrome, .snippets:
+        case .extensions, .search, .clipboard, .shortcuts:
             if let last = extensionPath.last,
                let title = SettingsExtensionRegistry.routeTitle(for: last) {
                 return title

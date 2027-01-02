@@ -321,7 +321,7 @@ enum GUICrashSmokeRegression {
         }.joined(separator: "\n")
 
         let richMarkdown = """
-        # Deep Markdown & Math Stress Test
+        # Deep Markdown Stress Test
 
         \(deepQuote)
 
@@ -330,7 +330,7 @@ enum GUICrashSmokeRegression {
         | Col A | Col B | Col C |
         | --- | --- | --- |
         | Alpha | `inline_code()` | https://example.com/path中文后缀 |
-        | Beta | $$E = mc^2$$ | $\\alpha + \\beta = \\gamma$ |
+        | Beta | **bold** | ~~struck~~ |
 
         ```swift
         func greet() { print("hello") }
@@ -406,20 +406,9 @@ enum GUICrashSmokeRegression {
         window.isReleasedWhenClosed = false
         precondition(!window.isVisible)
 
-        let enableSync = L10n.text("启用 iCloud 同步")
-        precondition(enableSync != SettingsTab.iCloudSync.title)
-        for query in [enableSync, SettingsTab.iCloudSync.title, "CloudKit"] {
-            precondition(SettingsSearchIndex.search(query, app: app).contains {
-                $0.title == enableSync && $0.destination == .tab(.iCloudSync, highlightID: "icloud-sync")
-            })
-        }
-        let cliMatches = SettingsSearchIndex.search("cli", app: app)
-        precondition(cliMatches.contains { $0.destination == .extensionModule(.terminal) })
-        precondition(SettingsTab.allCases.count == 24 && SettingsSidebarGroup.launcher.tabs.contains(.scriptCommands))
-        precondition(SettingsSearchIndex.search("Raycast", app: app).contains { $0.destination == .tab(.scriptCommands) })
-        precondition(!SettingsTab.allCases.contains(.builtIn) && !SettingsPageCommands.allTabs.contains(.builtIn))
+        precondition(SettingsTab.allCases.count == 13 && SettingsTab.allCases.contains(.builtIn))
         app.settingsRouter.navigate(legacyTabID: "builtIn")
-        precondition(app.settingsRouter.selectedTab == .chrome && app.settingsRouter.extensionPath == [.builtInWebSearch])
+        precondition(app.settingsRouter.selectedTab == .builtIn && app.settingsRouter.extensionPath.isEmpty)
         for tab in SettingsTab.allCases {
             app.settingsRouter.selectTab(tab)
             pumpRunLoop(0.04)
@@ -428,13 +417,6 @@ enum GUICrashSmokeRegression {
             precondition(!window.isVisible && !NSApp.isActive)
         }
         window.close()
-
-        // Oversized math sourceImage fallback (no lockFocus / bounded dimensions)
-        let hugeFormula = String(repeating: "\\frac{a+b}{c+d} + ", count: 1200)
-        let mathImg = ChatMathRenderer.sourceImage(hugeFormula, color: .labelColor)
-        precondition(mathImg.size.width > 0 && mathImg.size.width <= 4096,
-                     "ChatMathRenderer.sourceImage size out of bounds: \(mathImg.size)")
-
 
         // SettingsMultilineTextEditor empty placeholder draw smoke
         let (promptWin, promptHost) = makeHostWindow(
@@ -451,7 +433,7 @@ enum GUICrashSmokeRegression {
         pumpRunLoop(0.08)
         promptWin.close()
 
-        print("  [PASS] SettingsView all \(SettingsTab.allCases.count) tabs + ChatMath + SettingsMultilineTextEditor")
+        print("  [PASS] SettingsView all \(SettingsTab.allCases.count) tabs + SettingsMultilineTextEditor")
     }
 
     private static func checkHiddenRecorder() {
@@ -506,7 +488,7 @@ enum GUICrashSmokeRegression {
         let app = try AppModel(root: root)
         precondition(app.keychain.isIsolated)
         let presentation = WindowPresentation()
-        let launcher = LauncherController(model: LauncherModel(app: app, searchProviders: [], chromeBookmarkAccessAllowed: false))
+        let launcher = LauncherController(model: LauncherModel(app: app, searchProviders: []))
         launcher.toggle()
         launcher.showSearch(query: "query")
         launcher.toggleClipboard()

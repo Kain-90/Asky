@@ -29,7 +29,6 @@ struct PluginFields: View {
     @Binding var focused: String?
     let binding: (Field) -> Binding<String>
     var tokens: [Token] = []
-    var richTextStyles: Binding<[SnippetTextStyleRun]?>? = nil
     var attachEditor: (NSTextView) -> Void = { _ in }
     var submit: () -> Void
     @FocusState private var focus: String?
@@ -152,7 +151,6 @@ struct PluginFields: View {
                 get: { focused == field.id }, set: { if $0 { focused = field.id } }
             ), tokens: field.id == "content" && !tokens.isEmpty ? tokens :
                 (field.tokens ?? []).map { Token(text: $0, title: $0, keywords: $0) },
-                styleRuns: field.id == "content" ? richTextStyles : nil,
                 attach: field.id == "content" ? attachEditor : { _ in })
         case "toggle":
             Toggle(field.label, isOn: Self.toggleBinding(value))
@@ -435,62 +433,15 @@ private struct PluginTextEditor: View {
     @Binding var text: String
     @Binding var focused: Bool
     let tokens: [PluginFields.Token]
-    var styleRuns: Binding<[SnippetTextStyleRun]?>? = nil
     let attach: (NSTextView) -> Void
     @State private var editor: NSTextView?
-    @State private var formatting = SnippetTextStyle()
-    @Environment(\.colorScheme) private var scheme
 
     private var tokenButton: some View {
-        LauncherEditorTokenButton(tokens: tokens, searchPlaceholder: L10n.text("搜索占位符或片段…", table: .snippets),
+        LauncherEditorTokenButton(tokens: tokens, searchPlaceholder: L10n.text("搜索占位符…", table: .snippets),
                                   focused: $focused, editor: { editor })
     }
 
-    private var formattingControls: some View {
-        HStack(spacing: 2) {
-            formatButton(.bold, icon: "bold", active: formatting.bold)
-            formatButton(.italic, icon: "italic", active: formatting.italic)
-            formatButton(.underline, icon: "underline", active: formatting.underline)
-            formatButton(.strikethrough, icon: "strikethrough", active: formatting.strikethrough)
-            formatButton(.link, icon: "link", active: formatting.link != nil)
-            Rectangle()
-                .fill(ThemeColor.kBorder)
-                .frame(width: 1, height: 14)
-                .padding(.horizontal, 4)
-                .accessibilityHidden(true)
-            formatButton(.clear, icon: "format.clear")
-        }
-    }
-
-    private func formatButton(_ action: SnippetFormatAction, icon: String, active: Bool = false) -> some View {
-        LauncherEditorToolbarButton(
-            title: action.title,
-            shortcut: action.shortcut.label,
-            icon: icon,
-            isActive: active,
-            action: { performFormat(action) }
-        )
-    }
-
-    private func performFormat(_ action: SnippetFormatAction) {
-        guard let editor else { return }
-        if let window = editor.window, window.firstResponder !== editor {
-            window.makeFirstResponder(editor)
-        }
-        RichTextFormatting.perform(action, in: editor, scheme: scheme)
-        formatting = RichTextFormatting.style(in: editor)
-    }
-
     private var toolbar: AnyView? {
-        if styleRuns != nil {
-            return AnyView(
-                HStack(spacing: 0) {
-                    formattingControls
-                    Spacer(minLength: 8)
-                    if !tokens.isEmpty { tokenButton }
-                }
-            )
-        }
         guard !tokens.isEmpty else { return nil }
         return AnyView(
             HStack(spacing: 0) {
@@ -504,9 +455,7 @@ private struct PluginTextEditor: View {
         VStack(alignment: .leading, spacing: 8) {
             if showsLabel { Text(label).frame(minHeight: 18) }
             LauncherMultilineEditor(
-                text: $text, isFocused: $focused, label: label, toolbar: toolbar,
-                richText: styleRuns != nil, styleRuns: styleRuns,
-                onStyleStateChange: { formatting = $0 }
+                text: $text, isFocused: $focused, label: label, toolbar: toolbar
             ) { view in
                 editor = view
                 attach(view)

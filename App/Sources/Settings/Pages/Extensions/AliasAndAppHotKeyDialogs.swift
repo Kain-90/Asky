@@ -7,25 +7,23 @@ struct AliasDraft: Identifiable {
     let id: UUID
     let isNew: Bool
     var alias = ""
-    var kind: String
     var target = ""
 
-    init(kind: String, target: String) {
+    init(target: String) {
         id = UUID()
         isNew = true
-        self.kind = kind
         self.target = target
-        if kind == "app", !target.isEmpty {
-            self.alias = Self.displayName(kind: "app", target: target)
+        if !target.isEmpty {
+            self.alias = Self.displayName(target)
                 .split(whereSeparator: \.isWhitespace).first.map { $0.lowercased() } ?? ""
         }
     }
     init(_ item: LauncherAlias) {
-        id = item.id; isNew = false; alias = item.alias; kind = item.kind; target = item.target
+        id = item.id; isNew = false; alias = item.alias; target = item.target
     }
 
-    static func displayName(kind: String, target: String) -> String {
-        kind == "app" ? URL(filePath: target).deletingPathExtension().lastPathComponent : target
+    static func displayName(_ target: String) -> String {
+        URL(filePath: target).deletingPathExtension().lastPathComponent
     }
 }
 
@@ -72,13 +70,13 @@ struct AppHotKeyEditor: View {
                     SettingsCardRow {
                         LabeledContent(L10n.text("应用")) {
                             SettingsFilePicker(
-                                value: draft.target.isEmpty ? nil : AliasDraft.displayName(kind: "app", target: draft.target),
+                                value: draft.target.isEmpty ? nil : AliasDraft.displayName(draft.target),
                                 emptyButtonTitle: L10n.text("选择应用…", table: .commands),
                                 changeButtonTitle: L10n.text("更换…"),
                                 onChoose: chooseApp
                             ) {
                                 if !draft.target.isEmpty {
-                                    AliasTargetIcon(kind: "app", target: draft.target, size: 22)
+                                    AliasTargetIcon(target: draft.target, size: 22)
                                 }
                             }
                         }
@@ -141,13 +139,11 @@ struct AppHotKeyEditor: View {
 }
 
 struct AliasTargetIcon: View {
-    let kind: String
     let target: String
     // System application icons include a transparent border around the visible 24 pt tile.
     var size: CGFloat = LauncherLayout.rowIconSize
     var body: some View {
-        let path = kind == "app" ? target : "/System/Applications/Shortcuts.app"
-        LauncherSystemArtwork(request: .file(path: path), fallback: .applications)
+        LauncherSystemArtwork(request: .file(path: target), fallback: .applications)
             .frame(width: size, height: size)
             .frame(width: min(size, LauncherLayout.rowIconSize), height: min(size, LauncherLayout.rowIconSize))
             .accessibilityHidden(true)
@@ -190,13 +186,13 @@ struct AliasEditor: View {
     private var appPicker: some View {
         LabeledContent(L10n.text("应用")) {
             SettingsFilePicker(
-                value: draft.target.isEmpty ? nil : AliasDraft.displayName(kind: "app", target: draft.target),
+                value: draft.target.isEmpty ? nil : AliasDraft.displayName(draft.target),
                 emptyButtonTitle: L10n.text("选择应用…", table: .commands),
                 changeButtonTitle: L10n.text("更换…"),
                 onChoose: chooseApp
             ) {
                 if !draft.target.isEmpty {
-                    AliasTargetIcon(kind: "app", target: draft.target, size: 22)
+                    AliasTargetIcon(target: draft.target, size: 22)
                 }
             }
         }
@@ -218,7 +214,7 @@ struct AliasEditor: View {
         panel.beginSettingsSelection { url in
             draft.target = url.path
             if trimmedAlias.isEmpty {
-                draft.alias = AliasDraft.displayName(kind: "app", target: url.path)
+                draft.alias = AliasDraft.displayName(url.path)
                     .split(whereSeparator: \.isWhitespace).first.map { $0.lowercased() } ?? ""
             }
         }
@@ -227,7 +223,7 @@ struct AliasEditor: View {
     private func save() {
         guard canSave else { return }
         if let validationError { app.settingsToast.showError(validationError); return }
-        let item = LauncherAlias(id: draft.id, alias: trimmedAlias, kind: draft.kind, target: draft.target)
+        let item = LauncherAlias(id: draft.id, alias: trimmedAlias, kind: "app", target: draft.target)
         if let index = app.preferences.aliases.firstIndex(where: { $0.id == item.id }) {
             var updated = item
             updated.hotKey = app.preferences.aliases[index].hotKey

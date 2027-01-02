@@ -145,13 +145,8 @@ struct LauncherAction: Identifiable {
 
     enum Kind: Hashable {
         case copyCommandLink(URL)
-        case continueCalculation, deleteCalculation, deleteColor
+        case continueCalculation, deleteCalculation
         case editCommand(String), disableCommand(String)
-        case createContact, openAddressBook, editContact(String), deleteContact(String)
-        case snippet(SnippetOperation)
-        case script(ScriptOperation)
-        case scriptRun(ScriptRunOperation)
-        case calendar(CalendarOperation)
         case pluginUI(UUID, Int)
         case createQuicklink, pluginItem(String, create: Bool)
         case openQuicklink(UUID), copyQuicklinkTarget(UUID), revealQuicklinkInFinder(UUID), editQuicklink(UUID)
@@ -164,11 +159,7 @@ struct LauncherAction: Identifiable {
         case fillAnswer(String), copyCalculation(String)
     }
     static func isNegativeKind(_ kind: Kind) -> Bool {
-        if case .calendar(.delete) = kind { return true }
-        if case .snippet(.delete) = kind { return true }
         if case .disableCommand = kind { return true }
-        if case .deleteContact = kind { return true }
-        if case .deleteColor = kind { return true }
         if case .deleteCalculation = kind { return true }
         if case .hideApplicationFromSearch = kind { return true }
         return false
@@ -215,8 +206,6 @@ struct LauncherAction: Identifiable {
         action: ResultAction,
         source: SearchSource,
         targetIdentifier: String? = nil,
-        browser: SearchBrowser? = nil,
-        terminalBundleID: String? = nil,
         shortcut: String? = nil,
         group: LauncherActionGroup? = nil
     ) {
@@ -236,20 +225,10 @@ struct LauncherAction: Identifiable {
             }
         case .revealInFinder:
             ("在访达中显示", "folder", .application(bundleID: "com.apple.finder"))
-        case .switchTo:
-            ("切换标签页", "globe",
-             source == .chromeTab ? .application(bundleID: (browser ?? .chrome).bundleID) : .command(.tabs))
         case .copy:
             ("复制结果", "copy", nil)
         case .openURL(let url):
-            ("打开链接", "link", browser.map { .application(bundleID: $0.bundleID) }
-                ?? .defaultAppForURL(url))
-        case .runTerminal:
-            ("运行命令", "terminal",
-             terminalBundleID.map { .application(bundleID: $0) })
-        case .runShortcut:
-            ("运行快捷指令", "square.stack.3d.up",
-             .application(bundleID: "com.apple.shortcuts"))
+            ("打开链接", "link", .defaultAppForURL(url))
         }
         self.init(
             title: presentation.0,
