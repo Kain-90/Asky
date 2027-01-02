@@ -8,9 +8,9 @@ permissions:
   actions: read
 jobs:
   extra:
-    strategy: { fail-fast: false, matrix: { part: [files, rest] } }
-    runs-on: xcode-27
-    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { part: [files, rest, restmain] } }
+    runs-on: macos-26
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -20,12 +20,15 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip
           unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
           b() { (cd "$1" && "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate && xcodebuild -project Asky.xcodeproj -scheme Asky -configuration Debug -derivedDataPath "$2" CODE_SIGNING_ALLOWED=NO build > "$2.log" 2>&1) || { grep 'error:' "$2.log" | sort -u | head -50; exit 1; }; }
-          b "$PWD" "$RUNNER_TEMP/dd"
-          if [ "${{ matrix.part }}" = files ]; then git worktree add "$RUNNER_TEMP/main" origin/main; b "$RUNNER_TEMP/main" "$RUNNER_TEMP/ddmain"; fi
+          cp .github/diag/sdk26.py "$RUNNER_TEMP/sdk26.py"
+          git worktree add "$RUNNER_TEMP/main" origin/main; (cd "$RUNNER_TEMP/main"; python3 "$RUNNER_TEMP/sdk26.py" > /dev/null); python3 "$RUNNER_TEMP/sdk26.py" > /dev/null
+          if [ "${{ matrix.part }}" != restmain ]; then b "$PWD" "$RUNNER_TEMP/dd"; fi
+          if [ "${{ matrix.part }}" != rest ]; then b "$RUNNER_TEMP/main" "$RUNNER_TEMP/ddmain"; fi
       - name: Extra suites
         run: |
           mkdir -p build; export ASKY_DERIVED_DATA="$RUNNER_TEMP/dd" PATH="$RUNNER_TEMP/xcodegen/bin:$PATH"
           try() { echo "==> $*"; perl -e 'alarm shift; exec @ARGV' 200 "$@" > "$RUNNER_TEMP/o.log" 2>&1 && echo "OK $*" || { echo "BAD $*"; sed "s#$PWD/##g" "$RUNNER_TEMP/o.log" | grep -v '^ *\(~\|\^\|File\|raise\|output=\)' | cut -c1-400 | grep -E 'error|rror:|ailed|recondition|atal|issing' | head -25; grep -v '^ \|Traceback' "$RUNNER_TEMP/o.log" | tail -12 | cut -c1-500; }; }
+          if [ "${{ matrix.part }}" = restmain ]; then cd "$RUNNER_TEMP/main"; mkdir -p build; export ASKY_DERIVED_DATA="$RUNNER_TEMP/ddmain"; fi
           S="python3 App/Tests/run-settings-regression.py"; L="python3 App/Tests/run-launcher-window-regression.py"
           if [ "${{ matrix.part }}" = files ]; then
           for i in 1 2 3 4 5; do
