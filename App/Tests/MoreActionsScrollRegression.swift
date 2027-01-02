@@ -350,7 +350,7 @@ enum MoreActionsScrollRegression {
         precondition(editor.contentView.bounds.minY > 0 && page.contentView.bounds.minY == 0)
         let offset = editor.contentView.bounds.minY
         try await wheel(.pixel, at: NSPoint(x: host.bounds.width - 4, y: point.y), down: true)
-        precondition(page.contentView.bounds.minY > 0 == pageScrolls && editor.contentView.bounds.minY == offset)
+        precondition((page.contentView.bounds.minY > 0) == pageScrolls && editor.contentView.bounds.minY == offset)
         print("PASS search footer, editor and page restored after close")
 
         func firstAnchor(_ view: NSView) -> SettingsChoiceAnchorView? {

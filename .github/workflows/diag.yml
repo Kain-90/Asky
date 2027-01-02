@@ -8,12 +8,12 @@ permissions:
   actions: read
 jobs:
   extra:
-    strategy: { fail-fast: false, matrix: { ref: [main, slim-more] } }
+    strategy: { fail-fast: false, matrix: { part: [1, 2] } }
     runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-        with: { ref: "${{ matrix.ref }}" }
+        with: { ref: slim-more }
       - name: Build
         run: |
           defaults write -g AppleLanguages -array zh-Hans; defaults write -g AppleLocale zh_CN
@@ -23,38 +23,31 @@ jobs:
       - name: Extra suites
         run: |
           mkdir -p build; export ASKY_DERIVED_DATA="$RUNNER_TEMP/dd" PATH="$RUNNER_TEMP/xcodegen/bin:$PATH"
-          try() { echo "==> $*"; perl -e 'alarm shift; exec @ARGV' 200 "$@" > "$RUNNER_TEMP/o.log" 2>&1 && echo "OK $*" || { echo "BAD $*"; sed "s#$PWD/##g" "$RUNNER_TEMP/o.log" | grep -v '^ *\(~\|\^\|File\|raise\|output=\)' | cut -c1-400 | grep -E 'error|rror:|ailed|recondition|atal|issing' | head -25; }; }
+          try() { echo "==> $*"; perl -e 'alarm shift; exec @ARGV' 200 "$@" > "$RUNNER_TEMP/o.log" 2>&1 && echo "OK $*" || { echo "BAD $*"; sed "s#$PWD/##g" "$RUNNER_TEMP/o.log" | grep -v '^ *\(~\|\^\|File\|raise\|output=\)' | cut -c1-400 | grep -E 'error|rror:|ailed|recondition|atal|issing' | head -25; grep -v '^ \|Traceback' "$RUNNER_TEMP/o.log" | tail -12 | cut -c1-500; }; }
           S="python3 App/Tests/run-settings-regression.py"; L="python3 App/Tests/run-launcher-window-regression.py"
-          for f in --action-menus --button-states --cell-layout --command-rows --dialog-surfaces --form-polish --hotkey-recorder --input-centering --launcher-visuals --settings-interactions --status-menu --toast --permission-rows --module-title-collapse --shortcut-conflicts --settings-scroll-samples --script-commands --launcher-surfaces; do try $S $f; done
-          for f in --deep-links --file-preview --unified-clipboard --command-actions --secondary-actions --menu-scroll --command-icons --alias-routing --bottom-clearance --compact-results --shell-lifecycle --accessories --pop-to-root; do try $L $f; done
-          try python3 App/Tests/run-clipboard-regression.py --pagination
-          try python3 App/Tests/run-clipboard-regression.py --files
-          for s in ui storage plugins; do perl -e 'alarm shift; exec @ARGV' 600 scripts/run-stress.sh --tier quick --suite $s > "$RUNNER_TEMP/o.log" 2>&1 && echo "OK stress $s" || { echo "BAD stress $s"; grep -E 'error:|ailure|Error' "$RUNNER_TEMP/o.log" | sort -u | cut -c1-300 | head -30; }; done; true
-  measure:
-    strategy: { fail-fast: false, matrix: { os: [xcode-27] } }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+          if [ "${{ matrix.part }}" = 1 ]; then
+          for f in --button-states --command-rows --dialog-surfaces --toast --permission-rows --module-title-collapse --settings-interactions; do try $S $f; done
+          else
+          for f in --deep-links --menu-scroll --command-actions; do try $L $f; done
+          for s in storage plugins; do perl -e 'alarm shift; exec @ARGV' 600 scripts/run-stress.sh --tier quick --suite $s > "$RUNNER_TEMP/o.log" 2>&1 && echo "OK stress $s" || { echo "BAD stress $s"; grep -E 'error:|ailure|Error' "$RUNNER_TEMP/o.log" | sort -u | cut -c1-300 | head -30; }; done
+          fi; true
+  open:
+    runs-on: xcode-27
+    timeout-minutes: 15
     env: { GH_TOKEN: "${{ github.token }}" }
     steps:
-      - name: Measure
+      - name: Open
         run: |
           set -uo pipefail
-          cd "$RUNNER_TEMP"; mkdir old new z
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18374676003/zip" > z/o.zip && (cd z && unzip -q o.zip && ls -la)
-          hdiutil attach -quiet -nobrowse -mountpoint "$PWD/mnt" z/*.dmg && ditto mnt/Asky.app old/Asky.app && hdiutil detach -quiet mnt
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18454550637/zip" > z/n.zip && (cd z && unzip -qo n.zip && shasum -a 256 -c Asky.zip.sha256) && ditto -x -k z/Asky.zip new
-          for v in old new; do A=$v/Asky.app
-            hdiutil create -quiet -srcfolder $v -fs HFS+ -format UDZO $v.dmg
-            echo "SIZE $v app_kb=$(du -sk $A | cut -f1) main=$(stat -f %z $A/Contents/MacOS/Asky) dmg=$(stat -f %z $v.dmg)"
-            (cd $A/Contents; find . -type f -exec stat -f '%z %N' {} + | sort -rn | head -12 | sed "s/^/FILE $v /") || true
-          done
+          cd "$RUNNER_TEMP"; mkdir z shots
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18454550637/zip" > z/n.zip && (cd z && unzip -qo n.zip && shasum -a 256 -c Asky.zip.sha256) && ditto -x -k z/Asky.zip /Applications
           defaults write -g AppleLanguages -array zh-Hans
-          pid() { pgrep -f 'Asky.app/Contents/MacOS/Asky$' | head -1; }
-          probe() { P=$(pid) || true; [ -n "$P" ] || { echo "PROBE $1 NOT RUNNING"; return 0; }
-            echo "PROBE $1 rss_kb=$(ps -o rss= -p $P) cputime=$(ps -o time= -p $P) $(footprint $P 2>/dev/null | grep -iE 'Footprint:' | head -1)"; }
-          for n in 1 2 3; do for v in old new; do
-            open $v/Asky.app; sleep 75; probe "$v-$n-idle"
-            open "asky://search?q=note"; sleep 8; probe "$v-$n-search"
-            pkill -f 'Asky.app/Contents/MacOS/Asky$' || true; sleep 4
-          done; done
+          A=/Applications/Asky.app
+          P() { pgrep -f 'Asky.app/Contents/MacOS/Asky$' | head -1; }
+          F() { echo "PROBE $1 $(footprint $(P) 2>/dev/null | grep -i Footprint: | head -1)"; screencapture -x shots/$1.png; }
+          open $A; sleep 15; F start
+          for u in 'search?q=2%2B3*4' 'search?q=TextEdit' clipboard settings/screenshot settings/builtIn settings/general command/go?q=swift; do
+            open "asky://$u"; sleep 7; F "$(echo $u | tr -c 'a-zA-Z0-9\n' '_')"; done
           ls -t ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i asky || echo "no crash reports"
+      - uses: actions/upload-artifact@v4
+        with: { name: shots, path: "${{ runner.temp }}/shots", retention-days: 3 }

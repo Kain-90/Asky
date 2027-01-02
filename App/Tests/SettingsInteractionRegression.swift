@@ -165,8 +165,9 @@ enum SettingsInteractionRegression {
                 try image.representation(using: .png, properties: [:])!.write(to: url)
             }
         }
-        try await click("permission-grant-calendar", root)
-        try await wait("calendar grant") { requests == [.calendar] && model.states[.calendar] == .authorized }
+        // The remaining permissions are granted by dragging the app, so request access through the model.
+        await model.request(.fullDiskAccess)
+        guard requests == [.fullDiskAccess], model.states[.fullDiskAccess] == .authorized else { throw Failure("Grant") }
         try await checkRows()
         states[.screenRecording] = .denied
         reads.removeAll()

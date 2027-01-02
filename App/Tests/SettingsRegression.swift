@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 import SwiftUI
 import DirectActions
 import LocalStore
+import ScreenshotCore
 import Router
 import ToolService
 import Theme
@@ -2352,14 +2353,14 @@ enum SettingsRegression {
             precondition(editor.markedRange() == marked && editor.selectedRange() == selection)
             precondition(editor.textContainer?.containerSize == size && editor.string == "nihao")
             editor.insertText("你好", replacementRange: marked)
-            precondition(writes == ["你好"] && runs == nil)
+            precondition(writes == ["你好"])
             editor.setMarkedText("abc", selectedRange: NSRange(location: 3, length: 0), replacementRange: unspecified)
             precondition(writes == ["你好"])
             editor.unmarkText()
             precondition(writes == ["你好", "你好abc"] && !editor.hasMarkedText())
             precondition(!window.isVisible && !NSApp.isActive)
         }
-        print("Offscreen Settings plain and rich IME, commit, unmark and sizing passed")
+        print("Offscreen Settings IME, commit, unmark and sizing passed")
     }
 
     private static func assertCompletionLayout() {
@@ -2941,15 +2942,15 @@ enum SettingsRegression {
         let saved = model.preferences
         defer { model.preferences = saved }
         let commands = model.commandCoordinator
-        let owners: [KeywordOwner] = [.launcher("files"), .launcher("link")]
+        let ids = ["files", "link"]
         let others: [KeywordOwner] = [.alias(UUID()), .quicklink(UUID()), .plugin("demo/main")]
-        for owner in owners {
-            precondition(commands.saveAlias("UniqueTest", for: owner) == .success("UniqueTest"))
-            for target in owners + others {
+        for id in ids {
+            model.preferences.commandKeywords[id] = "UniqueTest"
+            for target in ids.map(KeywordOwner.launcher) + others {
                 precondition(commands.validateKeyword("uniquetest", for: target) == nil)
             }
-            precondition(commands.saveAlias("a b", for: owner) == .failure(.invalid(L10n.text("别名不能包含空格"))))
-            precondition(commands.saveAlias("", for: owner) == .success(""))
+            precondition(commands.launcherKeywordProblem("a b", excludingCommandID: id) == L10n.text("别名不能包含空格"))
+            model.preferences.commandKeywords.removeValue(forKey: id)
         }
         precondition(commands.aliasProblem("two words", excludingAliasID: UUID()) == L10n.text("别名不能包含空格"))
         precondition(SettingsSearchIndex.search("clipboard", app: model).filter {

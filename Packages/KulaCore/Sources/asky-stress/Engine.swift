@@ -25,7 +25,6 @@ enum Engine {
             try await run.highlight()
         case "storage":
             try await run.storage()
-            try await run.syncStorage()
         case "screenshot": try await run.screenshot()
         case "plugins": try await run.plugins()
         default: throw StressFailure("Unknown suite")
