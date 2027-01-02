@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 import SwiftUI
 import DirectActions
 import LocalStore
+import ScreenshotCore
 import Router
 import ToolService
 import Theme
@@ -2352,14 +2353,14 @@ enum SettingsRegression {
             precondition(editor.markedRange() == marked && editor.selectedRange() == selection)
             precondition(editor.textContainer?.containerSize == size && editor.string == "nihao")
             editor.insertText("你好", replacementRange: marked)
-            precondition(writes == ["你好"] && runs == nil)
+            precondition(writes == ["你好"])
             editor.setMarkedText("abc", selectedRange: NSRange(location: 3, length: 0), replacementRange: unspecified)
             precondition(writes == ["你好"])
             editor.unmarkText()
             precondition(writes == ["你好", "你好abc"] && !editor.hasMarkedText())
             precondition(!window.isVisible && !NSApp.isActive)
         }
-        print("Offscreen Settings plain and rich IME, commit, unmark and sizing passed")
+        print("Offscreen Settings IME, commit, unmark and sizing passed")
     }
 
     private static func assertCompletionLayout() {

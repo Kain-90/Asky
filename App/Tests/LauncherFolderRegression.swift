@@ -60,7 +60,7 @@ private enum LauncherFolderRegression {
         for url in [nested, excluded, folder.appending(path: "Example.app")] {
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         }
-        for name in ["Brief.md", "bm literal.txt", ".hidden"] {
+        for name in ["Brief.md", "ql literal.txt", ".hidden"] {
             try Data(name.utf8).write(to: folder.appending(path: name))
         }
         try Data().write(to: nested.appending(path: "Logo.svg"))
