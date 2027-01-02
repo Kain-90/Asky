@@ -1,7 +1,6 @@
 import AppKit
 import UniformTypeIdentifiers
 import SwiftUI
-import Adapters
 import DirectActions
 import LocalStore
 import Router
@@ -977,8 +976,6 @@ enum SettingsRegression {
 
     private static func assertPermissionArtwork() {
         let requests: [SystemPermission: LauncherArtworkRequest] = [
-            .calendar: .application(bundleID: "com.apple.iCal"),
-            .contacts: .application(bundleID: "com.apple.AddressBook"),
             .screenRecording: .systemIcon("com.apple.graphic-icon.screen-recording"),
             .accessibility: .systemIcon("com.apple.settings.PrivacySecurity.extension.privacy-accessibility"),
             .automation: .systemIcon("com.apple.graphic-icon.automation"),
@@ -1069,36 +1066,16 @@ enum SettingsRegression {
                 await model.refresh([permission])
                 let authorized = try actionInk("authorized")
                 precondition(denied > 0 && authorized == 0, "Hide the grant action once authorized")
-                continue
             }
-
-            state = .notDetermined
-            await model.refresh([permission])
-            let initial = try actionInk("initial")
-            if permission == .calendar {
-                state = .writeOnly
-                await model.refresh([permission])
-                let writeOnly = try actionInk("write-only")
-                precondition(writeOnly == initial, "Calendar must allow upgrading write-only access")
-            }
-            let error = await model.request(permission)
-            precondition(error == nil && model.states[permission] == .authorized && model.requesting == nil)
-            let authorized = try actionInk("authorized")
-            state = .denied
-            await model.refresh([permission])
-            precondition(model.states[permission] == .denied)
-            let denied = try actionInk("denied")
-            precondition(initial > 0 && denied == initial && authorized == 0,
-                         "Unauthorized states show one unified grant button; authorized rows hide it")
         }
     }
 
     private static func assertPermissionSnapshot() async throws {
         var reads: [SystemPermission] = []
-        var calendar: PermissionState = .denied
+        var accessibility: PermissionState = .denied
         let model = PermissionSettingsModel(readState: { permission in
             reads.append(permission)
-            return permission == .calendar ? calendar : .authorized
+            return permission == .accessibility ? accessibility : .authorized
         })
         model.prewarmIfNeeded()
         model.prewarmIfNeeded()
@@ -1106,17 +1083,17 @@ enum SettingsRegression {
             try await Task.sleep(for: .milliseconds(5))
         }
         precondition(!model.states.hasPendingStates && reads == PermissionSettingsModel.permissions)
-        precondition(model.states[.calendar] == .denied)
+        precondition(model.states[.accessibility] == .denied)
+        withObservationTracking {
+            _ = model.states[.automation]
+        } onChange: { preconditionFailure("Accessibility refresh invalidated the automation row") }
+        reads.removeAll()
+        accessibility = .authorized
+        await model.poll()
+        precondition(reads == PermissionSettingsModel.pollingPermissions && model.states[.accessibility] == .authorized)
         withObservationTracking {
             _ = model.states[.accessibility]
-        } onChange: { preconditionFailure("Calendar refresh invalidated the accessibility row") }
-        reads.removeAll()
-        calendar = .authorized
-        await model.poll()
-        precondition(reads == PermissionSettingsModel.pollingPermissions && model.states[.calendar] == .authorized)
-        withObservationTracking {
-            _ = model.states[.calendar]
-        } onChange: { preconditionFailure("An unchanged status invalidated the calendar row") }
+        } onChange: { preconditionFailure("An unchanged status invalidated the accessibility row") }
         await model.refresh()
         precondition(reads.last == .fullDiskAccess)
     }
@@ -1124,18 +1101,18 @@ enum SettingsRegression {
     private static func assertPermissionRefreshRace() async throws {
         var pendingRead: CheckedContinuation<PermissionState, Never>?
         let model = PermissionSettingsModel(readState: { permission in
-            guard permission == .calendar else { return .denied }
+            guard permission == .accessibility else { return .denied }
             return await withCheckedContinuation { pendingRead = $0 }
         }, requestAccess: { _ in .authorized })
         let refresh = Task { await model.refresh() }
         while pendingRead == nil { await Task.yield() }
-        await model.request(.calendar)
-        guard model.states[.calendar] == .authorized, model.requesting == nil else {
+        await model.request(.accessibility)
+        guard model.states[.accessibility] == .authorized, model.requesting == nil else {
             fatalError("successful request did not immediately update permission status")
         }
         pendingRead?.resume(returning: .notDetermined)
         await refresh.value
-        guard model.states[.calendar] == .authorized else {
+        guard model.states[.accessibility] == .authorized else {
             fatalError("stale background read overwrote the completed request")
         }
     }

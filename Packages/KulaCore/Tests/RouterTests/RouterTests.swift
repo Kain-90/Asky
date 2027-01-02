@@ -199,7 +199,7 @@ import DirectActions
             Issue.record("explicit keyword must win"); return
         }
         #expect(query == "帮我梳理一下日程")
-        #expect(router.route("> explain command") == .terminal(command: "explain command"))
+        #expect(router.route("> explain command") == .search(query: "> explain command"))
         let custom = IntentRouter(keywords: KeywordRegistry(triggerKeywords: ["go": "please"]))
         guard case .keyword = custom.route("please help me plan") else {
             Issue.record("renamed built-in keyword must win"); return

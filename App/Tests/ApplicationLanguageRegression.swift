@@ -108,8 +108,10 @@ enum ApplicationLanguageRegression {
                 }
                 precondition(CoreLocalization.text("未知工具：%@") == coreAtLaunch)
                 try await checkOtherInterfaces(english: english, app: model)
-                let screenshot = english ? "Screenshot" : "截图"
-                precondition(SettingsSearchIndex.search(screenshot, app: model).contains { $0.destination == .tab(.screenshot) })
+                let appLanguage = english ? "App language" : "应用语言"
+                precondition(SettingsSearchIndex.search(appLanguage, app: model).contains {
+                    $0.title == appLanguage && $0.destination == .tab(.general, highlightID: "general-language")
+                })
                 model.preferences.disabledBuiltInCommands = []
                 let launcher = LauncherModel(app: model, searchProviders: [])
                 for (trigger, expected) in [("file", "Search Files"), ("link", "Open link")] {

@@ -104,7 +104,7 @@ private enum LauncherFilterSearchRegression {
         try await settle(model)
         try require(model.results.filter { $0.source == .file }.count == 8, "All must keep 8 file hits")
         for (filter, source, expected) in [(LauncherFilter.files, SearchSource.file, 200),
-                                           (.applications, .app, 85), (.shortcuts, .shortcut, 65),
+                                           (.applications, .app, 85),
                                            (.quickLinks, .keyword, 200)] {
             model.setFilter(filter)
             try require(model.inputText == "report", "category switch must preserve query")

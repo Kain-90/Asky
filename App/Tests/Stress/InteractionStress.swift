@@ -65,7 +65,7 @@ extension StressRun {
         _ = submit(window)
         try await Task.sleep(for: .milliseconds(100))
         for visit in ["first", "second"] {
-            for tab in [SettingsTab.chrome, .snippets, .permissions, .commands] {
+            for tab in [SettingsTab.builtIn, .screenshot, .permissions, .commands] {
                 let probe = StressProbe(ping: true)
                 let startForms = UIBodyCounts.forms
                 let sample = submit(window) { app.settingsRouter.selectTab(tab) }
