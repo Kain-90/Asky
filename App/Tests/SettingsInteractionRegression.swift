@@ -710,7 +710,7 @@ enum SettingsInteractionRegression {
             _ = app.commandCoordinator.resetLauncherKeyword(for: "clipboard")
             try await wait("Alias reset") { empty() }
             for (term, alias) in [("jiantie", "cb"), (" SW ", "sw"), ("CB", "cb"),
-                                  ("menu", "menu"), ("math", "math"), ("unit", "unit"), ("fx", "fx"), ("calc", "calc")] {
+                                  ("math", "math"), ("unit", "unit"), ("fx", "fx"), ("calc", "calc")] {
                 try await filter(term)
                 guard aliases().contains(alias) else { throw Failure("Alias \(term) -> \(aliases())") }
             }

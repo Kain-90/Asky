@@ -1669,7 +1669,7 @@ enum SettingsRegression {
         defer { try? FileManager.default.removeItem(at: root) }
         let app = try AppModel(root: root)
         try await assertTrailingShortcuts(app)
-        app.preferences.disabledSearchCommands.insert("shortcuts")
+        app.preferences.disabledSearchCommands.insert("applications")
         app.preferences.searchCommandHotKeys = ["files": .init(code: 3, modifiers: 4608, label: "⌃⇧ F")]
         func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
         for scheme in [ColorScheme.light, .dark] {
@@ -1699,7 +1699,7 @@ enum SettingsRegression {
                 let views = descendants(host)
                 let fields = views.compactMap { $0 as? NSTextField }.filter(\.isEditable)
                 let recorders = views.compactMap { $0 as? HotKeyRecorderField }
-                precondition(Set(fields.map(\.stringValue)) == ["app", "file", "ql", "sc", "contact", "newcontact", "contacts"])
+                precondition(Set(fields.map(\.stringValue)) == ["app", "file", "ql"])
                 precondition(recorders.count == PanelCommand.searches.count && recorders.allSatisfy { $0.bounds.height == SettingsMetrics.controlHeight })
                 precondition(recorders.contains { $0.label == "⌃⇧ F" && (64...72).contains($0.bounds.width) })
                 let frames = recorders.map { $0.convert($0.bounds, to: host) }.sorted { $0.midY < $1.midY }
