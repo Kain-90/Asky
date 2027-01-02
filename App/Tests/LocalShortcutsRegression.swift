@@ -253,11 +253,11 @@ enum LocalShortcutsRegression {
         let app = try AppModel(root: root)
         let launcher = LauncherModel(app: app, searchProviders: [])
         let path = "/Applications/Figma.app"
-        let figma = LauncherCatalogItem(kind: .app, target: path)
-        let notes = LauncherCatalogItem(kind: .app, target: "/System/Applications/Notes.app", title: "备忘录")
+        let figma = LauncherCatalogItem(target: path)
+        let notes = LauncherCatalogItem(target: "/System/Applications/Notes.app", title: "备忘录")
         let installed = [notes, figma, figma]
         func apps(_ query: String = "") -> [LauncherCatalogItem] {
-            LauncherCatalogItem.rows(installed, kind: .app, preferences: app.preferences, query: query)
+            LauncherCatalogItem.rows(installed, preferences: app.preferences, query: query)
         }
         precondition(apps().count == 2 && apps("Notes").first?.title == "备忘录")
         precondition(apps().allSatisfy { $0.enabled && $0.alias == nil && $0.hotKey == nil })
@@ -347,7 +347,7 @@ enum LocalShortcutsRegression {
         let root = FileManager.default.temporaryDirectory.appending(path: "Asky-root-commands-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }
         let app = try AppModel(root: root)
-        let notes = LauncherCatalogItem(kind: .app, target: "/System/Applications/Notes.app", title: "备忘录")
+        let notes = LauncherCatalogItem(target: "/System/Applications/Notes.app", title: "备忘录")
         _ = notes.saveAlias("clipb", in: app)
 
         // Check published rows during debounce and after providers finish.

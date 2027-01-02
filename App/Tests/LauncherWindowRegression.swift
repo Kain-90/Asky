@@ -7,7 +7,6 @@ import Carbon.HIToolbox
 import Contracts
 import Search
 import LocalStore
-import Adapters
 import ToolService
 
 private struct WindowSearchProvider: SearchProvider {
@@ -1925,7 +1924,6 @@ enum LauncherWindowRegression {
         let model = LauncherModel(app: app, searchProviders: [
             WindowSearchProvider(source: .app, delay: .milliseconds(10), count: 3),
             WindowSearchProvider(source: .file, delay: .milliseconds(250), count: 2),
-            WindowSearchProvider(source: .shortcut, delay: .milliseconds(10), count: 2),
         ])
         let controller = LauncherController(model: model)
         defer { controller.hide() }
@@ -2016,7 +2014,6 @@ enum LauncherWindowRegression {
         let model = LauncherModel(app: app, searchProviders: [
             WindowSearchProvider(source: .app, delay: .milliseconds(10), count: 3),
             WindowSearchProvider(source: .file, delay: .milliseconds(250), count: 2),
-            WindowSearchProvider(source: .shortcut, delay: .milliseconds(10), count: 2),
         ])
         let controller = LauncherController(model: model)
         controller.show()
@@ -2064,7 +2061,7 @@ enum LauncherWindowRegression {
         try await Task.sleep(for: .milliseconds(400))
         try require(abs(field.frame.width - emptyFieldWidth) <= 1, "clearing input must preserve the original field width")
 
-        for filter in [LauncherFilter.applications, .files, .shortcuts, .quickLinks] {
+        for filter in [LauncherFilter.applications, .files, .quickLinks] {
             model.setFilter(filter)
             model.inputText = filter == .quickLinks ? "go" : "Safari"
             try await Task.sleep(for: .milliseconds(450))

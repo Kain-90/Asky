@@ -304,7 +304,7 @@ enum QuicklinksRegression {
         try require(model.results.map(\.target.identifier) == [clipLink.id.uuidString], "union of selected groups")
         model.inputText = ""
         try require(model.results.count == 3, "untagged links excluded")
-        model.setFilter(.snippets, query: "")
+        model.setFilter(.calculatorHistory, query: "")
         try require(model.selectedTags.isEmpty && !model.availableTags.contains("工作"), "separate tag scopes")
         model.setFilter(.quickLinks, query: "工具")
         try require(model.results.map(\.target.identifier) == [clipLink.id.uuidString], "search by tag")

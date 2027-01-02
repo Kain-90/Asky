@@ -1,4 +1,3 @@
-import Adapters
 import AppKit
 import DirectActions
 import Router

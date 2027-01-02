@@ -96,9 +96,9 @@ private enum CalculatorHistoryRegression {
         try await waitForHistory()
         try require(model.results.isEmpty && model.emptySearchTitle != nil, "last deletion must display empty state")
         try require(model.backspaceOnEmptyInput() && !model.hasScope, "empty backspace must leave history")
-        let old = Data(#"{"commandKeywords":{"calculatorHistory":"math","files":"fx","tabs":"currency"}}"#.utf8)
+        let old = Data(#"{"commandKeywords":{"calculatorHistory":"math","files":"fx","clipboard":"currency"}}"#.utf8)
         let migrated = try JSONDecoder().decode(SettingsPreferences.self, from: old)
-        try require(migrated.commandKeywords == ["calculatorHistory": "math", "files": "fx", "tabs": "currency"],
+        try require(migrated.commandKeywords == ["calculatorHistory": "math", "files": "fx", "clipboard": "currency"],
                     "decoding must preserve shared triggers without inventing new overrides")
         var rates = Dictionary(uniqueKeysWithValues: CurrencyPresentation.allCodes.map { ($0, 1.0) })
         rates["CNY"] = 7

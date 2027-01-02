@@ -1,47 +1,60 @@
-# Throwaway branch: type-checks and tests the slimmed branch on the common macOS 26 machines. Publishes nothing.
-name: Try on macOS 26
+# Throwaway: compares size and idle memory of the last installer and the slimmed build. Publishes nothing.
+name: Measure old and new
 on:
   push:
     branches: [diag/slim-more]
 permissions:
   contents: read
-concurrency:
-  group: diag-slim-more
-  cancel-in-progress: true
+  actions: read
 jobs:
-  core:
-    runs-on: macos-26
+  extra:
+    strategy: { fail-fast: false, matrix: { ref: [main, slim-more] } }
+    runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - name: Core tests
+        with: { ref: "${{ matrix.ref }}" }
+      - name: Build
         run: |
-          python3 .github/diag/sdk26.py
           defaults write -g AppleLanguages -array zh-Hans; defaults write -g AppleLocale zh_CN
-          cd Packages/KulaCore
-          swift build --build-tests > "$RUNNER_TEMP/b.log" 2>&1 || { grep -E 'error:' "$RUNNER_TEMP/b.log" | sort -u | head -200; tail -5 "$RUNNER_TEMP/b.log"; exit 1; }
-          grep -E 'warning:' "$RUNNER_TEMP/b.log" | sort -u | head -40 || true
-          swift test --skip-build --no-parallel > "$RUNNER_TEMP/t.log" 2>&1 || { grep -E 'error:|recorded an issue|failed after|Fatal error' "$RUNNER_TEMP/t.log" | sort -u | head -80; exit 1; }
-          tail -5 "$RUNNER_TEMP/t.log"
-  app:
-    runs-on: macos-26
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - name: App
-        run: |
-          python3 .github/diag/sdk26.py
           curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip
           unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"; "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
-          xcodebuild -project Asky.xcodeproj -scheme Asky -configuration Debug -derivedDataPath "$RUNNER_TEMP/dd" \
-            CODE_SIGNING_ALLOWED=NO -IDEBuildingContinueBuildingAfterErrors=YES build > "$RUNNER_TEMP/build.log" 2>&1 \
-            || { grep -E 'error:' "$RUNNER_TEMP/build.log" | sed "s#$PWD/##" | sort -u | head -300; tail -5 "$RUNNER_TEMP/build.log"; exit 1; }
-          grep -E 'warning:' "$RUNNER_TEMP/build.log" | sed "s#$PWD/##" | sort -u | head -60 || true
-          tail -2 "$RUNNER_TEMP/build.log"
-      - name: UI suites
+          xcodebuild -project Asky.xcodeproj -scheme Asky -configuration Debug -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/build.log" 2>&1 || { grep 'error:' "$RUNNER_TEMP/build.log" | sort -u | head -50; exit 1; }
+      - name: Extra suites
         run: |
-          mkdir -p build; export PATH="$RUNNER_TEMP/xcodegen/bin:$PATH"
-          defaults write -g AppleLanguages -array zh-Hans; defaults write -g AppleLocale zh_CN
-          for _ in $(seq 40); do mdfind -onlyin App -name LauncherModel.swift | grep -q . && break; sleep 3; done
-          ASKY_DERIVED_DATA="$RUNNER_TEMP/dd" scripts/check-gui-regressions.sh > "$RUNNER_TEMP/ui.log" 2>&1; rc=$?
-          sed "s#$PWD/##g" "$RUNNER_TEMP/ui.log" | grep -vE '^(PASS|Ad hoc|ld: warning)' | cut -c1-500 | head -1500; exit $rc
+          mkdir -p build; export ASKY_DERIVED_DATA="$RUNNER_TEMP/dd" PATH="$RUNNER_TEMP/xcodegen/bin:$PATH"
+          try() { echo "==> $*"; perl -e 'alarm shift; exec @ARGV' 200 "$@" > "$RUNNER_TEMP/o.log" 2>&1 && echo "OK $*" || { echo "BAD $*"; sed "s#$PWD/##g" "$RUNNER_TEMP/o.log" | grep -v '^ *\(~\|\^\|File\|raise\|output=\)' | cut -c1-400 | grep -E 'error|rror:|ailed|recondition|atal|issing' | head -25; }; }
+          S="python3 App/Tests/run-settings-regression.py"; L="python3 App/Tests/run-launcher-window-regression.py"
+          for f in --action-menus --button-states --cell-layout --command-rows --dialog-surfaces --form-polish --hotkey-recorder --input-centering --launcher-visuals --settings-interactions --status-menu --toast --permission-rows --module-title-collapse --shortcut-conflicts --settings-scroll-samples --script-commands --launcher-surfaces; do try $S $f; done
+          for f in --deep-links --file-preview --unified-clipboard --command-actions --secondary-actions --menu-scroll --command-icons --alias-routing --bottom-clearance --compact-results --shell-lifecycle --accessories --pop-to-root; do try $L $f; done
+          try python3 App/Tests/run-clipboard-regression.py --pagination
+          try python3 App/Tests/run-clipboard-regression.py --files
+          for s in ui storage plugins; do perl -e 'alarm shift; exec @ARGV' 600 scripts/run-stress.sh --tier quick --suite $s > "$RUNNER_TEMP/o.log" 2>&1 && echo "OK stress $s" || { echo "BAD stress $s"; grep -E 'error:|ailure|Error' "$RUNNER_TEMP/o.log" | sort -u | cut -c1-300 | head -30; }; done; true
+  measure:
+    strategy: { fail-fast: false, matrix: { os: [xcode-27] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - name: Measure
+        run: |
+          set -uo pipefail
+          cd "$RUNNER_TEMP"; mkdir old new z
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18374676003/zip" > z/o.zip && (cd z && unzip -q o.zip && ls -la)
+          hdiutil attach -quiet -nobrowse -mountpoint "$PWD/mnt" z/*.dmg && ditto mnt/Asky.app old/Asky.app && hdiutil detach -quiet mnt
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18454550637/zip" > z/n.zip && (cd z && unzip -qo n.zip && shasum -a 256 -c Asky.zip.sha256) && ditto -x -k z/Asky.zip new
+          for v in old new; do A=$v/Asky.app
+            hdiutil create -quiet -srcfolder $v -fs HFS+ -format UDZO $v.dmg
+            echo "SIZE $v app_kb=$(du -sk $A | cut -f1) main=$(stat -f %z $A/Contents/MacOS/Asky) dmg=$(stat -f %z $v.dmg)"
+            (cd $A/Contents; find . -type f -exec stat -f '%z %N' {} + | sort -rn | head -12 | sed "s/^/FILE $v /") || true
+          done
+          defaults write -g AppleLanguages -array zh-Hans
+          pid() { pgrep -f 'Asky.app/Contents/MacOS/Asky$' | head -1; }
+          probe() { P=$(pid) || true; [ -n "$P" ] || { echo "PROBE $1 NOT RUNNING"; return 0; }
+            echo "PROBE $1 rss_kb=$(ps -o rss= -p $P) cputime=$(ps -o time= -p $P) $(footprint $P 2>/dev/null | grep -iE 'Footprint:' | head -1)"; }
+          for n in 1 2 3; do for v in old new; do
+            open $v/Asky.app; sleep 75; probe "$v-$n-idle"
+            open "asky://search?q=note"; sleep 8; probe "$v-$n-search"
+            pkill -f 'Asky.app/Contents/MacOS/Asky$' || true; sleep 4
+          done; done
+          ls -t ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i asky || echo "no crash reports"
