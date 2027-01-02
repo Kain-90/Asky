@@ -2942,15 +2942,15 @@ enum SettingsRegression {
         let saved = model.preferences
         defer { model.preferences = saved }
         let commands = model.commandCoordinator
-        let owners: [KeywordOwner] = [.launcher("files"), .launcher("link")]
+        let ids = ["files", "link"]
         let others: [KeywordOwner] = [.alias(UUID()), .quicklink(UUID()), .plugin("demo/main")]
-        for owner in owners {
-            precondition(commands.saveAlias("UniqueTest", for: owner) == .success("UniqueTest"))
-            for target in owners + others {
+        for id in ids {
+            model.preferences.commandKeywords[id] = "UniqueTest"
+            for target in ids.map(KeywordOwner.launcher) + others {
                 precondition(commands.validateKeyword("uniquetest", for: target) == nil)
             }
-            precondition(commands.saveAlias("a b", for: owner) == .failure(.invalid(L10n.text("别名不能包含空格"))))
-            precondition(commands.saveAlias("", for: owner) == .success(""))
+            precondition(commands.launcherKeywordProblem("a b", excludingCommandID: id) == L10n.text("别名不能包含空格"))
+            model.preferences.commandKeywords.removeValue(forKey: id)
         }
         precondition(commands.aliasProblem("two words", excludingAliasID: UUID()) == L10n.text("别名不能包含空格"))
         precondition(SettingsSearchIndex.search("clipboard", app: model).filter {

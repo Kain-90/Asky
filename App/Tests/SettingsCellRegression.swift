@@ -294,7 +294,7 @@ enum SettingsCellRegression {
                     .padding(.horizontal, 12))
                 let start = Int((12 + SettingsMetrics.rowHorizontalPadding) * 2)
                 let iconEnd = start + Int(SettingsMetrics.listIconSize * 2)
-                let title = start + Int(SettingsMetrics.listTextInset * 2)
+                let title = start + Int((SettingsMetrics.listIconSize + SettingsMetrics.listIconSpacing) * 2)
                 func inkRows(_ bitmap: NSBitmapImageRep, _ range: Range<Int>) -> [Int] {
                     let background = bitmap.colorAt(x: bitmap === reference ? 16 : start - 8, y: bitmap.pixelsHigh / 2)!
                     return (32..<(bitmap.pixelsHigh - 32)).filter { y in
