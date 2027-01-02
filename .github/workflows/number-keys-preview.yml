@@ -1,0 +1,57 @@
+name: Number keys preview
+
+# Scratch branch only: builds the app, runs the related suites and keeps the pictures they draw.
+on:
+  push:
+    branches: [number-keys-preview]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: number-keys-preview
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use Chinese
+        run: |
+          defaults write -g AppleLanguages -array zh-Hans
+          defaults write -g AppleLocale zh_CN
+      - name: Install XcodeGen
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      - name: App build
+        run: |
+          set -o pipefail
+          xcodegen generate
+          xcodebuild -project Asky.xcodeproj -scheme Asky -configuration Debug \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" CODE_SIGNING_ALLOWED=NO \
+            -IDEBuildingContinueBuildingAfterErrors=YES build > "$RUNNER_TEMP/build.log" 2>&1 \
+            || { grep -E 'error:' "$RUNNER_TEMP/build.log" | sort -u | head -60 | sed 's/^/::error::/'; exit 1; }
+      - name: Suites
+        run: |
+          mkdir -p build
+          export ASKY_DERIVED_DATA="$RUNNER_TEMP/DerivedData"
+          status=0
+          for suite in --number-keys --empty-search --command-artwork --plugins; do
+            python3 App/Tests/run-launcher-window-regression.py $suite > "$RUNNER_TEMP/suite.log" 2>&1 || {
+              status=1
+              grep -E 'error:|FAIL|failed|Fatal' "$RUNNER_TEMP/suite.log" | sort -u | head -12 | sed "s/^/::error::$suite /"
+            }
+            tail -5 "$RUNNER_TEMP/suite.log"
+          done
+          exit $status
+      - name: Pictures
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: number-keys
+          path: build/number-keys-*.png
+          retention-days: 3
