@@ -327,6 +327,19 @@ enum ConfigurationBackupCodec {
         return try JSONDecoder().decode(T.self, from: JSONSerialization.data(withJSONObject: target))
     }
 
+    /// Reads a bounded file once. Call it off the main actor.
+    static func read(_ url: URL) throws -> AskyConfigurationBackup {
+        let values = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+        guard values.isRegularFile == true, let size = values.fileSize else { throw ConfigurationBackupError.malformedJSON }
+        let maximum = AskyConfigurationBackup.maxImportFileBytes
+        guard size <= maximum else {
+            throw ConfigurationBackupError.fileTooLarge(maxMegabytes: maximum / (1024 * 1024))
+        }
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        return try decodeAndValidate(handle.read(upToCount: size + 1) ?? Data())
+    }
+
     static func decodeAndValidate(_ data: Data) throws -> AskyConfigurationBackup {
         guard !data.isEmpty else { throw ConfigurationBackupError.emptyFile }
         guard data.count <= AskyConfigurationBackup.maxImportFileBytes else {

@@ -146,14 +146,6 @@ enum SettingsSearchIndex {
                 keywords: [loc("保存"), loc("恢复"), "导出配置", "导入配置", "配置备份", "导出备份", "导入备份", "备份", "恢复", "迁移", "JSON", "export", "import", "backup", "restore"],
                 destination: .tab(.backup, highlightID: "general-backup")
             ),
-            SettingsSearchItem(
-                id: "backup-raycast",
-                title: loc("从 Raycast 导入"),
-                breadcrumb: SettingsTab.backup.title,
-                iconAsset: SettingsTab.backup.iconAsset,
-                keywords: ["Raycast", "从 Raycast 导入", ".rayconfig", "rayconfig", "JSON"],
-                destination: .tab(.backup, highlightID: "backup-raycast")
-            ),
         ]
 
         for (id, key, terms) in [
