@@ -37,7 +37,6 @@ enum SettingsMetrics {
     static let listIconSpacing: CGFloat = 12
     /// Monochrome line glyphs keep their designed weight inside the shared artwork slot.
     static let listGlyphSize: CGFloat = 18
-    static let listTextInset = listIconSize + listIconSpacing
     static let rowActionSize: CGFloat = 28
     static let rowActionGlyphSize: CGFloat = 16
     static let subtitleSpacing: CGFloat = 3

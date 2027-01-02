@@ -38,3 +38,10 @@ jobs:
             || { grep -E 'error:' "$RUNNER_TEMP/build.log" | sed "s#$PWD/##" | sort -u | head -300; tail -5 "$RUNNER_TEMP/build.log"; exit 1; }
           grep -E 'warning:' "$RUNNER_TEMP/build.log" | sed "s#$PWD/##" | sort -u | head -60 || true
           tail -2 "$RUNNER_TEMP/build.log"
+      - name: UI suites
+        run: |
+          mkdir -p build; export PATH="$RUNNER_TEMP/xcodegen/bin:$PATH"
+          defaults write -g AppleLanguages -array zh-Hans; defaults write -g AppleLocale zh_CN
+          for _ in $(seq 40); do mdfind -onlyin App -name LauncherModel.swift | grep -q . && break; sleep 3; done
+          ASKY_DERIVED_DATA="$RUNNER_TEMP/dd" scripts/check-gui-regressions.sh > "$RUNNER_TEMP/ui.log" 2>&1; rc=$?
+          sed "s#$PWD/##g" "$RUNNER_TEMP/ui.log" | grep -vE '^(PASS|Ad hoc|ld: warning)' | cut -c1-500 | head -1500; exit $rc

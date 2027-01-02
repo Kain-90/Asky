@@ -23,7 +23,7 @@ SUITES = {"clipboard": ["clipboard"], "launcher": ["launcher"],
           "files": [], "storage": [], "screenshot": ["table"], "plugins": [], "soak": ["windows", "mixed"],
           "ui": ["interaction"]}
 # Earlier reports have no measurements for these additions within existing suites.
-ADDED_IN_047 = ("storage.engine.sync.", "screenshot.app.table.", "soak.app.mixed.")
+ADDED_IN_047 = ("screenshot.app.table.", "soak.app.mixed.")
 POLICY = """(version 1)
 (allow default)
 (deny network-outbound (remote ip "*:*"))

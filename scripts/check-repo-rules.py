@@ -173,7 +173,6 @@ def check_glass_surface_invariants(root: Path) -> list[str]:
         'ClipboardWindow.swift',
         'ContentPreviewWindow.swift',
         'ChatSourcePreview.swift',
-        'ChatShareCard.swift',
         'ChatTextSelection.swift',
     ]
     floating_surface_paths = [app_sources / name for name in floating_surface_files if (app_sources / name).exists()]
@@ -442,14 +441,6 @@ COLOR_RAW_ALLOWLIST_BLOCKS: dict[str, tuple[re.Pattern[str], ...]] = {
     'SurfaceWindow.swift': (
         re.compile(r'\bprivate\s+final\s+class\s+InactiveGlassTintView\b'),
         re.compile(r'\benum\s+SolidWindowPalette\b'),
-    ),
-    'ChatShareCard.swift': (
-        re.compile(r'\bfinal\s+class\s+ShareCardBackdropCache\b'),
-        re.compile(r'\bstruct\s+ChatShareCardContent\b'),
-        re.compile(r'\bprivate\s+struct\s+ShareCardFrostedGlassStyle\b'),
-        re.compile(r'\bprivate\s+struct\s+ChatSharePreviewSheet\b'),
-        re.compile(r'\bprivate\s+struct\s+ShareScopeOptionButton\b'),
-        re.compile(r'\bprivate\s+struct\s+ShareCircleActionButton\b'),
     ),
     'ChatMarkdownView.swift': (re.compile(r'\bprivate\s+enum\s+ChatSyntaxPalette\b'),),
     'ContentPreviewWindow.swift': (re.compile(r'\bprivate\s+static\s+func\s+dynamic\s*\(\s*_\s+light\s*:\s*UInt32'),),

@@ -220,7 +220,6 @@
 "将通过「%@」插件执行操作。" = "This operation will run through the “%@” plugin.";
 "允许「%@」执行操作？" = "Allow “%@” to perform this operation?";
 "执行这项操作" = "Perform this operation";
-"修改日程" = "Update this event";
 "运行快捷指令" = "Run this shortcut";
 "删除这一项？" = "Delete this item?";
 "标题" = "Title";
@@ -262,7 +261,6 @@
 "更换…" = "Change";
 
 "现在" = "Now";
-"创建日程" = "Create event";
 "开始时间" = "Start";
 "结束时间" = "End";
 "地点" = "Location";
@@ -309,27 +307,13 @@
 "退出" = "Quit";
 "代码" = "Code";
 
-"时间为%@" = "scheduled for %@";
-"时间为%@至%@" = "from %@ to %@";
-"%@将从「%@」改为「%@」" = "change %@ from “%@” to “%@”";
-"改为「%@」" = "replace with “%@”";
 "%@为「%@」" = "%@: “%@”";
-"将在%@中" = "In %@, ";
-"将修改%@，" = "Update %@: ";
-"将删除%@，" = "Delete %@: ";
-"将删除%@" = "Delete %@";
-"新建日程「%@」" = "create event “%@”";
-"此次只修改重复日程中的这一次" = "Only this occurrence of the repeating event will be updated";
-"此次只删除重复日程中的这一次" = "Only this occurrence of the repeating event will be deleted";
-"以上时间均按%@显示。" = "All times are shown in %@. ";
 "另外还有%d项操作需要你确认。" = "There are %d more actions awaiting your confirmation.";
 "新建「%@」" = "create “%@”";
-"改为" = "Replace with";
 "草稿" = "Draft";
 
 "打开链接" = "Open link";
 "请在系统设置 › 隐私与安全性 › 自动化中允许 Asky 控制 %@。" = "Allow Asky to control %@ in System Settings › Privacy & Security › Automation.";
-"与 %d 个日程时间重叠" = "Overlaps with %d events";
 
 
 "文件夹中没有匹配项目" = "No matching items in this folder";
@@ -654,7 +638,6 @@
 "分享使用情况" = "Share usage";
 "创建快速链接" = "Create Quicklink";
 "下一项" = "Next Up";
-"删除日程" = "Delete Event";
 "无法打开系统设置" = "Couldn’t open System Settings";
 "名" = "First name";
 "工作" = "Work";

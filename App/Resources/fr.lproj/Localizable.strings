@@ -220,7 +220,6 @@
 "将通过「%@」插件执行操作。" = "Cette opération sera exécutée via l’extension « %@ ».";
 "允许「%@」执行操作？" = "Autoriser « %@ » à effectuer cette opération ?";
 "执行这项操作" = "Effectuer cette opération";
-"修改日程" = "Modifier cet événement";
 "运行快捷指令" = "Exécuter ce raccourci";
 "删除这一项？" = "Supprimer cet élément ?";
 "标题" = "Titre";
@@ -262,7 +261,6 @@
 "更换…" = "Modifier";
 
 "现在" = "Maintenant";
-"创建日程" = "Créer l’événement";
 "开始时间" = "Début";
 "结束时间" = "Fin";
 "地点" = "Lieu";
@@ -309,27 +307,13 @@
 "退出" = "Quitter";
 "代码" = "Code";
 
-"时间为%@" = "prévu pour %@";
-"时间为%@至%@" = "du %@ au %@";
-"%@将从「%@」改为「%@」" = "modifier %@ de « %@ » à « %@ »";
-"改为「%@」" = "remplacer par « %@ »";
 "%@为「%@」" = "%@ : « %@ »";
-"将在%@中" = "Dans %@, ";
-"将修改%@，" = "Modifier %@ : ";
-"将删除%@，" = "Supprimer %@ : ";
-"将删除%@" = "Supprimer %@";
-"新建日程「%@」" = "créer l’événement « %@ »";
-"此次只修改重复日程中的这一次" = "Seule cette occurrence de l’événement récurrent sera modifiée";
-"此次只删除重复日程中的这一次" = "Seule cette occurrence de l’événement récurrent sera supprimée";
-"以上时间均按%@显示。" = "Toutes les heures sont affichées en %@. ";
 "另外还有%d项操作需要你确认。" = "%d autres actions attendent votre confirmation.";
 "新建「%@」" = "créer « %@ »";
-"改为" = "Remplacer par";
 "草稿" = "Brouillon";
 
 "打开链接" = "Ouvrir le lien";
 "请在系统设置 › 隐私与安全性 › 自动化中允许 Asky 控制 %@。" = "Autorisez Asky à contrôler %@ dans Réglages Système › Confidentialité et sécurité › Automatisation.";
-"与 %d 个日程时间重叠" = "Chevauche %d événements";
 
 
 "文件夹中没有匹配项目" = "Aucun élément correspondant dans ce dossier";
@@ -654,7 +638,6 @@
 "分享使用情况" = "Partager les statistiques";
 "创建快速链接" = "Créer un lien rapide";
 "下一项" = "À suivre";
-"删除日程" = "Supprimer l’événement";
 "无法打开系统设置" = "Impossible d’ouvrir Réglages Système";
 "名" = "Prénom";
 "工作" = "Travail";

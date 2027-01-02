@@ -15,8 +15,6 @@
 "京东搜索" = "JD Search";
 "任务内容" = "task content";
 "修改" = "Update ";
-"重复日程：仅修改本次" = "Repeating event: only this occurrence is updated";
-"重复日程：仅删除本次" = "Repeating event: only this occurrence is deleted";
 "允许「%@」执行操作？" = "Allow “%@” to perform this operation?";
 "内容" = "Content";
 "创建" = "Create";

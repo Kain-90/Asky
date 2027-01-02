@@ -1774,23 +1774,16 @@ class RuntimeSafetyTests(unittest.TestCase):
         self.assertTrue(any('AdHocAction.swift:1:' in e for e in errors))
         self.assertTrue(any('BackupSettingsView.swift:1:' in e for e in errors))
 
-    def test_e10_narrowed_block_allowlist_for_surface_and_share_card(self):
+    def test_e10_narrowed_block_allowlist_for_surface(self):
         self.swift('''enum SolidWindowPalette {
             static let ok = Color(.sRGB, red: 1, green: 1, blue: 1, opacity: 1)
         }
         struct StraySurfaceHelper {
             let bad = Color(.sRGB, red: 0.5, green: 0.5, blue: 0.5, opacity: 1)
         }''', 'App/Sources/SurfaceWindow.swift')
-        self.swift('''final class ShareCardBackdropCache {
-            let ok = NSColor(calibratedRed: 0.1, green: 0.2, blue: 0.3, alpha: 1)
-        }
-        struct StrayShareWidget {
-            let bad = Color(red: 0.2, green: 0.3, blue: 0.4)
-        }''', 'App/Sources/ChatShareCard.swift')
         errors = rules.check_color_token_discipline(self.root)
-        self.assertEqual(len(errors), 2, errors)
+        self.assertEqual(len(errors), 1, errors)
         self.assertTrue(any('SurfaceWindow.swift:5:' in e for e in errors))
-        self.assertTrue(any('ChatShareCard.swift:5:' in e for e in errors))
 
     def test_e27_blocks_objc_filehandle_and_async_getaddrinfo(self):
         self.swift('''func syncResolve() {

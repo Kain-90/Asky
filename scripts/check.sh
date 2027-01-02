@@ -34,7 +34,7 @@ if [[ "${1:-}" == "--app" ]]; then
   "$ROOT/scripts/open-debug.sh" --verify
   python3 "$ROOT/App/Tests/check-localization.py"
   python3 "$ROOT/App/Tests/run-launcher-window-regression.py" --forms
-  python3 "$ROOT/App/Tests/run-settings-regression.py" --script-commands
+  python3 "$ROOT/App/Tests/run-settings-regression.py" --launcher-surfaces
   python3 "$ROOT/App/Tests/run-settings-regression.py" --form-polish
   python3 "$ROOT/App/Tests/run-settings-regression.py" --action-menus --preview-legacy-material
   python3 "$ROOT/App/Tests/run-launcher-window-regression.py" --menu-scroll

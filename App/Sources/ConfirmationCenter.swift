@@ -66,8 +66,6 @@ final class ConfirmationCenter {
     static func message(for request: ConfirmationRequest, remaining: Int) -> String {
         let preferred = Bundle.main.preferredLocalizations.first ?? "zh-Hans"
         let lowerPreferred = preferred.lowercased()
-        let isTraditionalChinese = lowerPreferred.hasPrefix("zh-hant") || lowerPreferred.hasPrefix("zh_hant")
-            || lowerPreferred.hasPrefix("zh-tw") || lowerPreferred.hasPrefix("zh-hk") || lowerPreferred.hasPrefix("zh-mo")
         let isChinese = lowerPreferred.hasPrefix("zh")
         let isJapanese = lowerPreferred.hasPrefix("ja")
         let usesCJKPunctuation = isChinese || isJapanese
