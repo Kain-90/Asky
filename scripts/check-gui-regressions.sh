@@ -49,9 +49,8 @@ run_suite "HotKeyRegression" python3 App/Tests/run-gui-crash-smoke.py --hot-key
 run_suite "LauncherSearchFieldRegression" python3 App/Tests/run-gui-crash-smoke.py --launcher-search-field
 run_suite "OutsideClickDismissalRegression" python3 App/Tests/run-gui-crash-smoke.py --outside-click-dismissal
 
-# 2. Markdown images and the usage share preview
+# 2. Markdown images
 run_suite "ChatImageGalleryRegression" python3 App/Tests/run-image-preview-regression.py --image-gallery
-run_suite "ChatSharePreviewRegression" python3 App/Tests/run-image-preview-regression.py --share-preview
 
 # 3. Settings suites
 run_suite "SettingsRegression" python3 App/Tests/run-settings-regression.py
@@ -59,10 +58,9 @@ run_suite "AboutSettingsRegression" python3 App/Tests/run-settings-regression.py
 run_suite "PluginSettingsRegression" python3 App/Tests/run-settings-regression.py --plugin-tabs
 run_suite "LocalShortcutsRegression" python3 App/Tests/run-settings-regression.py --local-shortcuts
 
-# 4. Launcher, Screenshot, Window, Plugin UI, Snippets, Calendar, ColorPicker suites
+# 4. Launcher, Screenshot, Window, Plugin UI suites
 run_suite "LauncherWindowRegression" python3 App/Tests/run-launcher-window-regression.py
 run_suite "PluginLauncherRegression" python3 App/Tests/run-launcher-window-regression.py --plugins
-run_suite "ColorPickerRegression" python3 App/Tests/run-launcher-window-regression.py --color-picker
 run_suite "CalculatorHistoryRegression" python3 App/Tests/run-launcher-window-regression.py --calculator-history
 run_suite "LauncherFilterSearchRegression" python3 App/Tests/run-launcher-window-regression.py --filter-search
 run_suite "LauncherFileSearchRegression" python3 App/Tests/run-launcher-window-regression.py --file-search
@@ -71,21 +69,16 @@ run_suite "ScreenshotAnnotationRegression" python3 App/Tests/run-launcher-window
 run_suite "WindowSnapRegression" python3 App/Tests/run-launcher-window-regression.py --window-snap
 run_suite "LauncherCommandArtworkRegression" python3 App/Tests/run-launcher-window-regression.py --command-artwork
 run_suite "LauncherEmptySearchRegression" python3 App/Tests/run-launcher-window-regression.py --empty-search
-run_suite "CalendarLauncherRegression" python3 App/Tests/run-launcher-window-regression.py --calendar
 run_suite "LauncherFormRegression" python3 App/Tests/run-launcher-window-regression.py --forms
 run_suite "PluginUIRegression" python3 App/Tests/run-launcher-window-regression.py --plugin-ui
-run_suite "SnippetLauncherRegression" python3 App/Tests/run-launcher-window-regression.py --snippets
-run_suite "MenuSearchRegression" python3 App/Tests/run-launcher-window-regression.py --menu-search
 
-# 5. Core app workflows (Clipboard, Quicklinks, Backup, Language, Quit, Energy, Plugins)
+# 5. Core app workflows (Clipboard, Quicklinks, Language, Quit, Energy, Plugins)
 run_suite "ClipboardRegression" python3 App/Tests/run-clipboard-regression.py
 run_suite "QuicklinksRegression" python3 App/Tests/run-quicklinks-regression.py
-run_suite "ConfigurationBackupRegression" python3 App/Tests/run-configuration-backup-regression.py
 run_suite "ApplicationLanguageRegression" python3 App/Tests/run-application-language-regression.py
 run_suite "ApplicationTerminationRegression" python3 App/Tests/run-application-termination-regression.py
 run_suite "QuitAskyRegression" python3 App/Tests/run-quit-asky-regression.py
 run_suite "LauncherCalculationRegression" python3 App/Tests/run-launcher-calculation-regression.py
-run_suite "LauncherTerminalRegression" python3 App/Tests/run-launcher-terminal-regression.py
 run_suite "EnergyWakeupsRegression" python3 App/Tests/run-energy-wakeups-regression.py
 run_suite "PluginRuntimeRegression" bash App/Tests/run-plugin-runtime-regression.sh
 

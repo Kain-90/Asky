@@ -4,7 +4,6 @@ import Theme
 
 #if DEBUG
 @MainActor enum SettingsFileSelectionFixture {
-    static var url: URL?
     static var pathSelection: ((URL, Bool) -> URL?)?
 }
 #endif
@@ -12,9 +11,6 @@ import Theme
 extension NSSavePanel {
     /// Single-selection settings pickers share the same cancellation and window fallback.
     func beginSettingsSelection(_ onSelect: @escaping @MainActor (URL) -> Void) {
-        #if DEBUG
-        if let url = SettingsFileSelectionFixture.url { onSelect(url); return }
-        #endif
         let completion: @MainActor (NSApplication.ModalResponse) -> Void = { response in
             guard response == .OK, let url = self.url else { return }
             onSelect(url)

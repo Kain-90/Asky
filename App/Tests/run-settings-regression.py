@@ -11,8 +11,8 @@ import shutil
 import tempfile
 
 root = Path(__file__).resolve().parents[2]
-if any(mode in sys.argv for mode in ("--action-menus", "--form-polish", "--launcher-visuals", "--settings-scroll-samples", "--hotkey-recorder", "--input-centering")) and "--script-commands" not in sys.argv:
-    sys.argv.append("--script-commands")
+if any(mode in sys.argv for mode in ("--action-menus", "--form-polish", "--launcher-visuals", "--settings-scroll-samples", "--hotkey-recorder", "--input-centering")) and "--launcher-surfaces" not in sys.argv:
+    sys.argv.append("--launcher-surfaces")
 derived_data = Path(os.environ.get("ASKY_DERIVED_DATA", os.environ.get("KULAHERE_DERIVED_DATA", root / "build/DerivedData")))
 products = derived_data / "Build/Products/Debug"
 if not (products / "Search.o").exists():
@@ -35,23 +35,21 @@ for path in sorted(maps.glob("*.modulemap")):
 for relative in ["swift-cmark/src/include", "swift-cmark/extensions/include"]:
     command += ["-I", str(derived_data / "SourcePackages/checkouts" / relative)]
 test_source = ("SettingsInteractionRegression.swift" if "--settings-interactions" in sys.argv else
-               "ScriptCommandsRegression.swift" if "--script-commands" in sys.argv else
+               "LauncherSurfacesRegression.swift" if "--launcher-surfaces" in sys.argv else
                "SettingsCellRegression.swift" if "--cell-layout" in sys.argv else
                "AboutSettingsRegression.swift" if "--about-page" in sys.argv else
                "PluginSettingsRegression.swift" if "--plugin-tabs" in sys.argv else
                "LocalShortcutsRegression.swift" if "--local-shortcuts" in sys.argv or "--shortcut-conflicts" in sys.argv else "SettingsRegression.swift")
 test_files = [root / "App/Tests" / test_source]
-if test_source in ("SettingsRegression.swift", "SettingsInteractionRegression.swift", "ScriptCommandsRegression.swift"):
+if test_source in ("SettingsRegression.swift", "SettingsInteractionRegression.swift", "LauncherSurfacesRegression.swift"):
     test_files.append(root / "App/Tests/ToastActionRegression.swift")
 if "--settings-interactions" in sys.argv:
     test_files += [root / "App/Tests/SelectFocusRegression.swift",
                    root / "App/Tests/MenuMorphRegression.swift",
                    root / "App/Tests/SettingsPrecisionRegression.swift",
-                   root / "App/Tests/RaycastImportRegression.swift",
-                   root / "App/Tests/OnboardingRegression.swift",
-                   root / "Packages/KulaCore/Tests/DirectActionsTests/RaycastFixture.swift"]
-if "--script-commands" in sys.argv:
-    test_files += [root / "App/Tests/ScriptInteractionRegression.swift", root / "App/Tests/FormPolishRegression.swift",
+                   root / "App/Tests/OnboardingRegression.swift"]
+if "--launcher-surfaces" in sys.argv:
+    test_files += [root / "App/Tests/FormPolishRegression.swift",
                    root / "App/Tests/LauncherVisualRegression.swift", root / "App/Tests/HotKeyRecorderRegression.swift",
                    root / "App/Tests/InputCenteringRegression.swift"]
 if "--status-menu" in sys.argv or "--dock-reopen" in sys.argv:
@@ -95,9 +93,7 @@ german = bundle / "Resources/de.lproj"
 if "--form-polish" in sys.argv and not (root / "App/Resources/de.lproj").is_dir():
     german.mkdir(exist_ok=True)
     with (german / "Localizable.strings").open("wb") as strings:
-        plistlib.dump({"解释器": "Interpreter", "输出模式": "Ausgabemodus", "供应商": "Anbieter",
-                       "模型名": "Modellname", "API 地址": "API-Adresse", "API Key": "API-Schlüssel",
-                       "模型": "Modell", "思考强度": "Denkaufwand"}, strings)
+        plistlib.dump({"名称": "Bezeichnung", "别名": "Kurzbefehl", "取消": "Abbrechen", "保存": "Speichern"}, strings)
 # Refresh the bundle signature after replacing its executable and resources.
 subprocess.run(["codesign", "--force", "--sign", "-", str(bundle.parent)], check=True)
 if "--settings-interactions" in sys.argv or "--status-menu" in sys.argv or "--dock-reopen" in sys.argv:
@@ -132,7 +128,7 @@ elif "--form-polish" in sys.argv:
                                ASKY_LAYOUT_LANGUAGE=language, SWIFT_BACKTRACE="enable=no")
             subprocess.run([str(executable), *sys.argv[1:], "-AppleLanguages", f"({language})", "--preview-legacy-material"],
                            env=environment, cwd=home, check=True, timeout=90)
-elif "--script-commands" in sys.argv:
+elif "--launcher-surfaces" in sys.argv:
     with tempfile.TemporaryDirectory(prefix="asky-script-ui-") as home:
         environment.update(HOME=home, ASKY_ISOLATED_CREDENTIALS="1", CFFIXED_USER_HOME=home, TMPDIR=home + "/", XDG_CACHE_HOME=home,
                            SWIFT_BACKTRACE="enable=no")

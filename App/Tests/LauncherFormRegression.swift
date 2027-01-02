@@ -96,7 +96,7 @@ private enum LauncherFormRegression {
         defer { try? FileManager.default.removeItem(at: root) }
         let app = try AppModel(root: root)
         precondition(app.keychain.isIsolated)
-        let model = LauncherModel(app: app, searchProviders: [], chromeBookmarkAccessAllowed: false)
+        let model = LauncherModel(app: app, searchProviders: [])
         let manifest = try JSONDecoder().decode(PluginManifest.self, from: Data(contentsOf:
             URL(filePath: "examples/plugins/studio/asky-plugin.json")))
         let plugin = InstalledPlugin(manifest: manifest, repository: root.path, commit: "fixture",
@@ -113,7 +113,7 @@ private enum LauncherFormRegression {
             return model.activeForm?.handle(event, model: model) == true
         }
 
-        model.editSnippet(nil)
+        model.activeForm = .quicklink(QuicklinkForm(direct: false))
         var settingsOpened = 0
         let shortcutPanel = LauncherPanel()
         shortcutPanel.onOpenSettings = { settingsOpened += 1 }
@@ -136,7 +136,7 @@ private enum LauncherFormRegression {
             panel.setContentSize(size)
             let presentation = LauncherPresentationState()
             presentation.isPresented = true
-            model.editSnippet(nil)
+            model.activeForm = .quicklink(QuicklinkForm(direct: false))
             // A tinted backdrop makes opaque white and near-black input fills detectable.
             let backdrop = appearance == .aqua
                 ? [Color(red: 0.87, green: 0.78, blue: 0.73), Color(red: 1, green: 0.83, blue: 0.86)]
@@ -172,9 +172,6 @@ private enum LauncherFormRegression {
                         let responder = panel.firstResponder
                         if prompt == "editor" {
                             precondition(responder === start, "Expected multiline editor, got \(String(describing: responder))")
-                        } else if prompt == "script-choose-directory" || prompt == "script-test" {
-                            guard let button = responder as? FormButtonAnchor.Anchor else { fatalError("Expected \(prompt)") }
-                            precondition(button.convert(button.bounds, to: view) == footerFrame(prompt))
                         } else if prompt == "choice" {
                             precondition(responder is SettingsChoiceAnchorView, "Missing application picker")
                         } else {
@@ -211,7 +208,7 @@ private enum LauncherFormRegression {
                     throw CocoaError(.fileWriteUnknown)
                 }
                 view.cacheDisplay(in: view.bounds, to: bitmap)
-                if name == "action" || name == "snippet" || name == "quicklink" {
+                if name == "quicklink" {
                     // Compare the empty editor and trailing fields with the backdrop at the same x.
                     func green(_ x: CGFloat, _ y: CGFloat) -> CGFloat {
                         bitmap.colorAt(x: Int(x * CGFloat(bitmap.pixelsWide)),
@@ -219,13 +216,8 @@ private enum LauncherFormRegression {
                     }
                     precondition(abs(green(0.3, 0.5) - green(0.3, 0.15)) < 0.04)
                     // Sample inside the field, away from the Quicklink icon picker.
-                    let x: CGFloat = name == "quicklink" ? 0.85 : 0.91
-                    let rows: [CGFloat] = switch name {
-                    case "quicklink": [0.21, 0.37, 0.53]
-                    case "action": [0.21, 0.37]
-                    default: [0.21, 0.36, 0.5]
-                    }
-                    for y in rows {
+                    let x: CGFloat = 0.85
+                    for y in [0.21, 0.37, 0.53] as [CGFloat] {
                         precondition(abs(green(x, y) - green(x, 0.15)) < 0.04, name)
                     }
                 }
@@ -264,173 +256,11 @@ private enum LauncherFormRegression {
                 return rect
             }
 
-            try await capture("snippet")
-            let snippetSubmit = footerFrame("launcher-form-submit")
-            guard let snippet = model.snippetForm else { throw CocoaError(.coderValueNotFound) }
-            guard let scroll = snippet.editor?.enclosingScrollView else { throw CocoaError(.coderValueNotFound) }
-            let editor = scroll.convert(scroll.bounds, to: view)
-            precondition(abs(editor.minX - (size.width - 640) / 2) <= 1 && abs(editor.maxX - (size.width - 24) / 2) <= 1,
-                         "The snippet editor should occupy the left half of the centered form")
-            // Mounting the editor queues first-responder assignment, which in turn
-            // queues the binding update. Drain both before simulating Tab.
-            for _ in 0..<2 {
-                await withCheckedContinuation { continuation in
-                    DispatchQueue.main.async { continuation.resume() }
-                }
-            }
             let picker = SettingsChoicePresenter.shared
-            precondition(press(kVK_ANSI_P, .command))
-            precondition(picker.activeOverlay?.model.searchPlaceholder == L10n.text("搜索占位符或片段…", table: .snippets))
-            picker.dismiss(animated: false)
-            precondition(snippet.draft.enabled)
-            precondition(!SnippetFormView(model: model, form: snippet).nodes.flatMap(\.inputs).contains { $0.id == "enabled" })
-            precondition(press(kVK_Tab) && snippet.focusIndex == 1)
-            try await capture("snippet-name")
-            precondition(press(kVK_Tab, .shift) && snippet.focusIndex == 0)
-            precondition(press(kVK_Escape) && model.activeForm == nil)
-            model.activeForm = .script(ScriptForm(app: app, direct: false))
-            try await capture("script")
-            guard case .script(let active) = model.activeForm, let codeEditor = active.editor else { fatalError("Script editor") }
-            active.draft.title = "Test"
-            active.draft.script = "echo ok"
-            active.draft.argumentPlaceholder = "value"
-            try await Task.sleep(for: .milliseconds(150))
-            let prompts = [L10n.text("名称"), "choice", "choice", L10n.text("别名"),
-                           L10n.text("例如：输入要解析的网址"), "~", "script-choose-directory",
-                           L10n.text("可选，仅在试跑时传入"), "script-test"]
-            guard let editorPage = panel.editorDocumentProbe?.enclosingScrollView,
-                  let inner = codeEditor.enclosingScrollView else { fatalError("Missing editor page") }
-            let fixed = inner.convert(inner.bounds, to: nil)
-            let point = NSPoint(x: fixed.midX, y: fixed.midY)
-            func wheel(_ location: NSPoint) async throws {
-                let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1,
-                                    wheel1: -48, wheel2: 0, wheel3: 0)!
-                precondition(panel.routeEditorWheel(NSEvent(cgEvent: event)!, at: location))
-                try await Task.sleep(for: .milliseconds(150))
-                precondition(inner.convert(inner.bounds, to: nil) == fixed && !panel.isVisible && !NSApp.isActive)
-            }
-            for x in [point.x, size.width / 2, size.width * 0.75, size.width - 4] {
-                editorPage.contentView.scroll(to: .zero)
-                try await wheel(NSPoint(x: x, y: point.y))
-                precondition(editorPage.documentVisibleRect.minY > 0 && inner.documentVisibleRect.minY == 0, "Page wheel at \(x)")
-            }
-            active.draft.script = String(repeating: "echo ok\n", count: 100)
-            try await Task.sleep(for: .milliseconds(180))
-            inner.contentView.scroll(to: .zero)
-            editorPage.contentView.scroll(to: .zero)
-            try await wheel(point)
-            precondition(inner.documentVisibleRect.minY > 0 && editorPage.documentVisibleRect.minY == 0, "Code wheel")
-            active.draft.script = "echo ok"
-            try await Task.sleep(for: .milliseconds(150))
-            try await tour(codeEditor, prompts: prompts)
-            active.draft.script = "#!/bin/sh\necho ok"
-            try await Task.sleep(for: .milliseconds(120))
-            var shebangPrompts = prompts
-            shebangPrompts.remove(at: 1)
-            try await tour(codeEditor, prompts: shebangPrompts)
-            active.draft.script = "echo ok"
-            try await Task.sleep(for: .milliseconds(120))
-            try await key(kVK_Tab)
-            try await key(kVK_Tab)
-            let interpreter = panel.firstResponder as! SettingsChoiceAnchorView
-            precondition(active.focus == .interpreter && interpreter.showsKeyboardFocusRing)
-            try await key(kVK_Space)
-            precondition(picker.activeOverlay?.model.selectedIndex == 0)
-            try await key(kVK_DownArrow)
-            try await key(kVK_Return)
-            try await Task.sleep(for: .milliseconds(320))
-            precondition(active.draft.interpreter == .bash && panel.firstResponder === interpreter && interpreter.showsKeyboardFocusRing)
-            try await key(kVK_Tab)
-            let output = panel.firstResponder as! SettingsChoiceAnchorView
-            precondition(active.focus == .output && output !== interpreter && !interpreter.showsKeyboardFocusRing)
-            try await key(kVK_Return)
-            precondition(picker.activeOverlay != nil)
-            try await key(kVK_Escape)
-            try await Task.sleep(for: .milliseconds(320))
-            precondition(panel.firstResponder === output && output.showsKeyboardFocusRing && picker.activeOverlay == nil)
-            try await key(kVK_DownArrow)
-            try await key(kVK_DownArrow)
-            try await key(kVK_Space)
-            try await Task.sleep(for: .milliseconds(320))
-            precondition(active.draft.outputMode == .previewPanel && panel.firstResponder === output)
             let outside = NSEvent.mouseEvent(with: .leftMouseDown, location: NSPoint(x: 10, y: 100), modifierFlags: [],
                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber, context: nil,
                 eventNumber: 1, clickCount: 1, pressure: 1)!
-            panel.sendEvent(outside)
-            precondition(panel.firstResponder !== output && !output.showsKeyboardFocusRing)
-            let scriptSubmit = footerFrame("launcher-form-submit")
-            precondition(scriptSubmit.maxX == snippetSubmit.maxX)
             precondition(press(kVK_Escape) && model.activeForm == nil)
-            // Exercise the disabled form without requesting permission or reading real events.
-            app.calendarEnabled = false
-            let day = ChatForm.date("2026-12-20")!
-            let calendar = LauncherCalendar(.create, now: day.addingTimeInterval(12 * 3600))
-            calendar.notes = "第一行\n第二行"
-            model.activeForm = .calendar(calendar)
-            try await capture("calendar")
-            precondition(calendar.loadError == LauncherCalendar.disabledMessage && !calendar.canSubmit)
-            func find(_ id: String, in root: NSView) -> NSView? {
-                if root.identifier?.rawValue == id { return root }
-                for child in root.subviews {
-                    if let match = find(id, in: child) { return match }
-                }
-                return nil
-            }
-            for field in ["start-date", "start-time", "end-date", "end-time"] {
-                let id = "calendar-" + field
-                guard let marker = find("chat-form-picker-" + id, in: view) as? ChatFormControlMarker.MarkerView,
-                      let open = marker.trigger else { throw CocoaError(.coderValueNotFound) }
-                open()
-                try await capture(id)
-                guard let overlay = find("form-picker-overlay", in: view) else { throw CocoaError(.coderValueNotFound) }
-                let bounds = overlay.convert(overlay.bounds, to: nil)
-                precondition(view.convert(view.bounds, to: nil).contains(bounds) && bounds.minY >= LauncherLayout.actionBarHeight)
-                precondition(!bounds.intersects(marker.convert(marker.bounds, to: nil)))
-                if field.hasSuffix("date") {
-                    let date = field == "start-date" ? "2026-12-21" : "2026-12-23"
-                    guard let cell = find("chat-form-day-" + date, in: view) as? ChatFormControlMarker.MarkerView,
-                          let select = cell.trigger else { throw CocoaError(.coderValueNotFound) }
-                    select()
-                    precondition(ChatForm.dateString(field == "start-date" ? calendar.start : calendar.end) == date)
-                } else {
-                    let minute = field == "start-time" ? 35 : 50
-                    precondition(find("chat-form-unit-minute-\(minute)", in: view)?.accessibilityPerformPress() == true)
-                    precondition(Calendar.current.component(.minute, from: field == "start-time" ? calendar.start : calendar.end) == minute)
-                }
-                if field.hasPrefix("start") { precondition(calendar.end.timeIntervalSince(calendar.start) == 3600) }
-                FormPickerOverlayController.active?.dismiss(animated: false)
-                view.layoutSubtreeIfNeeded()
-            }
-            precondition(calendar.start == ChatForm.date("2026-12-21")!.addingTimeInterval(13 * 3600 + 35 * 60))
-            precondition(calendar.end == ChatForm.date("2026-12-23")!.addingTimeInterval(14 * 3600 + 50 * 60))
-            precondition(press(kVK_Return, .command) && !calendar.saving)
-            await calendar.load(enabled: true) { request in
-                .init(requestID: request.requestID, status: .completed, output: [
-                    ["id": "work", "name": "工作", "account": "iCloud", "writable": true, "colorRGB": [1, 0.27, 0.23]],
-                    ["id": "home", "name": "个人", "account": "iCloud", "writable": true, "isDefault": true,
-                     "colorRGB": [0.15, 0.56, 1]]
-                ])
-            }
-            try await capture("calendar-destination")
-            func choice(in root: NSView) -> SettingsChoiceAnchorView? {
-                if let anchor = root as? SettingsChoiceAnchorView { return anchor }
-                for child in root.subviews {
-                    if let anchor = choice(in: child) { return anchor }
-                }
-                return nil
-            }
-            guard let anchor = choice(in: view) else { throw CocoaError(.coderValueNotFound) }
-            precondition(anchor.itemTitles == ["工作", "个人"] && anchor.selectedIndex == 1)
-            anchor.openMenu()
-            try await Task.sleep(for: .milliseconds(250))
-            try await capture("calendar-destination-menu")
-            guard let menu = SettingsChoicePresenter.shared.activeOverlay?.model else { throw CocoaError(.coderValueNotFound) }
-            precondition(menu.options.allSatisfy { $0.image != nil } && menu.selectedIndex == 1)
-            menu.onSelect(0)
-            precondition(calendar.calendarID == "work")
-            SettingsChoicePresenter.shared.dismiss(animated: false)
-            precondition(press(kVK_Escape) && model.activeForm == nil)
-            app.calendarEnabled = true
             let link = QuicklinkForm()
             model.activeForm = .quicklink(link)
             try await capture("quicklink")
@@ -459,7 +289,8 @@ private enum LauncherFormRegression {
             precondition(link.iconSymbol == nil && iconSelections == 2)
             guard let linkScroll = link.editor?.enclosingScrollView else { throw CocoaError(.coderValueNotFound) }
             let bounds = linkScroll.convert(linkScroll.bounds, to: view)
-            precondition(abs(bounds.minX - editor.minX) <= 1 && abs(bounds.width - editor.width) <= 1)
+            precondition(abs(bounds.minX - (size.width - 640) / 2) <= 1 && abs(bounds.maxX - (size.width - 24) / 2) <= 1,
+                         "The editor should occupy the left half of the centered form")
             guard let trigger = tokenButton(in: view) else { preconditionFailure("Missing Quicklink placeholder button") }
             let triggerFrame = trigger.convert(trigger.bounds, to: nil)
             let textFrame = linkScroll.convert(linkScroll.bounds, to: nil)
@@ -578,67 +409,6 @@ private enum LauncherFormRegression {
             precondition(app.preferences.quicklinks.last?.iconSymbol == nil)
             precondition(WindowRoomHUD.shared.current?.message == L10n.text("已保存快速链接", table: .commands))
             app.preferences.quicklinks.removeAll()
-            let contact = ContactForm(direct: false)
-            model.activeForm = .contact(contact)
-            try await capture("contact")
-            func descendants(_ node: NSView) -> [NSView] {
-                [node] + node.subviews.flatMap { descendants($0) }
-            }
-            func choices() -> [SettingsChoiceAnchorView] {
-                descendants(view).compactMap { $0 as? SettingsChoiceAnchorView }
-            }
-            func entryFrames() -> [CGRect] {
-                let fields = descendants(view).compactMap { $0 as? NSTextField }.filter(\.isEditable)
-                    .map { $0.convert($0.bounds, to: view) }
-                let rows = choices().map { $0.convert($0.bounds, to: view) }
-                let entries = fields.filter { field in
-                    rows.contains { abs($0.midY - field.midY) < 2 }
-                }
-                // The full-width nickname field shares its trailing edge with the job title.
-                let nickname = fields.max { $0.width < $1.width }!
-                precondition(entries.allSatisfy { abs($0.maxX - nickname.maxX) < 1 },
-                             "Row actions must not reduce the width of contact fields")
-                return entries
-            }
-            let initial = choices()
-            precondition(initial.count == 2)
-            let phone = initial.first { $0.itemTitles.contains(L10n.text("手机")) }!
-            let email = initial.first { !$0.itemTitles.contains(L10n.text("手机")) }!
-            let firstFrame = phone.convert(phone.bounds, to: view)
-            let inputs = entryFrames()
-            precondition(inputs.count == 2)
-            phone.selectItem(at: 2)
-            email.selectItem(at: 1)
-            precondition(contact.input.phones[0].label == .work && contact.input.emails[0].label == .work)
-            contact.input.phones.append(.init(.mobile))
-            contact.input.emails.append(.init(.home))
-            try await capture("contact-multiple")
-            let expanded = entryFrames()
-            precondition(expanded.count == 4 && phone.convert(phone.bounds, to: view) == firstFrame)
-            precondition(expanded.allSatisfy { $0.minX == inputs[0].minX && $0.width == inputs[0].width })
-            guard let scroll = phone.enclosingScrollView, let document = scroll.documentView else {
-                throw CocoaError(.coderValueNotFound)
-            }
-            scroll.contentView.scroll(to: NSPoint(x: 0, y: max(0, document.bounds.height - scroll.contentSize.height)))
-            try await capture("contact-bottom")
-            precondition(scroll.documentVisibleRect.maxY >= document.bounds.maxY - 1)
-            scroll.contentView.scroll(to: .zero)
-            contact.input.phones.removeFirst()
-            contact.input.emails.removeFirst()
-            try await capture("contact-removed")
-            precondition(entryFrames() == inputs && choices().allSatisfy { $0.selectedIndex == 0 })
-            contact.input.phones.removeAll()
-            try await capture("contact-email-only")
-            let emailOnly = entryFrames()
-            precondition(emailOnly.count == 1 && emailOnly[0].minX == inputs[0].minX && emailOnly[0].width == inputs[0].width)
-            contact.input.emails.removeAll()
-            try await capture("contact-empty")
-            precondition(choices().isEmpty)
-            contact.input.phones.append(.init(.mobile))
-            contact.input.emails.append(.init(.home))
-            try await capture("contact-restored")
-            precondition(entryFrames() == inputs && choices().count == 2)
-            precondition(press(kVK_Escape) && model.activeForm == nil)
             model.activeForm = .pluginItem(PluginItemForm(plugin: plugin, list: list, original: nil, direct: false))
             try await capture("plugin-item")
             model.reset()
@@ -658,53 +428,20 @@ private enum LauncherFormRegression {
             try await capture("plugin-form")
         }
         precondition(dismissed == 4)
-        model.editSnippet(nil, direct: true)
+        model.activeForm = .quicklink(QuicklinkForm())
         precondition(press(kVK_Escape) && dismissed == 5)
 
         model.isPresented = true
-        model.query = "scrc"
-        guard let create = model.results.first(where: { $0.target.identifier == "script-create" }) else {
+        model.query = "qlc"
+        guard let create = model.results.first(where: { $0.target.identifier == "quicklink-create" }) else {
             throw CocoaError(.coderValueNotFound)
         }
         model.execute(create, action: .open)
-        guard case .script(let script) = model.activeForm, !script.direct else { throw CocoaError(.coderValueNotFound) }
-        script.draft.title = "Draft"
-        func checkTabOrder(_ order: [ScriptForm.Field]) {
-            precondition(script.focus == .source)
-            for next in order + [.source] {
-                precondition(press(kVK_Tab) && script.focus == next)
-            }
-            for previous in order.reversed() + [.source] {
-                precondition(press(kVK_Tab, .shift) && script.focus == previous)
-            }
-        }
-        script.draft.script = "echo OK"
-        checkTabOrder([.name, .interpreter, .output, .alias, .hint, .directory])
-        script.draft.script = "#!/bin/sh\necho OK"
-        checkTabOrder([.name, .output, .alias, .hint, .directory])
-        script.draft.argumentPlaceholder = "Value"
-        script.draft.script = "#!/usr/bin/env python3\nimport sys\nprint(sys.argv[1])"
-        checkTabOrder([.name, .output, .alias, .hint, .directory, .argument])
-        script.draft.script = #"printf '%s' "$1""#
-        checkTabOrder([.name, .interpreter, .output, .alias, .hint, .directory, .argument])
-        script.argument = "a & b"
-        script.test()
-        for _ in 0..<100 where script.testing { try await Task.sleep(for: .milliseconds(50)) }
-        precondition(script.output == "a & b" && app.scriptCommands.isEmpty)
-        script.alias = "bad keyword"
-        precondition(press(kVK_Return, .command) && script.error != nil && app.scriptCommands.isEmpty)
-        script.alias = "scriptdraft"
-        precondition(press(kVK_Return, .command) && model.activeForm == nil && model.query == "scrc" && dismissed == 5)
-        guard let savedScript = app.scriptCommands.first else { throw CocoaError(.coderValueNotFound) }
-        precondition(app.preferences.scriptAliases[savedScript.id.uuidString] == "scriptdraft")
-        let direct = ScriptForm(app: app, editing: savedScript, direct: true)
-        model.activeForm = .script(direct)
-        precondition(direct.argument.isEmpty && direct.alias == "scriptdraft")
-        var changed = savedScript
-        changed.script = "#!/opt/local/bin/lua -v\nprint(42)"
-        try app.scriptStore.upsert(changed)
-        precondition(press(kVK_Return, .command) && direct.error != nil)
-        precondition(press(kVK_Escape) && dismissed == 6)
+        guard case .quicklink(let draft) = model.activeForm, !draft.direct else { throw CocoaError(.coderValueNotFound) }
+        draft.name = "Draft"
+        draft.template = "https://example.org"
+        precondition(press(kVK_Return, .command) && model.activeForm == nil && model.query == "qlc" && dismissed == 5)
+        precondition(app.preferences.quicklinks.map(\.name) == ["Draft"])
         precondition(Keychain.systemOperationCount == 0)
     }
 }

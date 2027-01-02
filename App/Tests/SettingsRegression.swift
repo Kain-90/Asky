@@ -39,7 +39,7 @@ enum SettingsRegression {
         let commandRows = CommandLine.arguments.contains("--command-rows")
         let lazyCommands = CommandLine.arguments.contains("--lazy-command-sections")
         let editorIME = CommandLine.arguments.contains("--editor-ime")
-        let offscreen = editorIME || CommandLine.arguments.contains("--usage") || lazyCommands || commandRows || CommandLine.arguments.contains("--command-reset")
+        let offscreen = editorIME || lazyCommands || commandRows || CommandLine.arguments.contains("--command-reset")
             || CommandLine.arguments.contains("--module-title-collapse")
             || keywordFocus || dialogSurfaces || buttonStates || cardInsets || permissionRows
             || CommandLine.arguments.contains("--window-mode")
@@ -51,10 +51,6 @@ enum SettingsRegression {
                 if editorIME {
                     try await assertEditorIME()
                     assertCompletionLayout()
-                    exit(0)
-                }
-                if CommandLine.arguments.contains("--usage") {
-                    try await assertUsage()
                     exit(0)
                 }
                 if CommandLine.arguments.contains("--reopen-anchors") {
@@ -93,11 +89,6 @@ enum SettingsRegression {
                 if keywordFocus {
                     try await assertKeywordFocus()
                     try await assertCommandSearchFocus()
-                    exit(0)
-                }
-                if CommandLine.arguments.contains("--backup-info-tooltip") {
-                    try await assertBackupInfoTooltip()
-                    print("Backup exclusion info tooltip passed")
                     exit(0)
                 }
                 if CommandLine.arguments.contains("--authorization-only") {
@@ -290,19 +281,6 @@ enum SettingsRegression {
                         try captureWindow("settings-choice-general-open-\(appearance)")
                         themeChoice.closeMenu()
                         try await Task.sleep(for: .milliseconds(450))
-
-                        // Terminal page (icons in trigger & menu)
-                        model.settingsTab = SettingsPage.terminal.rawValue
-                        try await Task.sleep(for: .milliseconds(400))
-                        precondition(findPopUp(in: window.contentView!) == nil)
-                        if let terminalChoice = firstChoice(in: window.contentView!) {
-                            terminalChoice.openMenu()
-                            try await Task.sleep(for: .milliseconds(440))
-                            precondition(SettingsChoicePresenter.shared.activeOverlay?.model.isExpanded == true)
-                            try captureWindow("settings-choice-terminal-open-\(appearance)")
-                            terminalChoice.closeMenu()
-                            try await Task.sleep(for: .milliseconds(450))
-                        }
 
                         // Calculator page (searchable timezone + currency menus)
                         model.settingsTab = SettingsTab.calculator.rawValue
@@ -693,91 +671,12 @@ enum SettingsRegression {
                 let allEnabled = try AppModel(root: root)
                 precondition(allEnabled.keywords.commands == KeywordCommand.builtIn)
                 print("Built-in command defaults, disable/enable routing, suggestions and persistence passed")
-                precondition(model.commandKeyword("tabs") == "st")
-                precondition(model.commandKeywordProblem("ST", id: "link") == nil)
-                let tabLauncher = LauncherModel(app: model, searchProviders: [
-                    TabCommandProvider(source: .chromeTab), TabCommandProvider(source: .app, count: 8),
-                    TabCommandProvider(source: .shortcut, count: 3)
-                ])
-                tabLauncher.query = "st"
-                try await Task.sleep(for: .milliseconds(300))
-                precondition(tabLauncher.results.first?.target.kind == "search-command")
-                precondition(tabLauncher.results.filter { $0.source == .app }.count == 8)
-                precondition(tabLauncher.results.filter { $0.source == .shortcut }.count == 3)
-                model.preferences.disabledSearchCommands.insert("tabs")
-                tabLauncher.query = "st"
-                try await Task.sleep(for: .milliseconds(300))
-                precondition(!tabLauncher.results.contains {
-                    $0.target.kind == "search-command" && $0.target.identifier == "tabs"
-                })
-                tabLauncher.query = "st fixture"
-                precondition(!tabLauncher.isTabScope && tabLauncher.inputText == "st fixture")
-                let disabledTabs = try AppModel(root: root)
-                precondition(disabledTabs.preferences.disabledSearchCommands.contains("tabs"))
-                model.preferences.disabledSearchCommands.remove("tabs")
-                tabLauncher.query = "st"
-                print("Search command defaults, disabled routing and persistence passed")
-                if CommandLine.arguments.contains("--search-commands") {
-                    let controller = LauncherController(model: tabLauncher)
-                    controller.show()
-                    guard let panel = NSApp.windows.first(where: { $0 is LauncherPanel && $0.isVisible }) as? LauncherPanel else { fatalError("missing tab entry panel") }
-                    panel.onBlur = {}
-                    tabLauncher.query = "st"
-                    for appearance in ["light", "dark"] {
-                        model.preferences.appearance = appearance
-                        try await Task.sleep(for: .milliseconds(400))
-                        precondition(tabLauncher.results.first?.target.kind == "search-command")
-                        guard let view = panel.contentView,
-                              let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { fatalError("missing tab entry view") }
-                        view.cacheDisplay(in: view.bounds, to: bitmap)
-                        try bitmap.representation(using: .png, properties: [:])!.write(to: URL(filePath: "build/tab-entry-\(appearance).png"))
-                    }
-                    controller.hide()
-                    tabLauncher.query = "st"
-                }
-                guard let tabEntry = tabLauncher.results.first(where: { $0.target.kind == "search-command" }) else { fatalError("missing tab entry") }
-                tabLauncher.execute(tabEntry, action: .open)
-                precondition(tabLauncher.isTabScope && tabLauncher.inputText.isEmpty)
-                tabLauncher.inputText = "fixture"
-                try await Task.sleep(for: .milliseconds(300))
-                precondition(tabLauncher.results.count == 1 && tabLauncher.results[0].source == .chromeTab)
-                tabLauncher.leaveCommand()
-                model.preferences.commandKeywords["tabs"] = "tabs"
-                let savedTabCommands = try AppModel(root: root)
-                precondition(savedTabCommands.commandKeyword("tabs") == "tabs")
-                tabLauncher.query = "TABS"
-                try await Task.sleep(for: .milliseconds(300))
-                precondition(tabLauncher.results.first?.target.kind == "search-command")
-                tabLauncher.query = "TABS fixture"
-                precondition(tabLauncher.isTabScope && tabLauncher.inputText == "fixture")
-                tabLauncher.inputText = ""
-                precondition(tabLauncher.backspaceOnEmptyInput() && !tabLauncher.hasScope)
-                model.preferences.commandKeywords.removeValue(forKey: "tabs")
-                precondition(NSImage(named: "Tabs") != nil)
-                if CommandLine.arguments.contains("--search-commands") {
-                    let controller = LauncherController(model: tabLauncher)
-                    controller.show()
-                    guard let panel = NSApp.windows.first(where: { $0 is LauncherPanel && $0.isVisible }) as? LauncherPanel else { fatalError("missing launcher panel") }
-                    panel.onBlur = {}
-                    tabLauncher.query = "st fixture"
-                    for appearance in ["light", "dark"] {
-                        model.preferences.appearance = appearance
-                        try await Task.sleep(for: .milliseconds(400))
-                        guard let view = panel.contentView,
-                              let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { fatalError("missing tab view") }
-                        view.cacheDisplay(in: view.bounds, to: bitmap)
-                        try bitmap.representation(using: .png, properties: [:])!.write(to: URL(filePath: "build/tab-search-\(appearance).png"))
-                    }
-                    controller.hide()
-                }
-                print("Tab search entry, isolated provider, custom token, persistence and exit passed")
                 let searchLauncher = LauncherModel(app: model, searchProviders: [
-                    TabCommandProvider(source: .chromeTab), TabCommandProvider(source: .bookmark),
-                    TabCommandProvider(source: .app, count: 8), TabCommandProvider(source: .shortcut, count: 3)
+                    TabCommandProvider(source: .app, count: 8)
                 ])
                 let searchController = LauncherController(model: searchLauncher)
                 if CommandLine.arguments.contains("--search-commands") { searchController.show() }
-                let oneShotCommands = ["colorPicker", "snippet-create", "snippet-manage"]
+                let oneShotCommands = ScreenshotCommand.allCases.map(\.rawValue)
                 for command in model.availableSearchCommands {
                     for customized in [false, true] {
                         let token = customized ? "custom" + command.0 : command.2
@@ -788,7 +687,6 @@ enum SettingsRegression {
                         try await Task.sleep(for: .milliseconds(300))
                         precondition(searchLauncher.results.first?.target == TargetRef(kind: "search-command", identifier: command.0),
                                      "missing \(command.0) entry for \(customized ? "custom" : "default") token; got \(String(describing: searchLauncher.results.prefix(3).map { "\($0.target.kind):\($0.target.identifier)" }))")
-                        precondition(!searchLauncher.results.contains { ["tab-search", "bookmark-search"].contains($0.target.kind) })
                         if !customized, CommandLine.arguments.contains("--search-commands") {
                             guard let panel = NSApp.windows.first(where: { $0 is LauncherPanel && $0.isVisible }) as? LauncherPanel else { fatalError("missing search commands panel") }
                             panel.onBlur = {}
@@ -802,14 +700,7 @@ enum SettingsRegression {
                             }
                         }
                         // Only scoped commands accept more input after selection.
-                        if command.0 == "script-create" {
-                            searchLauncher.submit()
-                            guard case .script(let draft) = searchLauncher.activeForm else {
-                                fatalError("New Script Command must open the Launcher editor")
-                            }
-                            precondition(draft.original == nil && !draft.direct)
-                            searchLauncher.closeForm()
-                        } else if command.0 == "quicklink-create" {
+                        if command.0 == "quicklink-create" {
                             searchLauncher.submit()
                             guard case .quicklink(let draft) = searchLauncher.activeForm else {
                                 fatalError("Create Quicklink must open the Launcher editor")
@@ -819,8 +710,6 @@ enum SettingsRegression {
                         } else if !oneShotCommands.contains(command.0) {
                             searchLauncher.submit()
                             precondition(searchLauncher.hasScope && searchLauncher.inputText.isEmpty)
-                            precondition(searchLauncher.isTabScope == (command.0 == "tabs"))
-                            precondition(searchLauncher.isBookmarkScope == (command.0 == "bookmark"))
                             precondition(searchLauncher.isLinkScope == (command.0 == "link"))
                             precondition(searchLauncher.backspaceOnEmptyInput() && !searchLauncher.hasScope)
                             searchLauncher.query = token + " "
@@ -846,7 +735,7 @@ enum SettingsRegression {
                 model.preferences.commandKeywords.removeValue(forKey: "x")
                 precondition(model.commandKeywordProblem(">", id: "link") == nil)
                 precondition(model.commandKeywordProblem("a b", id: "link") != nil)
-                model.preferences.commandKeywords = ["files": "ask", "link": "url", "bookmark": "saved", "go": "web"]
+                model.preferences.commandKeywords = ["files": "ask", "link": "url", "go": "web"]
                 let savedCommands = try AppModel(root: root)
                 precondition(savedCommands.commandKeyword("files") == "ask")
                 precondition(savedCommands.keywords.match("web hello")?.0.name == "Google 搜索")
@@ -889,11 +778,6 @@ enum SettingsRegression {
                     }
                     exit(0)
                 }
-                var input = LauncherInputState()
-                input.edit("> pwd", keywords: model.keywords)
-                guard input.terminal, input.text == "pwd" else {
-                    fatalError("terminal preset failed without user configuration")
-                }
                 let legacy = Data(#"{"appearance":"dark","hotKeyCode":49,"hotKeyModifiers":6144,"hotKeyLabel":"⌃⌥ Space","clipboardHotKeyLabel":"custom clipboard"}"#.utf8)
                 let migrated = try JSONDecoder().decode(SettingsPreferences.self, from: legacy)
                 guard migrated.appearance == "dark", migrated.hotKeyLabel == "⌃⌥ Space",
@@ -930,23 +814,21 @@ enum SettingsRegression {
                 window.makeKeyAndOrderFront(nil)
                 if CommandLine.arguments.contains("--permissions-only") {
                     model.settingsTab = SettingsPage.permissions.rawValue
-                    await model.refreshChromeBookmarkAccess()
                     for appearance in ["light", "dark"] {
                         model.preferences.appearance = appearance
                         try await Task.sleep(for: .milliseconds(500))
                         window.contentView?.layoutSubtreeIfNeeded()
                         assertDetailFillsPane(split, window: window)
-                        guard model.chromeBookmarkAccessState != nil,
-                              let view = window.contentView,
+                        guard let view = window.contentView,
                               let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
-                            fatalError("Chrome bookmark access must be checked on the permissions page")
+                            fatalError("Missing permissions page")
                         }
                         view.cacheDisplay(in: view.bounds, to: bitmap)
                         try bitmap.representation(using: .png, properties: [:])!.write(
                             to: URL(filePath: "build/settings-permissions-access-\(appearance).png"))
                     }
                     try? FileManager.default.removeItem(at: root)
-                    print("Chrome bookmark permission page snapshots passed")
+                    print("Permission page snapshots passed")
                     exit(0)
                 }
                 if preview {
@@ -1441,7 +1323,7 @@ enum SettingsRegression {
         defer { model.preferences = preferences; model.settings = settings; model.settingsTab = tab }
         func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
 
-        for scenario in ["website", "category", "alias", "terminal", "search-command", "available"] {
+        for scenario in ["website", "category", "alias", "search-command", "available"] {
             model.preferences = preferences
             model.settings = settings
             model.preferences.disabledBuiltInCommands = []
@@ -1452,8 +1334,7 @@ enum SettingsRegression {
             switch scenario {
             case "website": model.preferences.commandKeywords["yt"] = "cb"
             case "category": model.preferences.commandKeywords["calculator"] = "cb"
-            case "alias": model.preferences.aliases = [LauncherAlias(alias: "CB", kind: "shortcut", target: "Daily")]
-            case "terminal": model.settings.terminalKeyword = "cb"
+            case "alias": model.preferences.aliases = [LauncherAlias(alias: "CB", kind: "app", target: "/System/Applications/Calculator.app")]
             case "search-command": model.preferences.commandKeywords["link"] = "cb"
             default: break
             }
@@ -1521,7 +1402,7 @@ enum SettingsRegression {
             precondition(capture.terminationStatus == 0, "failed to capture native command controls")
         }
         precondition(model.settingsRouter.selectedTab == .commands, "first category must start selected")
-        precondition(!keywords().contains("co") && keywords().contains("menu") && !keywords().contains("ql") && !keywords().contains("cb") && !keywords().contains("file") && !keywords().contains("go"))
+        precondition(keywords().contains("link") && !keywords().contains("ql") && !keywords().contains("cb") && !keywords().contains("file") && !keywords().contains("go"))
         precondition(AppModel.searchCommands.first { $0.0 == "quickLinks" }?.1 == "搜索快速链接")
         try capture("search")
         model.settingsRouter.selectTab(.quicklinks)
@@ -1530,9 +1411,6 @@ enum SettingsRegression {
         model.settingsRouter.selectTab(.apps)
         try await Task.sleep(for: .milliseconds(300))
         precondition(keywords().contains("app") && !keywords().contains("ql"))
-        model.settingsRouter.selectTab(.shortcutAliases)
-        try await Task.sleep(for: .milliseconds(300))
-        precondition(keywords().contains("sc") && !keywords().contains("app"))
         var expandSearch: (() -> Void)?
         SettingsPageSearch.onSearchButton = { id, _, expand in
             if id == "command-search" { expandSearch = expand }
@@ -1540,7 +1418,7 @@ enum SettingsRegression {
         defer { SettingsPageSearch.onSearchButton = nil }
         model.settingsRouter.selectTab(.builtIn)
         try await Task.sleep(for: .milliseconds(400))
-        precondition(model.settingsRouter.selectedTab == .chrome && model.settingsRouter.extensionPath == [.builtInWebSearch])
+        precondition(model.settingsRouter.selectedTab == .builtIn && model.settingsRouter.extensionPath.isEmpty)
         precondition(keywords().contains("go") && !keywords().contains("ql"))
         try capture("built-in")
         expandSearch?()
@@ -1692,8 +1570,7 @@ enum SettingsRegression {
         app.preferences.quicklinks = (0..<40).map {
             Quicklink(name: "Link \($0)", template: "https://example.com/\($0)", keyword: "link\($0)")
         }
-        app.preferences.settingsPageAliases = [SettingsTab.general.rawValue: "general"]
-        app.settingsRouter.selectedTab = .settingsPages
+        app.settingsRouter.selectedTab = .general
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: SettingsMetrics.detailMinimumWidth, height: 580),
                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         let host = NSHostingView(rootView: SettingsView(app: app))
@@ -1720,7 +1597,7 @@ enum SettingsRegression {
             preconditionFailure("Failed to reveal command \(keyword)")
         }
 
-        for (tab, keyword) in [(SettingsTab.settingsPages, "general"), (.commands, "link"), (.builtIn, "go"),
+        for (tab, keyword) in [(SettingsTab.commands, "link"), (.builtIn, "go"),
                                (.quicklinks, "link0")] {
             // SwiftUI can retain the outgoing highlighted card until the next display pass.
             let outgoing = recorders()
@@ -1877,15 +1754,6 @@ enum SettingsRegression {
         }
         try assertQuicklinkActions(app)
         try await assertCommandPages(app)
-        try await assertSnippetRows()
-        app.settings.enabledSources.insert(.chrome)
-        app.browserSearch.tabsEnabled = [.chrome]
-        let launcher = LauncherModel(app: app, searchProviders: [])
-        _ = try app.commandCoordinator.saveLauncherKeyword("", for: "tabs").get()
-        launcher.query = "st example"
-        precondition(!launcher.isTabScope)
-        launcher.enterBrowserSearch("tabs", query: "example")
-        precondition(launcher.isTabScope && launcher.inputText == "example")
         for slot in [GlobalHotKeySlot.clipboard] {
             let id = slot.commandID!
             let previous = slot.shortcut(in: app.preferences)
@@ -1903,89 +1771,6 @@ enum SettingsRegression {
         print("Offscreen command keyword and shortcut alignment passed in both appearances")
     }
 
-    private static func assertSnippetRows() async throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: "Asky-snippets-\(UUID())")
-        defer { try? FileManager.default.removeItem(at: root) }
-        let app = try AppModel(root: root)
-        precondition(app.preferences.snippetsEnabled)
-        app.settingsRouter.selectedTab = .snippets
-        let snippet = Snippet(name: "工作邮箱", content: "hello@example.com", keyword: ";mail")
-        app.upsertSnippet(snippet)
-        let disabled = Snippet(name: "备用邮箱", content: "other@example.com", keyword: ";other", enabled: false)
-        app.upsertSnippet(disabled)
-        precondition(SnippetSearch.search(";other", in: app.snippets).first?.snippet.id == disabled.id)
-        func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
-        for scheme in [ColorScheme.light, .dark] {
-            for width in [SettingsMetrics.detailMinimumWidth, SettingsMetrics.windowInitialSize.width - SettingsMetrics.sidebarWidth] {
-                let size = NSSize(width: width, height: 960)
-                let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: .borderless,
-                                      backing: .buffered, defer: false)
-                window.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
-                let host = NSHostingView(rootView: SettingsView(app: app)
-                    .frame(width: width, height: size.height)
-                    .background(SolidWindowPalette.settingsWindowBackground(scheme))
-                    .environment(\.colorScheme, scheme))
-                window.contentView = host
-                try await Task.sleep(for: .milliseconds(180))
-                host.layoutSubtreeIfNeeded()
-                precondition(!window.isVisible && !NSApp.isActive)
-                let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
-                host.cacheDisplay(in: host.bounds, to: bitmap)
-                try bitmap.representation(using: .png, properties: [:])!.write(
-                    to: URL(filePath: "build/snippet-rows-\(scheme)-\(Int(width)).png"))
-                let views = descendants(host)
-                let fields = views.compactMap { $0 as? NSTextField }.filter(\.isEditable)
-                let recorders = views.compactMap { $0 as? HotKeyRecorderField }
-                let menus = views.compactMap { $0 as? SettingsMoreMenuAnchorView }
-                var firstColumn: CGFloat?
-                var snippetCenters: [CGFloat] = []
-                for keyword in ["sn", "snc", "snm", ";mail", ";other"] {
-                    guard let field = fields.first(where: { $0.stringValue == keyword }) else {
-                        fatalError("Missing keyword \(keyword)")
-                    }
-                    let rect = field.convert(field.bounds, to: host)
-                    func aligned(_ view: NSView) -> Bool {
-                        abs(view.convert(view.bounds, to: host).midY - rect.midY) <= 1
-                    }
-                    guard let recorder = recorders.first(where: aligned) else {
-                        fatalError("Missing shortcut for \(keyword)")
-                    }
-                    let menu = menus.first(where: aligned)
-                    let frame = recorder.convert(recorder.bounds, to: host)
-                    precondition(rect.maxX < frame.minX)
-                    if let menu {
-                        precondition(menu.convert(menu.bounds, to: host).minX > frame.maxX)
-                    }
-                    precondition(frame.width > 0 && frame.height == SettingsMetrics.controlHeight)
-                    precondition(recorder.placeholder == L10n.text("录制快捷键"))
-                    // Idle fields blend into the card, including the former input borders.
-                    let scale = CGFloat(bitmap.pixelsWide) / host.bounds.width
-                    let y = Int((host.isFlipped ? frame.midY : host.bounds.height - frame.midY) * scale)
-                    let card = bitmap.colorAt(x: Int((frame.minX - 4) * scale), y: y)!
-                    for rightEdge in [rect.midX + SettingsMetrics.aliasInputWidth / 2, frame.maxX] {
-                        for inset in [0.5, 3] {
-                            let pixel = bitmap.colorAt(x: Int((rightEdge - inset) * scale), y: y)!
-                            precondition(abs(pixel.redComponent - card.redComponent) < 0.01,
-                                         "Idle command inputs must be transparent for \(keyword) in \(scheme)")
-                        }
-                    }
-                    precondition(abs((firstColumn ?? rect.minX) - rect.minX) <= 1)
-                    firstColumn = rect.minX
-                    if keyword.hasPrefix(";") {
-                        snippetCenters.append(frame.midY)
-                        precondition(menu?.itemTitles == [L10n.text("编辑"), L10n.text("删除")])
-                        precondition(!recorder.allowsDoubleTapModifier && !recorder.allowsPlainKey)
-                    } else {
-                        precondition(menu == nil, "Feature pages must not offer command resets")
-                    }
-                }
-                let minimumHeight = SettingsMetrics.singleLineRowHeight
-                precondition(abs(snippetCenters[1] - snippetCenters[0]) >= minimumHeight,
-                             "Snippet previews need the full vertical insets of a settings row")
-            }
-        }
-    }
-
     private static func assertTrailingShortcuts(_ app: AppModel) async throws {
         let original = app.preferences
         defer { app.preferences = original }
@@ -1995,8 +1780,7 @@ enum SettingsRegression {
         let trailingEdge = size.width - SettingsMetrics.contentHorizontalPadding - SettingsMetrics.rowHorizontalPadding
         for scheme in [ColorScheme.light, .dark] {
             let pages = [
-                ("general", AnyView(GeneralSettingsView(app: app).toggleStyle(.settingsSwitch)), 1),
-                ("terminal", AnyView(TerminalExtensionSettingsView(app: app)), 1)
+                ("general", AnyView(GeneralSettingsView(app: app).toggleStyle(.settingsSwitch)), 1)
             ]
             for (name, page, count) in pages {
                 let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: .borderless,
@@ -2055,23 +1839,15 @@ enum SettingsRegression {
         ]
         let pages: [(SettingsTab, [String])] = [
             (.general, []), (.clipboard, ["cb"]),
-            (.commands, ["link", "menu", "cal", "caln", "cals"]),
-            (.calendar, ["cal", "caln", "cals"]),
-            (.colorPicker, ["co", "coh"]), (.chrome, ["bm", "st", LauncherInputState.browserHistoryKeyword]), (.snippets, ["sn", "snc", "snm"]),
+            (.commands, ["link"]),
             (.quicklinks, ["ql", "qlc", "gm", "ex"]),
-            (.contacts, ["contact", "newcontact", "contacts"]),
             (.calculator, ["math", "unit", "fx", "calc"]),
-            (.shortcuts, ["cb", "menu", "math", "unit", "fx", "calc", "co", "coh", "bm", "st", LauncherInputState.browserHistoryKeyword]
-                + BuiltInSearchFeature.screenshot.commandIDs.map { app.commandKeyword($0) }
-                + (PanelCommand.featurePanels + PanelCommand.calendarCommands).map { app.commandKeyword($0.id) })
+            (.shortcuts, ["cb", "math", "unit", "fx", "calc"]
+                + ["plugins"].map { app.commandKeyword($0) } + ScreenshotCommand.allCases.map { app.commandKeyword($0.rawValue) })
         ]
         for scheme in [ColorScheme.light, .dark] {
             for (tab, keywords) in pages {
-                let height: CGFloat = switch tab {
-                case .chrome: 950
-                case .shortcuts: 1000
-                default: 680
-                }
+                let height: CGFloat = tab == .shortcuts ? 1000 : 680
                 let size = NSSize(width: SettingsMetrics.detailMinimumWidth, height: height)
                 app.settingsRouter.selectedTab = tab
                 let name = tab.rawValue
@@ -2123,10 +1899,6 @@ enum SettingsRegression {
                     }
                     precondition(matches.count == 1, "Expected one \(keyword) field on \(name)")
                     let rect = matches[0].convert(matches[0].bounds, to: host)
-                    if tab == .contacts, let font = matches[0].font {
-                        let textWidth = (keyword as NSString).size(withAttributes: [.font: font]).width
-                        precondition(rect.width >= textWidth, "Clipped Contacts keyword: \(keyword)")
-                    }
                     func aligned(_ view: NSView) -> Bool {
                         abs(view.convert(view.bounds, to: host).midY - rect.midY) <= 1
                     }
@@ -2179,20 +1951,13 @@ enum SettingsRegression {
                             precondition(app.preferences.clipboardHotKey == GlobalHotKeySlot.clipboard.defaultShortcut)
                         }
                     }
-                    if ["co", "st", "bm", "link", "go", "ql", "qlc"].contains(keyword) {
+                    if ["link", "go", "ql", "qlc"].contains(keyword) {
                         let id = AppModel.searchCommands.first { $0.2 == keyword }?.0 ?? keyword
                         app.onPanelHotKeyChange = { panel, _, _ in panel.id == id }
                         precondition(recorder.apply(20, 6656, "⌃⌥⇧ 3") == .accepted)
                         precondition(app.preferences.searchCommandHotKeys?[id]?.code == 20)
                         recorder.onClear?()
                         precondition(app.preferences.searchCommandHotKeys?[id] == nil && app.commandKeyword(id) == keyword)
-                    }
-                    if keyword == "menu" {
-                        app.onMenuSearchHotKeyChange = { _, _ in true }
-                        precondition(recorder.apply(19, 6656, "⌃⌥⇧ 2") == .accepted)
-                        precondition(app.preferences.menuSearchHotKey?.code == 19)
-                        recorder.onClear?()
-                        precondition(app.preferences.menuSearchHotKey == nil)
                     }
                 }
             }
@@ -2274,32 +2039,6 @@ enum SettingsRegression {
                 precondition(frames.allSatisfy { abs($0.minX - frames[0].minX) <= 0.5 })
                 precondition(recorders.contains { $0.label == "⌃⇧ F" && $0.onClear != nil })
             }
-        }
-        app.settingsRouter.selectedTab = .shortcutAliases
-        app.preferences.aliases.append(LauncherAlias(alias: "QR", kind: "shortcut", target: "Make QR Code"))
-        app.preferences.hiddenShortcutNames = ["Play Music"]
-        let names = ["Make QR Code", "Play Music", "Save to Notes", "Make QR Code"]
-        for scheme in [ColorScheme.light, .dark] {
-            let size = NSSize(width: 708, height: 620)
-            let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: .borderless,
-                                  backing: .buffered, defer: false)
-            window.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
-            let host = NSHostingView(rootView: CommandsAndAliasesSettingsView(app: app, selectedTab: .shortcut, loadShortcutNames: { names })
-                .frame(width: size.width, height: size.height)
-                .background(SolidWindowPalette.settingsWindowBackground(scheme))
-                .environment(\.colorScheme, scheme))
-            window.contentView = host
-            try await Task.sleep(for: .milliseconds(220))
-            host.layoutSubtreeIfNeeded()
-            precondition(!window.isVisible && !NSApp.isActive)
-            let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
-            host.cacheDisplay(in: host.bounds, to: bitmap)
-            try bitmap.representation(using: .png, properties: [:])!.write(
-                to: URL(filePath: "build/settings-shortcuts-\(scheme).png"))
-            let recorders = descendants(host).compactMap { $0 as? HotKeyRecorderField }
-            precondition(recorders.count == 4, "Expected one search command and three distinct shortcuts")
-            let frames = recorders.map { $0.convert($0.bounds, to: host) }
-            precondition(frames.allSatisfy { abs($0.minX - frames[0].minX) <= 0.5 })
         }
         try await assertSettingsScrolling(app)
         print("Offscreen Settings card insets, inline bindings and scrolling passed")
@@ -2608,15 +2347,13 @@ enum SettingsRegression {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 340, height: 140),
                               styleMask: [.borderless], backing: .buffered, defer: false)
         let unspecified = NSRange(location: NSNotFound, length: 0)
-        for rich in [false, true] {
+        do {
             var value = ""
             var writes: [String] = []
-            var runs: [SnippetTextStyleRun]?
             var attached: NSTextView?
             let host = NSHostingController(rootView: SettingsMultilineTextEditor(
                 text: Binding(get: { value }, set: { value = $0; writes.append($0) }),
-                isFocused: .constant(false), accessibilityLabel: "IME", richText: rich,
-                styleRuns: Binding(get: { runs }, set: { runs = $0 }),
+                isFocused: .constant(false), accessibilityLabel: "IME",
                 minHeight: 28, onAttach: { attached = $0 }
             ))
             window.contentViewController = host
@@ -2627,7 +2364,7 @@ enum SettingsRegression {
             for spelling in ["n", "ni", "nihao"] {
                 editor.setMarkedText(spelling, selectedRange: NSRange(location: spelling.utf16.count, length: 0),
                                      replacementRange: unspecified)
-                precondition(editor.hasMarkedText() && writes.isEmpty && runs == nil)
+                precondition(editor.hasMarkedText() && writes.isEmpty)
             }
             let marked = editor.markedRange()
             let selection = editor.selectedRange()
@@ -2720,10 +2457,7 @@ enum SettingsRegression {
         defer { try? FileManager.default.removeItem(at: root) }
         let model = try AppModel(root: root)
         let window = SettingsEditingWindow(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: false)
-        let preview = try ConfigurationBackupService.previewImport(
-            from: ConfigurationBackupService.exportData(from: model), sourceFileName: "Asky-Settings.json", currentApp: model)
-        let editor = ConfigurationImportConfirmDialog(preview: preview, mode: .constant(.replace),
-                                                      selection: .constant(BackupSection.all), onConfirm: {}, close: {})
+        let editor = AppHotKeyEditor(app: model, draft: AppHotKeyDraft(target: "", shortcut: nil), close: {})
         let alerts = OffscreenAlerts()
         let previous = AppDialog.presenter
         AppDialog.presenter = alerts
@@ -3160,34 +2894,30 @@ enum SettingsRegression {
         defer { model.preferences = saved }
         let coordinator = model.shortcutCoordinator
         let key = LauncherActionShortcut(code: 106, modifiers: 6912, label: "⌃⌥⇧⌘ F16")
-        let page = SettingsTab.shortcuts.rawValue
         let path = "/Applications/Hidden.app"
         var p = SettingsPreferences()
         p.pluginHotKeys["missing/main"] = key
-        p.snippetHotKeys["missing"] = key
         p.hiddenApplicationPaths.insert(path)
         p.applicationHotKeys[path] = key
-        p.settingsPageHotKeys[page] = key
-        p.disabledSettingsPageCommands.insert(page)
-        p.settingsPageHotKeys[SettingsTab.chrome.rawValue] = key
-        p.disabledSettingsPageCommands.insert(SettingsTab.chrome.rawValue)
+        p.searchCommandHotKeys = ["link": key]
+        p.disabledSearchCommands.insert("link")
         model.preferences = p
         func bindings() -> [ShortcutBindingID: LauncherActionShortcut] {
             HotKeyManager.bindings(in: coordinator.activePreferences)
         }
         precondition(!bindings().values.contains(key))
-        precondition(coordinator.conflictMessage(for: .menuSearch, code: key.code, modifiers: key.modifiers) == nil)
+        precondition(coordinator.conflictMessage(for: .panel(.calculator), code: key.code, modifiers: key.modifiers) == nil)
         precondition(coordinator.applyLocal(.previewZoomIn, code: key.code, modifiers: key.modifiers, label: key.label) == .accepted)
         p.localShortcuts = model.preferences.localShortcuts
         precondition(model.preferences == p, "Editing a local binding must preserve inactive shortcuts")
         precondition(coordinator.resetLocal(.previewZoomIn) == .accepted)
-        model.preferences.disabledSettingsPageCommands.remove(page)
-        precondition(bindings()[.settingsPage(page)] == key)
-        let conflict = String(format: L10n.text("与「%@」冲突"), SettingsTab.shortcuts.title)
+        model.preferences.disabledSearchCommands.remove("link")
+        precondition(bindings().values.contains(key))
+        let conflict = String(format: L10n.text("与「%@」冲突"), L10n.text("打开链接"))
         precondition(coordinator.applyPluginHotKey("missing/new", code: key.code, modifiers: key.modifiers,
                                                    label: key.label) == .rejected(conflict))
         precondition(model.preferences.pluginHotKeys["missing/new"] == nil)
-        model.preferences.disabledSettingsPageCommands.insert(page)
+        model.preferences.disabledSearchCommands.insert("link")
         precondition(!bindings().values.contains(key))
     }
 
@@ -3201,7 +2931,9 @@ enum SettingsRegression {
         }
         let link = Quicklink(name: "Example", template: "https://example.org/{query}", keyword: "same")
         model.preferences.quicklinks = [link]
-        model.preferences.aliases = ["A", "B"].map { LauncherAlias(alias: "same", kind: "shortcut", target: $0) }
+        model.preferences.aliases = ["Calculator", "TextEdit"].map {
+            LauncherAlias(alias: "same", kind: "app", target: "/System/Applications/\($0).app")
+        }
         let launcher = LauncherModel(app: model, searchProviders: [])
         launcher.inputText = "SAME"
         let matches = launcher.results.prefix(8)
@@ -3232,9 +2964,8 @@ enum SettingsRegression {
         let saved = model.preferences
         defer { model.preferences = saved }
         let commands = model.commandCoordinator
-        let owners: [KeywordOwner] = [.settingsPage(SettingsTab.general.rawValue), .settingsPage(SettingsTab.shortcuts.rawValue)]
-        let others: [KeywordOwner] = [.launcher("link"), .terminal, .alias(UUID()),
-                                      .quicklink(UUID()), .plugin("demo/main"), .snippet(nil)]
+        let owners: [KeywordOwner] = [.launcher("files"), .launcher("link")]
+        let others: [KeywordOwner] = [.alias(UUID()), .quicklink(UUID()), .plugin("demo/main")]
         for owner in owners {
             precondition(commands.saveAlias("UniqueTest", for: owner) == .success("UniqueTest"))
             for target in owners + others {
@@ -3367,138 +3098,6 @@ enum SettingsRegression {
         }
     }
 
-    private static func assertUsageCounts() {
-        let countFont = UsageNumbers.countFont
-        let directory = Bundle.main.resourceURL!.appending(path: "ThirdParty/DINish")
-        let source = CTFontCopyAttribute(countFont, kCTFontURLAttribute) as? URL
-        precondition(countFont.fontName == "DINish-Bold" && countFont.pointSize == 42)
-        precondition(source?.standardizedFileURL == directory.appending(path: "DINish-Bold.ttf").standardizedFileURL)
-        let license = CTFontCopyName(countFont, kCTFontLicenseNameKey) as String?
-        precondition(license?.contains("SIL Open Font License, Version 1.1") == true)
-        let licenseFile = try? String(contentsOf: directory.appending(path: "OFL.txt"), encoding: .utf8)
-        precondition(licenseFile?.contains("SIL OPEN FONT LICENSE Version 1.1") == true)
-        // The two-byte fsType field starts at offset 8 of the OpenType OS/2 table.
-        let os2 = CTFontCopyTable(countFont, CTFontTableTag(kCTFontTableOS2), []) as Data?
-        precondition(os2?.dropFirst(8).prefix(2).elementsEqual([0, 0]) == true)
-
-        let compact: [(Int, String)] = [
-            (10_000, "10K"), (12_345, "12.3K"), (12_500, "12.5K"), (123_456, "123K"),
-            (999_499, "999K"), (999_500, "1M"), (999_999, "1M"), (1_234_567, "1.23M"),
-            (99_999_999, "100M"), (123_456_789, "123M"), (999_999_999, "1B"),
-            (1_200_000_000, "1.2B"), (999_999_999_999, "1T"), (Int.max, "9220000T"),
-        ]
-        for language in ["zh-Hans", "zh-Hant", "ja", "ko", "en", "es", "pt", "fr"] {
-            let locale = Locale(identifier: language)
-            let small = [0, 770, 9_850, 9_999].map { ($0, $0.formatted(.number.locale(locale))) }
-            for (value, expected) in small + compact {
-                let count = UsageCount(value, locale: locale)
-                precondition(count.display == expected, "Unexpected \(language) count for \(value): \(count.display)")
-                precondition(count.exact == value.formatted(.number.locale(locale)))
-                let cardWidth = SettingsMetrics.detailMinimumWidth - 2 * SettingsMetrics.contentHorizontalPadding
-                for font in [Font(countFont), Font.system(size: 42, weight: .bold)] {
-                    let text = Text(verbatim: count.display).font(font).monospacedDigit()
-                    let width = NSHostingView(rootView: text).fittingSize.width
-                    precondition(width * 0.6 <= (cardWidth - 2) / 3 - 12, "Count would truncate: \(count.display)")
-                }
-            }
-        }
-    }
-
-    private static func assertUsage() async throws {
-        assertUsageCounts()
-        let root = FileManager.default.temporaryDirectory.appending(path: "Asky-usage-\(UUID())")
-        defer { try? FileManager.default.removeItem(at: root) }
-        let model = try AppModel(root: root)
-        precondition(SettingsSidebarGroup.system.tabs == [.extensions, .usage, .backup, .about])
-        precondition(SettingsSearchIndex.search("usage", app: model).contains { $0.destination == .tab(.usage) })
-        precondition(SettingsPageCommands.allTabs.contains(.usage))
-        assertModuleHeader(.usage)
-        model.settingsRouter.navigate(legacyTabID: "usage")
-        precondition(model.settingsRouter.selectedTab == .usage && model.settingsRouter.activeLegacyTabID == "usage")
-
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "America/Los_Angeles")!
-        let now = calendar.date(from: DateComponents(year: 2026, month: 1, day: 1, hour: 12))!
-        func date(_ offset: Int) -> Date { calendar.date(byAdding: .day, value: offset, to: now)! }
-        var records = [UsageDay(date: date(-160), launcher: 1),
-                       UsageDay(date: date(-7), launcher: 4),
-                       UsageDay(date: date(-6), launcher: 3),
-                       UsageDay(date: now, launcher: 10)]
-        let leap = calendar.date(from: DateComponents(year: 2024, month: 2, day: 29, hour: 12))!
-        let extreme = UsageSnapshot(records: [
-            UsageDay(date: leap, launcher: .max),
-            UsageDay(date: calendar.startOfDay(for: leap), launcher: 1),
-            UsageDay(date: leap.addingTimeInterval(-86400), launcher: 1),
-            UsageDay(date: leap.addingTimeInterval(-172800), launcher: -1),
-            UsageDay(date: leap.addingTimeInterval(86400), launcher: 10)
-        ], period: .year, page: 0, now: leap, calendar: calendar)
-        precondition(UsageCount(.min).display == UsageCount(0).display)
-        precondition(extreme.activeDays == 2 && extreme.launches == .max)
-        precondition(extreme.days[136].launcher == .max && extreme.level(extreme.days[136]) == 4)
-        precondition(extreme.days[137].launcher == 0 && extreme.days[134].launcher == 0)
-        precondition(ChatShareCardRenderer.renderPNG(usage: extreme, appearance: ShareCardAppearance.allCases[0]) != nil)
-        let week = UsageSnapshot(records: records, period: .week, page: 0, now: now, calendar: calendar)
-        precondition(week.launches == 13 && week.activeDays == 2)
-        precondition(week.days.count == 140 && calendar.component(.weekday, from: week.days[0].date) == 2)
-        precondition(week.days.filter { $0.date > week.today }.count == 3)
-        precondition(week.canGoBack)
-        let day = week.days[136]
-        precondition(day.launcher == 10 && week.level(day) == 2)
-        precondition(day.usageMetrics.map(\.label) == [L10n.text("启动器呼出次数")])
-        precondition(day.usageMetrics.map(\.value) == [10.formatted()])
-        let idle = week.days[135]
-        precondition(week.level(idle) == 0)
-        let zero = 0.formatted()
-        precondition(idle.usageMetrics.map(\.value) == [zero])
-        precondition(week.level(UsageDay(date: now, launcher: 5)) == 2)
-        let past = UsageSnapshot(records: records, period: .all, page: 1, now: now, calendar: calendar)
-        precondition(!past.canGoBack && past.launches == 18 && past.activeDays == 4)
-        precondition(calendar.date(byAdding: .day, value: 1, to: past.days.last!.date) == week.days.first!.date)
-        let empty = UsageSnapshot(records: [], period: .today, page: 0)
-        precondition(empty.activeDays == 0 && empty.launches == 0 && !empty.canGoBack)
-        records.removeAll()
-        precondition(week.launches == 13)
-        let month = UsageSnapshot(records: [UsageDay(date: date(-30), launcher: 2),
-                                            UsageDay(date: date(-29), launcher: 1)],
-                                  period: .month, page: 0, now: now, calendar: calendar)
-        precondition(month.launches == 1 && month.activeDays == 1)
-        let usage = UsageStore(model.store.db)
-        let today = Date()
-        try model.store.db.transaction {
-            for day in 0..<140 {
-                let when = Calendar.current.date(byAdding: .day, value: -day, to: today)!
-                for _ in 0..<((day * 17) % 41) { try usage.recordLauncherOpen(at: when) }
-            }
-        }
-        let report = UsageSnapshot(records: try usage.days(), period: .all, page: 0, now: today)
-        precondition(report.launches == 2804 && report.activeDays == 136)
-        for appearance in ShareCardAppearance.allCases {
-            guard let data = ChatShareCardRenderer.renderPNG(usage: report, appearance: appearance),
-                  let image = NSBitmapImageRep(data: data) else { fatalError("Missing usage PNG") }
-            precondition(image.pixelsWide == 1200 && image.pixelsHigh > 800)
-            try data.write(to: URL(filePath: "build/usage-share-\(appearance.rawValue).png"))
-        }
-
-        let window = SettingsWindow.make(app: model)
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
-        for appearance in ShareCardAppearance.allCases {
-            window.appearance = NSAppearance(named: appearance == .dark ? .darkAqua : .aqua)
-            for size in [SettingsWindow.initialSize, SettingsWindow.minimumSize] {
-                window.setContentSize(size)
-                guard let view = window.contentView else { fatalError("Missing usage view") }
-                view.layoutSubtreeIfNeeded()
-                try await Task.sleep(for: .milliseconds(300))
-                precondition(!window.isVisible && !window.isKeyWindow)
-                guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { fatalError("capture") }
-                view.cacheDisplay(in: view.bounds, to: bitmap)
-                try bitmap.representation(using: .png, properties: [:])!.write(
-                    to: URL(filePath: "build/usage-page-\(appearance.rawValue)-\(Int(size.height)).png"))
-            }
-        }
-        print("Usage routing, periods, calendar, sharing, and offscreen settings passed")
-    }
-
     private static func assertModuleHeader(_ tab: SettingsTab) {
         let icon = NSImage(named: tab.headerIconAsset)
         precondition(icon?.size == NSSize(width: 48, height: 48) && icon?.isTemplate == false,
@@ -3573,60 +3172,22 @@ enum SettingsRegression {
             precondition(!tab.moduleDescription.isEmpty && tab.moduleDescription != tab.title)
             assertModuleHeader(tab)
         }
-        let launcher = LauncherModel(app: model, searchProviders: [])
-        let pages = SettingsPagesLauncherDomain()
-        let generic = pages.rootSearchResults(for: "settings", pinyinQuery: nil, in: launcher)
-        precondition(!generic.contains { $0.target.identifier == SettingsTab.settingsPages.rawValue })
-        for query in [SettingsPageCommands.groupTitle, "Asky Settings", "Asky 设置"] {
-            let results = pages.rootSearchResults(for: query, pinyinQuery: nil, in: launcher)
-            precondition(results.first?.target.identifier == SettingsTab.settingsPages.rawValue)
-            precondition(results.dropFirst().map(\.target) == generic.map(\.target))
-        }
         let registeredExtensionIDs = SettingsExtensionRegistry.all.map(\.id)
         precondition(registeredExtensionIDs.count == SettingsExtensionID.allCases.count
                      && Set(registeredExtensionIDs) == Set(SettingsExtensionID.allCases),
                      "SettingsExtensionRegistry must register every SettingsExtensionID exactly once")
         precondition(SettingsExtensionRegistry.routeTitle(for: .searchIncludedFolders) == L10n.text("包含的文件夹"),
                      "Registry must resolve subpage route titles from domain descriptors")
-        precondition(L10n.text("新建片段", table: .snippets) == "新建片段" || !L10n.text("新建片段", table: .snippets).isEmpty,
+        precondition(L10n.text("分类", table: .snippets) == "分类" || !L10n.text("分类", table: .snippets).isEmpty,
                      "Snippets.strings table must resolve")
         precondition(L10n.text("添加快速链接", table: .commands) == "添加快速链接" || !L10n.text("添加快速链接", table: .commands).isEmpty,
                      "Commands.strings table must resolve")
 
         // 2. Router deep links & legacy compatibility
         let router = model.settingsRouter
-        precondition(SettingsSidebarGroup.features.tabs.contains(.contacts))
-        precondition(AskyURLSettingsTab(urlSegment: "contacts") == .contacts)
-        precondition(SettingsPageCommands.allTabs.contains(.contacts))
-        model.settingsTab = "contacts"
-        precondition(router.selectedTab == .contacts && router.activeLegacyTabID == "contacts")
-        precondition(SettingsSearchIndex.search("contacts", app: model).contains { $0.destination == .tab(.contacts) })
-        let contactPanels = PanelCommand.contactsCommands
-        precondition(contactPanels.map(\.id) == ContactsCommand.allCases.map(\.rawValue))
-        precondition(model.preferences.contactsEnabled)
-        let shortcut = LauncherActionShortcut(code: 8, modifiers: 256, label: "⌘ C")
-        let originalKeys = model.preferences.searchCommandHotKeys
-        for panel in contactPanels {
-            precondition(PanelCommand.launcherCommands.filter { $0.id == panel.id } == [panel])
-            precondition(panel.isAvailable(in: model) && !model.isStandaloneSearchCommand(panel.id))
-            precondition(SettingsSearchIndex.search(panel.id, app: model).contains {
-                $0.destination == .tab(.contacts, highlightID: "command-" + panel.id)
-            })
-            panel.writeHotKey(shortcut, into: &model.preferences)
-        }
-        model.preferences.contactsEnabled = false
-        let savedPreferences = try JSONEncoder().encode(model.preferences)
-        let restoredPreferences = try JSONDecoder().decode(SettingsPreferences.self, from: savedPreferences)
-        precondition(!restoredPreferences.contactsEnabled)
-        for panel in contactPanels {
-            precondition(!panel.isAvailable(in: model))
-            precondition(panel.hotKey(in: model.shortcutCoordinator.activePreferences) == nil)
-            precondition(panel.hotKey(in: model.preferences) == shortcut)
-        }
-        model.preferences.searchCommandHotKeys = originalKeys
-        model.preferences.contactsEnabled = true
         // Links to removed pages open General.
-        for removed in ["windows", "mcp", "notepad", "systemActions", "systemSettings"] {
+        for removed in ["windows", "mcp", "notepad", "systemActions", "systemSettings", "contacts", "calendar",
+                        "snippets", "scriptCommands", "terminal", "chrome", "colorPicker", "usage", "backup", "iCloudSync"] {
             model.settingsTab = removed
             precondition(router.selectedTab == .general && router.extensionPath.isEmpty)
         }
@@ -3634,27 +3195,24 @@ enum SettingsRegression {
         precondition(router.selectedTab == .apps && router.extensionPath.isEmpty && router.commandsTab == .app,
                      "Legacy 'aliases' links must open Apps")
         model.editCommand("go")
-        precondition(router.selectedTab == .chrome && router.extensionPath == [.builtInWebSearch] && router.highlightTargetID == "command-go",
-                     "editCommand('go') must reveal Google in Browser Search")
+        precondition(router.selectedTab == .builtIn && router.extensionPath.isEmpty && router.highlightTargetID == "command-go",
+                     "editCommand('go') must reveal Google in Web Search")
         router.selectTab(.extensions)
         precondition(router.selectedTab == .extensions && router.extensionPath.isEmpty,
                      "Selecting Extensions must show the plugin catalog")
 
         precondition(SettingsSidebarGroup.allCases.count == 4)
         let navigation = SettingsRouter()
-        for feature in BuiltInSearchFeature.allCases {
-            navigation.navigate(to: .extensionModule(feature.module))
-            precondition(navigation.selectedTab == feature.module.sidebarTab && navigation.extensionPath.isEmpty)
+        for module in SettingsExtensionID.allCases {
+            navigation.navigate(to: .extensionModule(module))
+            precondition(navigation.selectedTab == module.sidebarTab && navigation.extensionPath.isEmpty)
         }
         navigation.navigate(to: .extensionPath([.module(.search), .searchIncludedFolders]))
         precondition(navigation.selectedTab == .search && navigation.extensionPath == [.searchIncludedFolders])
-        navigation.selectTab(.backup)
-        precondition(navigation.selectedTab == .backup && navigation.extensionPath.isEmpty)
+        navigation.selectTab(.screenshot)
+        precondition(navigation.selectedTab == .screenshot && navigation.extensionPath.isEmpty)
         navigation.selectTab(.search)
         precondition(navigation.selectedTab == .search && navigation.extensionPath.isEmpty)
-        precondition(SettingsSearchIndex.search("backup", app: model).contains {
-            $0.destination == .tab(.backup, highlightID: "general-backup")
-        })
 
         // 3. Global Settings Search (Chinese, English, Pinyin)
         precondition(SettingsSearchIndex.search("默认目标货币", app: model).contains {
@@ -3692,40 +3250,10 @@ enum SettingsRegression {
         let cmdCoord = model.commandCoordinator
         precondition(cmdCoord.launcherKeywordProblem("", excludingCommandID: "link") != nil)
         precondition(cmdCoord.launcherKeywordProblem("a b", excludingCommandID: "link") != nil)
-        precondition(cmdCoord.launcherKeywordProblem(model.settings.terminalCommandKeyword, excludingCommandID: "link") == nil)
 
         try await assertBindingAvailability(model)
         assertKeywordOwners(model)
         try assertSharedKeywords(model)
-
-        // Exercise the restore chooser offscreen, including its empty-selection state.
-        let preview = try ConfigurationBackupService.previewImport(
-            from: ConfigurationBackupService.exportData(from: model),
-            sourceFileName: "Asky-Settings-2026-12-12.json", currentApp: model
-        )
-        for selection in [BackupSection.all, Set<BackupSection>()] {
-            let chooser = NSHostingView(rootView: ConfigurationImportConfirmDialog(
-                preview: preview, mode: .constant(.replace), selection: .constant(selection),
-                onConfirm: {}, close: {}
-            ))
-            let host = NSWindow(contentRect: NSRect(origin: .zero, size: chooser.fittingSize),
-                                styleMask: .borderless, backing: .buffered, defer: false)
-            host.isReleasedWhenClosed = false
-            defer { host.close() }
-            host.contentView = chooser
-            host.setContentSize(chooser.fittingSize)
-            chooser.layoutSubtreeIfNeeded()
-            try await Task.sleep(for: .milliseconds(120))
-            chooser.layoutSubtreeIfNeeded()
-            precondition(!host.isVisible && !host.isKeyWindow)
-            precondition(chooser.frame.height <= SettingsWindow.minimumSize.height,
-                         "Restore confirmation exceeds the smallest settings window")
-            if CommandLine.arguments.contains("--snapshots"), !selection.isEmpty {
-                let bitmap = chooser.bitmapImageRepForCachingDisplay(in: chooser.bounds)!
-                chooser.cacheDisplay(in: chooser.bounds, to: bitmap)
-                try bitmap.representation(using: .png, properties: [:])!.write(to: URL(filePath: "build/settings-restore.png"))
-            }
-        }
 
         // 6. Exercise the fixed-width native window at its default and minimum heights.
         precondition(SettingsPageLayout.headerHeight == 56 && SettingsMetrics.headerEdgeInset == 18)
@@ -3757,10 +3285,7 @@ enum SettingsRegression {
             .apps: ("command-search", L10n.text("搜索指令或名称")),
             .commands: ("command-search", L10n.text("搜索指令或名称")),
             .quicklinks: ("command-search", L10n.text("搜索指令或名称")),
-            .shortcutAliases: ("command-search", L10n.text("搜索指令或名称")),
-            .settingsPages: ("settings-page-search", L10n.text("搜索设置页面或别名")),
-            .extensions: ("plugin-search", L10n.text("搜索插件或命令")),
-            .snippets: ("snippets-search", L10n.text("搜索片段名称、别名或内容", table: .snippets))
+            .extensions: ("plugin-search", L10n.text("搜索插件或命令"))
         ]
         // The field is mounted before the glass finishes moving. Check the
         // actual layout rather than relying on a fixed animation duration.
@@ -3824,7 +3349,7 @@ enum SettingsRegression {
             let sidebarCenter = SettingsMetrics.headerHeight + SettingsMetrics.controlHeight / 2
             precondition(abs(sidebarY - sidebarCenter) <= 1 && abs(localY - SettingsPageLayout.headerHeight / 2) <= 1,
                          "Search moved out of its header")
-            if id == "settings-page-search" || id == "shortcut-search" {
+            if id == "shortcut-search" {
                 guard let editor = local.currentEditor() else { preconditionFailure("Search did not gain focus") }
                 editor.insertText("no-page-matches-84729")
                 try await Task.sleep(for: .milliseconds(100))
@@ -4200,166 +3725,6 @@ enum SettingsRegression {
         precondition(app.settingsToast.current == nil)
         precondition(window.contentView?.subviews.count == 1,
                      "Dismissed toast overlay must detach from Settings window (subviews: \(window.contentView?.subviews.count ?? -1))")
-    }
-
-    /// The “不包含” rows explain themselves through hover and click; a dead icon there is a repeat regression.
-    private static func assertBackupInfoTooltip() async throws {
-        precondition(CGPreflightPostEventAccess(),
-                     "Backup info tooltip regression needs Accessibility access to move the pointer")
-        let root = FileManager.default.temporaryDirectory.appending(path: "Asky-backup-tooltip-\(UUID())")
-        defer { try? FileManager.default.removeItem(at: root) }
-        let model = try AppModel(root: root)
-        model.preferences.appearance = "light"
-        NSApp.setActivationPolicy(.regular)
-        let window = SettingsWindow.make(app: model)
-        window.isReleasedWhenClosed = false
-        window.setFrameOrigin(NSPoint(x: 100, y: 100))
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
-        defer { window.close() }
-        try await Task.sleep(for: .milliseconds(800))
-        model.settingsRouter.selectTab(.backup)
-        try await Task.sleep(for: .milliseconds(1000))
-
-        func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
-        let content = window.contentView!
-        guard let scroll = descendants(content).compactMap({ $0 as? NSScrollView })
-            .first(where: { $0.frame.width > 400 }), let document = scroll.documentView else {
-            preconditionFailure("Missing backup settings scroll view")
-        }
-        let targetY = max(0, document.frame.height - scroll.contentView.bounds.height)
-        for step in 1...24 {
-            scroll.contentView.scroll(to: NSPoint(x: 0, y: targetY * CGFloat(step) / 24))
-            scroll.reflectScrolledClipView(scroll.contentView)
-            try await Task.sleep(for: .milliseconds(8))
-        }
-        try await Task.sleep(for: .milliseconds(400))
-        content.layoutSubtreeIfNeeded()
-
-        // Locate the clipboard row's info button through the in-process accessibility tree.
-        func axChildren(_ element: AXUIElement) -> [AXUIElement] {
-            var value: CFTypeRef?
-            guard AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &value) == .success,
-                  let children = value as? [AXUIElement] else { return [] }
-            return children
-        }
-        func axString(_ element: AXUIElement, _ attribute: String) -> String? {
-            var value: CFTypeRef?
-            guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else { return nil }
-            return value as? String
-        }
-        func axRect(_ element: AXUIElement) -> CGRect? {
-            var positionValue: CFTypeRef?
-            var sizeValue: CFTypeRef?
-            guard AXUIElementCopyAttributeValue(element, kAXPositionAttribute as CFString, &positionValue) == .success,
-                  AXUIElementCopyAttributeValue(element, kAXSizeAttribute as CFString, &sizeValue) == .success,
-                  let positionAX = positionValue, let sizeAX = sizeValue else { return nil }
-            var position = CGPoint.zero
-            var size = CGSize.zero
-            AXValueGetValue(positionAX as! AXValue, .cgPoint, &position)
-            AXValueGetValue(sizeAX as! AXValue, .cgSize, &size)
-            return CGRect(origin: position, size: size)
-        }
-        var iconQuartzRect: CGRect?
-        func findIcon(_ element: AXUIElement, depth: Int) {
-            guard iconQuartzRect == nil, depth < 40 else { return }
-            if axString(element, kAXIdentifierAttribute as String) == "backup-exclusion-info-Settings-clipboard" {
-                iconQuartzRect = axRect(element)
-                return
-            }
-            for child in axChildren(element) { findIcon(child, depth: depth + 1) }
-        }
-        findIcon(AXUIElementCreateApplication(getpid()), depth: 0)
-        guard let rect = iconQuartzRect, rect.width > 4, rect.height > 4 else {
-            preconditionFailure("Missing backup exclusion info button in the accessibility tree")
-        }
-        let screenHeight = NSScreen.screens[0].frame.maxY
-        let center = NSPoint(x: rect.midX, y: screenHeight - rect.midY)
-        let away = NSPoint(x: center.x - 260, y: center.y)
-        let originalPointer = NSEvent.mouseLocation
-
-        @MainActor func movePointer(_ point: NSPoint) {
-            let quartz = CGPoint(x: point.x, y: screenHeight - point.y)
-            CGWarpMouseCursorPosition(quartz)
-            CGEvent(mouseEventSource: nil, mouseType: .mouseMoved,
-                    mouseCursorPosition: quartz, mouseButton: .left)?.post(tap: .cghidEventTap)
-        }
-        defer { movePointer(originalPointer) }
-        @MainActor func click(_ point: NSPoint) {
-            let quartz = CGPoint(x: point.x, y: screenHeight - point.y)
-            movePointer(point)
-            usleep(50_000)
-            CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown,
-                    mouseCursorPosition: quartz, mouseButton: .left)?.post(tap: .cghidEventTap)
-            usleep(40_000)
-            CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp,
-                    mouseCursorPosition: quartz, mouseButton: .left)?.post(tap: .cghidEventTap)
-        }
-        @MainActor func snapshot() -> NSBitmapImageRep {
-            content.layoutSubtreeIfNeeded()
-            let bitmap = content.bitmapImageRepForCachingDisplay(in: content.bounds)!
-            content.cacheDisplay(in: content.bounds, to: bitmap)
-            return bitmap
-        }
-        @MainActor func changedPixels(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep, in rect: NSRect) -> Int {
-            let scale = CGFloat(a.pixelsWide) / content.bounds.width
-            let crop = CGRect(x: rect.minX * scale, y: (content.bounds.height - rect.maxY) * scale,
-                              width: rect.width * scale, height: rect.height * scale).integral
-            guard let pa = a.bitmapData, let pb = b.bitmapData else { return -1 }
-            let bytesPerPixel = a.bitsPerPixel / 8
-            var changed = 0
-            for y in Int(crop.minY)..<Int(crop.maxY) {
-                for x in Int(crop.minX)..<Int(crop.maxX) {
-                    let ia = y * a.bytesPerRow + x * bytesPerPixel
-                    let ib = y * b.bytesPerRow + x * bytesPerPixel
-                    if abs(Int(pa[ia]) - Int(pb[ib])) + abs(Int(pa[ia + 1]) - Int(pb[ib + 1]))
-                        + abs(Int(pa[ia + 2]) - Int(pb[ib + 2])) > 24 { changed += 1 }
-                }
-            }
-            return changed
-        }
-        @MainActor func settle(_ milliseconds: Int) async {
-            try? await Task.sleep(for: .milliseconds(milliseconds))
-        }
-
-        let iconWindowCenter = window.convertPoint(fromScreen: center)
-        let iconWindow = NSRect(x: iconWindowCenter.x - 14, y: iconWindowCenter.y - 14, width: 28, height: 28)
-        let iconContent = content.convert(iconWindow, from: nil)
-        let bubbleContent = content.isFlipped
-            ? NSRect(x: iconContent.minX - 260, y: iconContent.minY - 50, width: 560, height: 46)
-            : NSRect(x: iconContent.minX - 260, y: iconContent.maxY + 4, width: 560, height: 46)
-
-        movePointer(away)
-        await settle(500)
-        let baseline = snapshot()
-        await settle(100)
-        precondition(changedPixels(baseline, snapshot(), in: bubbleContent) == 0,
-                     "Baseline must be stable before hovering")
-
-        movePointer(center)
-        await settle(400)
-        let hovered = snapshot()
-        precondition(changedPixels(baseline, hovered, in: bubbleContent) > 80,
-                     "Hovering a backup exclusion info icon must show its detail bubble")
-
-        movePointer(away)
-        await settle(400)
-        precondition(changedPixels(baseline, snapshot(), in: bubbleContent) < 20,
-                     "Leaving the info icon must hide the hover bubble")
-
-        click(center)
-        await settle(250)
-        movePointer(away)
-        await settle(400)
-        precondition(changedPixels(baseline, snapshot(), in: bubbleContent) > 80,
-                     "Clicking the info icon must pin its detail bubble after the pointer leaves")
-
-        click(center)
-        await settle(200)
-        movePointer(away)
-        await settle(500)
-        precondition(changedPixels(baseline, snapshot(), in: bubbleContent) < 20,
-                     "Clicking the info icon again must dismiss the pinned bubble")
     }
 }
 

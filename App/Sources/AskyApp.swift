@@ -101,15 +101,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 _ = await AppDialog.present(reference, for: previewWindow)
                 let previews: [(String, CallerOrigin)] = [
                     ("skill_run", .agent(sessionID: "preview")),
-                    ("calendar_update_event", .agent(sessionID: "preview"))
+                    ("plugin_preview", .agent(sessionID: "preview"))
                 ]
                 for (tool, origin) in previews {
                     let decision = await confirmations.present(ConfirmationRequest(
                         requestID: UUID().uuidString, tool: tool,
                         target: tool == "skill_run" ? #"lark-cli wiki spaces node-create --data '{"title":"示例"}'"#
-                            : "日程「产品评审」",
+                            : "插件「示例」",
                         changes: tool == "skill_run" ? ["工作目录：~"]
-                            : ["地点：3 号会议室 → 5 号会议室"],
+                            : ["标题：产品评审"],
                         note: "这是预览，点击确认不会执行真实操作",
                         argumentsDigest: "preview", origin: origin,
                         title: tool == "skill_run" ? "运行 lark-cli" : nil))

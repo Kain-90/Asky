@@ -1,6 +1,4 @@
-import Adapters
 import AppKit
-import CloudSync
 import Contracts
 import DirectActions
 import LocalStore
@@ -34,18 +32,10 @@ enum SettingsInteractionRegression {
     static func run() async throws {
         let home = FileManager.default.homeDirectoryForCurrentUser
         guard home.lastPathComponent.hasPrefix("asky-settings-ui-"),
-              ICloudDriveSyncBackend.defaultCloudDocsURL.path.hasPrefix(home.path + "/"),
               NSApplication.shared.setActivationPolicy(.prohibited) else { throw Failure("Isolation required") }
         guard Keychain().isIsolated else { throw Failure("Requires isolated credentials") }
         NSApp.finishLaunching()
         AXUIElementSetAttributeValue(AXUIElementCreateApplication(getpid()), "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
-        let group = ProcessInfo.processInfo.environment["ASKY_INTERACTION_GROUP"]
-        if group == nil || group == "raycast" {
-            try await raycastImport(home)
-            guard Keychain.systemOperationCount == 0 else { throw Failure("Live credentials") }
-            print("PASS Raycast system credential operations = 0")
-            if group == "raycast" { return }
-        }
         let store = try LocalStore(root: home.appending(path: "store"))
         if ProcessInfo.processInfo.environment["ASKY_INTERACTION_GROUP"] == "permissions" {
             try await permissions(store)
@@ -65,14 +55,9 @@ enum SettingsInteractionRegression {
                                      repository: home.path, commit: "fixture", enabled: false, configuration: [:])
         store.setCodableSetting("plugins.installed", [plugin])
         let app = try AppModel(root: store.root)
-        guard app.keychain.isIsolated, !app.cloudSync.preferences.isEnabled else { throw Failure("iCloud must stay disabled") }
+        guard app.keychain.isIsolated else { throw Failure("Isolation") }
         let router = app.settingsRouter
-        let script = ScriptCommand(title: "QA Script", script: "exit 0")
-        try app.scriptStore.upsert(script)
-        app.reloadScriptCommands()
-        app.upsertSnippet(Snippet(id: "sample", name: "QA Snippet", content: "abc"))
-        app.preferences.aliases = [LauncherAlias(alias: "qaapp", kind: "app", target: "/tmp/QA App.app"),
-                                   LauncherAlias(alias: "qasc", kind: "shortcut", target: "QA Shortcut")]
+        app.preferences.aliases = [LauncherAlias(alias: "qaapp", kind: "app", target: "/tmp/QA App.app")]
         app.preferences.quicklinks = [Quicklink(name: "QA Quicklink", template: "https://example.com")]
         let only = ProcessInfo.processInfo.environment["ASKY_INTERACTION_GROUP"]
         if only == nil || only == "select" {
@@ -123,8 +108,8 @@ enum SettingsInteractionRegression {
     }
 
     static func permissions(_ store: LocalStore) async throws {
-        let enabled: [SystemPermission] = [.accessibility, .screenRecording, .contacts, .automation]
-        let disabled: [SystemPermission] = [.calendar, .reminders, .fullDiskAccess]
+        let enabled: [SystemPermission] = [.accessibility, .screenRecording, .automation]
+        let disabled: [SystemPermission] = [.fullDiskAccess]
         var states = Dictionary(uniqueKeysWithValues: enabled.map { ($0, PermissionState.authorized) })
         states[.automation] = .perTarget
         var requests: [SystemPermission] = []
@@ -138,7 +123,7 @@ enum SettingsInteractionRegression {
             return .authorized
         })
         let app = try AppModel(root: store.root, permissionSettings: model)
-        guard app.keychain.isIsolated, !app.cloudSync.preferences.isEnabled else { throw Failure("Isolation") }
+        guard app.keychain.isIsolated else { throw Failure("Isolation") }
         let window = SettingsWindow.make(app: app)
         window.isReleasedWhenClosed = false
         defer { window.close() }
@@ -228,85 +213,11 @@ enum SettingsInteractionRegression {
         print("PASS login readback and throwing writes, 10 silent disables, one toast per failed enable")
     }
 
-    static func syncFeedback() async throws {
-        // The isolated HOME has no CloudDocs directory. Exercise the actual coordinator offline.
-        let store = try LocalStore(root: FileManager.default.temporaryDirectory.appending(path: "sync-store"))
-        store.setCodableSetting(CloudSyncPreferences.storageKey, CloudSyncPreferences(isEnabled: true))
-        let app = try AppModel(root: store.root)
-        let sync = app.cloudSync
-        let toast = app.settingsToast
-        let actions = sync.viewActions
-        guard app.keychain.isIsolated, sync.status.backendKind == .iCloudDrive else { throw Failure("Cloud isolation") }
-        await sync.refreshAvailability()
-        guard !sync.viewState.canEnable, sync.preferences.isEnabled, toast.presentationCount == 0
-        else { throw Failure("Passive iCloud failure") }
-        func persisted() -> CloudSyncPreferences? {
-            store.codableSetting(CloudSyncPreferences.storageKey, as: CloudSyncPreferences.self)
-        }
-        for (set, key) in [(actions.setSyncSnippets, \CloudSyncPreferences.syncSnippets),
-                           (actions.setSyncSettings, \.syncSettings)] {
-            let before = toast.presentationCount
-            set(false)
-            try await wait("sync item disabled") { persisted()?[keyPath: key] == false }
-            try await pause()
-            guard toast.presentationCount == before else { throw Failure("Sync disable \(key)") }
-            set(true)
-            try await wait("sync item rollback") {
-                !sync.preferences[keyPath: key] && persisted()?[keyPath: key] == false && toast.current != nil
-            }
-            guard toast.presentationCount == before + 1 else { throw Failure("Sync enable \(key)") }
-            toast.dismiss()
-        }
-        for action in [actions.syncNow, actions.recheckAvailability] {
-            let before = toast.presentationCount
-            action()
-            try await wait("sync action") { toast.current?.kind == .warning }
-            guard toast.presentationCount == before + 1 else { throw Failure("Duplicate sync action toast") }
-            toast.dismiss()
-        }
-        let before = toast.presentationCount
-        actions.setEnabled(false)
-        try await wait("sync disabled") { persisted()?.isEnabled == false && sync.status.phase == .disabled }
-        actions.setEnabled(true)
-        actions.setEnabled(false)
-        try await pause()
-        guard toast.presentationCount == before, !sync.preferences.isEnabled else { throw Failure("Sync disable") }
-        actions.setEnabled(true)
-        try await wait("sync unavailable") { toast.current?.kind == .warning }
-        guard toast.presentationCount == before + 1, !sync.preferences.isEnabled, persisted()?.isEnabled == false
-        else { throw Failure("Sync preflight rollback") }
-        toast.dismiss()
-        print("PASS iCloud silent refresh, four silent disables, superseded enable, five rollbacks and two manual failures")
-    }
-
-    static func shortcutRefresh(_ app: AppModel) async throws {
-        var loads = 0
-        let before = app.settingsToast.presentationCount
-        let host = NSHostingView(rootView: CommandsAndAliasesSettingsView(app: app, selectedTab: .shortcut) {
-            loads += 1
-            throw Failure("offline")
-        }.frame(width: 708, height: 620))
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 708, height: 620),
-                              styleMask: .borderless, backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
-        window.contentView = host
-        host.layoutSubtreeIfNeeded()
-        try await wait("shortcut load") { loads > 0 }
-        let initial = loads
-        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
-        try await wait("shortcut reactivation") { loads > initial }
-        guard app.settingsToast.presentationCount == before else { throw Failure("Automatic shortcut feedback") }
-        print("PASS silent shortcut load and reactivation failures")
-    }
-
     /// Use the real Settings window with a synthetic login item. Never register or open System Settings.
     static func feedback(_ app: AppModel) async throws {
         guard #available(macOS 15, *), !SurfaceCompatibility.useMacOS14Compatibility else { return }
         let toast = app.settingsToast
         try await loginFeedback()
-        try await syncFeedback()
-        try await shortcutRefresh(app)
         let previous = app.settingsLoginItem
         let appearance = app.preferences.appearance
         defer {
@@ -608,7 +519,7 @@ enum SettingsInteractionRegression {
     }
 
     static func pages(_ app: AppModel, _ root: NSView) async throws {
-        guard Set(SettingsTab.allCases).count == 24, SettingsMetrics.singleLineRowHeight == 56 else { throw Failure("Page or row contract") }
+        guard Set(SettingsTab.allCases).count == 13, SettingsMetrics.singleLineRowHeight == 56 else { throw Failure("Page or row contract") }
         var states: [SettingsTab: SettingsPageScrollState] = [:]
         SettingsPageScrollState.didMount = { tab, state in states[tab ?? app.settingsRouter.selectedTab] = state }
         defer { SettingsPageScrollState.didMount = nil }
@@ -617,10 +528,8 @@ enum SettingsInteractionRegression {
         let actions: [SettingsTab: String] = [
             .shortcuts: "shortcut-search-open",
             .apps: "command-search-open", .commands: "command-search-open",
-            .quicklinks: "command-search-open", .shortcutAliases: "command-search-open",
-            .extensions: "plugin-search-open", .snippets: "snippets-search-open",
-            .settingsPages: "settings-page-search-open", .permissions: "permissions-refresh",
-            .usage: "settings-usage-share"
+            .quicklinks: "command-search-open", .builtIn: "command-search-open",
+            .extensions: "plugin-search-open", .permissions: "permissions-refresh"
         ]
         for page in SettingsTab.allCases {
             states[page] = nil
@@ -629,10 +538,6 @@ enum SettingsInteractionRegression {
             root.layoutSubtreeIfNeeded()
             try await wait("mounted " + page.id) { states[page] != nil }
             guard element("settings-window-close", root) == nil else { throw Failure("Duplicate close on " + page.id) }
-            if page == .scriptCommands {
-                guard element("script-history", root) == nil, element("script-import", root) != nil,
-                      element("script-create", root) != nil else { throw Failure("Script quick actions") }
-            }
             if let id = actions[page] {
                 try await checkHeader(id, root)
             } else {
@@ -676,11 +581,6 @@ enum SettingsInteractionRegression {
             guard app.settingsToast.presentationCount == initialCount else { throw Failure("Passive toast on \(page.id)") }
             print("TAB \(page.id) \(page.title) scroll=\(Int(travel)) fade=\(Int(fade)) title=\(title)")
         }
-        try await tab(.usage, app, root)
-        try await click("settings-usage-share", root)
-        guard let preview = ChatShareWindowController.shared.window, preview.contentView != nil,
-              !preview.isVisible else { throw Failure("Missing offscreen usage preview") }
-        preview.close()
     }
 
     static func shortcutSearch(_ app: AppModel, _ root: NSView) async throws {
@@ -866,13 +766,11 @@ enum SettingsInteractionRegression {
         guard !web.isEmpty, web.allSatisfy({ item in
             let router = SettingsRouter()
             router.navigate(to: item.destination)
-            return router.selectedTab == .chrome && router.extensionPath == [.builtInWebSearch] &&
+            return router.selectedTab == .builtIn && router.extensionPath.isEmpty &&
                 router.highlightTargetID == "command-" + item.id.dropFirst("cmd-builtin-".count)
         }) else { throw Failure("Built-in web search routes") }
         for (id, destination) in [
-            ("about-author", SettingsDestination.tab(.about, highlightID: "about-author")),
-            ("cmd-search-script-history", .tab(.scriptCommands, highlightID: "command-script-history")),
-            ("cmd-search-script-create", .tab(.scriptCommands, highlightID: "command-script-create"))
+            ("about-author", SettingsDestination.tab(.about, highlightID: "about-author"))
         ] where !items.contains(where: { $0.id == id && $0.destination == destination }) {
             throw Failure("Invalid route " + id)
         }
@@ -941,67 +839,32 @@ enum SettingsInteractionRegression {
         let routes: [(SettingsTab, String, SettingsExtensionRoute)] = [
             (.search, "settings-searchIncludedFolders", .searchIncludedFolders),
             (.search, "settings-searchExcludedDirectories", .searchExcludedDirectories),
-            (.clipboard, "settings-clipboardExcludedApps", .clipboardExcludedApps),
-            (.chrome, "built-in-web-search-entry", .builtInWebSearch)
-        ]
-        let controls: [SettingsExtensionRoute: String] = [
-            .builtInWebSearch: "command-search-open"
+            (.clipboard, "settings-clipboardExcludedApps", .clipboardExcludedApps)
         ]
         for (page, id, route) in routes {
             try await tab(page, app, root)
             try await click(id, root)
             try await wait(id) { router.extensionPath == [route] }
             try await checkSubpageHeader(root)
-            if let id = controls[route] {
-                try await checkHeader(id, root)
-            }
-            if route == .builtInWebSearch {
-                try await click("command-search-open", root)
-                try await type("GitHub", placeholder: L10n.text("搜索指令或名称"), in: root)
-                try await wait("GitHub filter") {
-                    let visible = views(NSTextField.self, root).filter { !$0.visibleRect.isEmpty }.map(\.stringValue)
-                    return visible.contains(app.commandKeyword("gh")) && !visible.contains(app.commandKeyword("go"))
-                }
-                try await click("command-search-clear", root)
-                try await wait("restored web commands") {
-                    views(NSTextField.self, root).contains { $0.stringValue == app.commandKeyword("go") && !$0.visibleRect.isEmpty }
-                }
-            }
             try await click("settings-subpage-back", root)
             try await wait("pop " + id) { router.extensionPath.isEmpty }
             print("SUBPAGE \(id)")
         }
+        try await tab(.builtIn, app, root)
+        try await checkHeader("command-search-open", root)
+        try await click("command-search-open", root)
+        try await type("GitHub", placeholder: L10n.text("搜索指令或名称"), in: root)
+        try await wait("GitHub filter") {
+            let visible = views(NSTextField.self, root).filter { !$0.visibleRect.isEmpty }.map(\.stringValue)
+            return visible.contains(app.commandKeyword("gh")) && !visible.contains(app.commandKeyword("go"))
+        }
+        try await click("command-search-clear", root)
+        try await wait("restored web commands") {
+            views(NSTextField.self, root).contains { $0.stringValue == app.commandKeyword("go") && !$0.visibleRect.isEmpty }
+        }
         try await tab(.permissions, app, root)
         _ = try await checkHeader("permissions-refresh", root)
         try await click("permissions-refresh", root)
-        try await tab(.backup, app, root)
-        let url = app.store.root.appending(path: "backup.json")
-        SettingsFileSelectionFixture.url = url
-        defer { SettingsFileSelectionFixture.url = nil }
-        try await click("general-export-configuration", root)
-        let preview = try ConfigurationBackupService.previewImport(fromFileAt: url, currentApp: app)
-        guard preview.backup.availableSections == BackupSection.all else { throw Failure("Export selection") }
-        let originalAppearance = app.preferences.appearance
-        let originalBrowser = app.webSearchBrowserID
-        for partial in [true, false] {
-            app.preferences.appearance = originalAppearance == "light" ? "dark" : "light"
-            app.webSearchBrowserID = "test.changed"
-            try await click("general-import-configuration", root)
-            try await wait("backup overlay") { !views(SettingsDialogOverlay.self, root).isEmpty }
-            guard let overlay = views(SettingsDialogOverlay.self, root).first else { throw Failure("No import preview") }
-            if partial {
-                try await click("backup-select-all", overlay)
-                try await click("backup-section-general", overlay)
-            }
-            guard let confirm = views(NSButton.self, overlay).first(where: { $0.keyEquivalent == "\r" && $0.isEnabled })
-                else { throw Failure("Import confirm button") }
-            confirm.performClick(nil)
-            try await wait("backup restored") {
-                views(SettingsDialogOverlay.self, root).isEmpty && app.preferences.appearance == originalAppearance &&
-                    app.webSearchBrowserID == (partial ? "test.changed" : originalBrowser)
-            }
-        }
-        print("BACKUP export, preview, partial and full import")
     }
 
     static func onboarding(_ app: AppModel) async throws {

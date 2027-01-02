@@ -33,7 +33,6 @@ extension VisualToolsStress {
         AppDialog.presenter = dialogs
         defer { AppDialog.presenter = old }
         try await clipboard(app, dialogs)
-        try await snippets(app, dialogs)
     }
 
     private static func clipboard(_ app: AppModel, _ dialogs: Dialog) async throws {
@@ -165,58 +164,5 @@ extension VisualToolsStress {
             guard store.recent(limit: 1).isEmpty == confirm else { throw StressFailure("Clear records") }
         }
         log("clipboard 2504 records and one monitor sample, seven scopes, 20 scrolls, corrupt and missing previews, pause/resume, delete, cancel/clear")
-    }
-
-    private static func snippets(_ app: AppModel, _ dialogs: Dialog) async throws {
-        let empty = SnippetForm(name: "empty", arguments: [], direct: false) { _ in }
-        guard !empty.navigate(key: 48, modifiers: []) else { throw StressFailure("Empty prompt Tab") }
-        app.preferences.snippetsEnabled = true
-        let model = LauncherModel(app: app, searchProviders: [], chromeBookmarkAccessAllowed: false,
-                                  clipboardTextProvider: { "" })
-        model.setFilter(.snippets, query: "")
-        let token = #"{argument name="name"}"#
-        for index in 0..<3 {
-            let operation: SnippetOperation = index == 1 ? .edit : .create
-            let commands = model.snippetOperations
-            try await Task.sleep(for: .milliseconds(120))
-            model.isActionsMenuPresented = true
-            let menu = panel(LauncherActionsMenu(model: model, menuActions: commands.map(\.action)))
-            defer { _ = teardown(menu) }
-            try draw(menu)
-            try await click(operation.action.localizedTitle, in: menu)
-            guard let form = model.snippetForm else { throw StressFailure("Snippet form") }
-            let window = panel(SnippetFormView(model: model, form: form))
-            defer { _ = teardown(window) }
-            try draw(window)
-            try await wait("snippet text field") { form.editor != nil }
-            form.draft.name = index == 2 ? "duplicate" : "visual-snippet"
-            form.draft.keyword = ";visual"
-            form.insert(index == 1 ? token : "Hello")
-            try draw(window)
-            try await click(L10n.text("保存"), in: window)
-            if index == 2 {
-                guard let error = form.error, error == app.snippetKeywordProblem(";visual"),
-                      model.snippetForm === form, app.snippets.count == 1 else {
-                    throw StressFailure("Duplicate warning lost or conflicting snippet saved")
-                }
-                model.closeForm()
-            } else {
-                guard model.snippetForm == nil else { throw StressFailure("Save failed") }
-            }
-        }
-        model.setFilter(.snippets, query: "visual-snippet")
-        model.searchSnippets()
-        guard model.snippetRows.count == 1, let item = model.snippetRows.first, item.content.contains(token) else {
-            throw StressFailure("Snippet filter or token")
-        }
-        let window = panel(SnippetBrowser(model: model))
-        defer { _ = teardown(window) }
-        try draw(window)
-        for confirm in [false, true] {
-            dialogs.confirm = confirm
-            let removed = await app.confirmSnippetDeletion(item, in: window)
-            guard removed == confirm, app.snippets.contains(item) != confirm else { throw StressFailure("Delete snippet") }
-        }
-        log("snippet create/edit, token, duplicate, filter, cancel/delete")
     }
 }

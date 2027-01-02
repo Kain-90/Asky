@@ -82,7 +82,7 @@ extension StressRun {
         let changes = StressProbe(ping: true)
         let sidebar = UIBodyCounts.sidebar
         let toggles = (0..<10).map { _ in
-            submit(window) { app.preferences.snippetPreviewEnabled.toggle() }
+            submit(window) { app.preferences.useNumberGroupingSeparator.toggle() }
         }
         rows.append(try await changes.interactionRow("toggle", toggles,
             ["sidebarBodies": Double(UIBodyCounts.sidebar - sidebar)]))

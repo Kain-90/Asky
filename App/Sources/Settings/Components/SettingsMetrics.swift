@@ -423,12 +423,8 @@ struct SettingsTooltipKey: PreferenceKey {
 
 extension View {
     func settingsTooltip(_ text: String?) -> some View {
-        settingsTooltipBubble(text.map { TooltipBubble(text: $0) })
-    }
-
-    func settingsTooltipBubble(_ bubble: TooltipBubble?) -> some View {
         anchorPreference(key: SettingsTooltipKey.self, value: .bounds) { bounds in
-            bubble.map { .init(bubble: $0, target: bounds) }
+            text.map { .init(bubble: TooltipBubble(text: $0), target: bounds) }
         }
     }
 
@@ -455,29 +451,27 @@ struct SettingsTooltip: View {
     let size: CGSize
 
     // Measure the localized bubble before selecting a side. Leave room for its shadow.
-    nonisolated static func origin(for hint: CGSize, target: CGRect, size: CGSize, breakdown: Bool) -> CGPoint {
-        let edge: CGFloat = breakdown ? 12 : 0
-        let gap: CGFloat = breakdown ? 8 : 3
-        let left = max(edge, min(target.midX - hint.width / 2, size.width - hint.width - edge))
+    nonisolated static func origin(for hint: CGSize, target: CGRect, size: CGSize) -> CGPoint {
+        let gap: CGFloat = 3
+        let left = max(0, min(target.midX - hint.width / 2, size.width - hint.width))
         let above = target.minY - gap - hint.height
-        let top = SettingsPageLayout.headerHeight + edge
-        let bottom = size.height - hint.height - edge
+        let top = SettingsPageLayout.headerHeight
+        let bottom = size.height - hint.height
         let y = above >= top ? above : min(target.maxY + gap, bottom)
         return CGPoint(x: left, y: max(top, y))
     }
 
     var body: some View {
-        let breakdown = bubble.isBreakdown
         Color.clear.frame(maxWidth: 320).overlay(alignment: .topLeading) {
             bubble
                 .lineSpacing(bubble.text.contains("\n") ? 4 : 0)
                 .alignmentGuide(.leading) { [target, size] hint in
                     -Self.origin(for: CGSize(width: hint.width, height: hint.height),
-                                 target: target, size: size, breakdown: breakdown).x
+                                 target: target, size: size).x
                 }
                 .alignmentGuide(.top) { [target, size] hint in
                     -Self.origin(for: CGSize(width: hint.width, height: hint.height),
-                                 target: target, size: size, breakdown: breakdown).y
+                                 target: target, size: size).y
                 }
         }
     }

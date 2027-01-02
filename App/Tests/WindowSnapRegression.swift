@@ -144,7 +144,7 @@ private enum WindowSnapRegression {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let app = try AppModel(root: root)
-        let model = LauncherModel(app: app, searchProviders: [], chromeBookmarkAccessAllowed: false)
+        let model = LauncherModel(app: app, searchProviders: [])
         let presentation = LauncherPresentationState()
         presentation.isPresented = true
         let panel = LauncherPanel()
@@ -171,7 +171,7 @@ private enum WindowSnapRegression {
         try await check(panel, at: 220, belowTop: 8)
         try await check(panel, at: 28, belowTop: 30, drag: false)
         presentation.isClipboard = false
-        model.editSnippet(nil)
+        model.activeForm = .quicklink(QuicklinkForm(direct: false))
         try await check(panel, at: 220, belowTop: 26)
         let settings = SettingsWindow.make(app: app)
         try await check(settings, at: 90, belowTop: 27)

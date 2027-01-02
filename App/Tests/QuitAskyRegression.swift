@@ -41,7 +41,7 @@ enum QuitAskyRegression {
         let root = FileManager.default.temporaryDirectory.appending(path: "Asky-quit-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }
         let app = try AppModel(root: root)
-        let model = LauncherModel(app: app, searchProviders: [QuitAppsProvider()], chromeBookmarkAccessAllowed: false)
+        let model = LauncherModel(app: app, searchProviders: [QuitAppsProvider()])
         for query in ["asky", "ASKY", "  AsKy  "] {
             model.query = query
             try require(model.results.first.map(QuitAskyCommand.isResult) == true, "quit must appear immediately first")

@@ -78,7 +78,7 @@ public enum SystemPermissions {
 
     public static func request(_ permission: SystemPermission) async throws -> PermissionState {
         if let task = pending[permission] { return try await task.value }
-        let task = Task { @MainActor in
+        let task = Task { @MainActor () async throws -> PermissionState in
             let current = await state(permission)
             guard permission.canRequest(from: current) else { return current }
             NSApp.activate()

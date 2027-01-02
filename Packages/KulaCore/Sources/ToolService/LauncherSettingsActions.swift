@@ -31,8 +31,6 @@ extension ToolService {
     }
 
     @MainActor
-
-    @MainActor
     public static func openLauncherApplication(_ url: URL) async throws {
         guard url.isFileURL, url.pathExtension.lowercased() == "app" else {
             throw CocoaError(.fileReadUnsupportedScheme)

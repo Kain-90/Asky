@@ -130,7 +130,6 @@ enum QuicklinksRegression {
         try require(coord.quicklinkKeywordProblem("bad key", excludingQuicklinkID: UUID()) != nil, "must reject whitespace in keyword")
         try require(coord.launcherKeywordProblem("lin", excludingCommandID: "go") == nil, "built-in may share a quicklink trigger")
         try require(coord.aliasProblem("lin", excludingAliasID: UUID()) == nil, "aliases may share a quicklink trigger")
-        try require(coord.terminalKeywordProblem("lin") == nil, "terminal may share a quicklink trigger")
 
         // 3b. Existing links remain usable even if older versions saved them as disabled.
         let legacyLinkJSON = #"{"name":"旧链接","template":"https://example.com/?q={query}","keyword":"old","enabled":false}"#
@@ -151,7 +150,6 @@ enum QuicklinksRegression {
         let model = LauncherModel(
             app: reopened,
             searchProviders: [],
-            chromeBookmarkAccessAllowed: false,
             urlOpener: { url in openedURLs.append(url); return true },
             quicklinkTargetOpener: { target, appURL in openedWithApp.append((target, appURL)) },
             clipboardTextProvider: { "Swift + 中文" }
@@ -359,8 +357,7 @@ enum QuicklinksRegression {
         // Resolve commands without presenting windows, running actions or writing to the system clipboard.
         for (id, _, _) in AppModel.searchCommands {
             let command = await dispatch.resolve(.init(.command, id))
-            let available = reopened.isSearchCommandEnabled(id) && (id != "bookmark" || reopened.hasBrowserBookmarks)
-                && (id != "browserHistory" || reopened.hasBrowserHistory)
+            let available = reopened.isSearchCommandEnabled(id)
             try require((command != nil) == available, "Built-in command availability: " + id)
         }
         for preset in KeywordCommand.builtIn {

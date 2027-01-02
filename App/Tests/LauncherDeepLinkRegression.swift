@@ -39,31 +39,12 @@ private enum LauncherDeepLinkRegression {
         let app = try AppModel(root: root)
         precondition(app.keychain.isIsolated)
         try await featureGate(app)
-        for feature in BuiltInSearchFeature.allCases { app.preferences[keyPath: feature.enabledKey] = true }
-        app.preferences.contactsEnabled = true
         app.preferences.disabledSearchCommands = []
         app.preferences.disabledBuiltInCommands = []
-        app.preferences.snippetsEnabled = true
         app.preferences.pluginsEnabled = true
-        app.settings.enabledSources.formUnion([.chrome, .shortcuts, .calendar, .quicklinks])
+        app.settings.enabledSources.formUnion([.quicklinks])
         app.settings.fileScopes = [root.path]
         app.settings.excludedDirectories = []
-        app.browserSearch.enabled = [.safari, .chrome]
-        app.browserSearch.tabsEnabled = [.chrome]
-        app.browserSearch.bookmarkEnabled = [.chrome]
-        var db: OpaquePointer?
-        try check(sqlite3_open(root.appending(path: "History.db").path, &db) == SQLITE_OK, "history")
-        let created = sqlite3_exec(db, """
-            CREATE TABLE history_items(id INTEGER PRIMARY KEY, url TEXT);
-            CREATE TABLE history_visits(history_item, title, visit_time);
-            """, nil, nil, nil)
-        sqlite3_close(db)
-        try check(created == SQLITE_OK, "history schema")
-        app.browserSearch.historyFolders[.safari] = try root.bookmarkData(
-            options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess], includingResourceValuesForKeys: nil, relativeTo: nil)
-        app.browserSearch.historyEnabled = [.safari]
-        await app.refreshBrowserHistoryAccess()
-        try check(app.hasBrowserHistory, "history permission \(app.browserHistoryStates)")
         try await catalog(app)
         if CommandLine.arguments.contains("--stress") { try await stress(app, root) }
         try check(!NSApp.isActive && !NSApp.windows.contains(where: \.isVisible), "ordered window")
@@ -120,7 +101,7 @@ private enum LauncherDeepLinkRegression {
             let link = AskyCommandLink(.command, command.keyword)
             try check(dispatcher.denial(.command(link)) == .commandDisabled(command.keyword, settingsTab: "builtIn"), link.id)
         }
-        for id in ["quit-asky", "terminal-entry"] {
+        for id in ["quit-asky"] {
             let command = await dispatcher.resolve(.init(.command, id))
             try check(command != nil, id)
             try check(await dispatcher.resolve(.init(.command, id, query: "ignored")) == nil, id)
@@ -131,25 +112,18 @@ private enum LauncherDeepLinkRegression {
 
     static func catalog(_ app: AppModel) async throws {
         var opened = [URL]()
-        let model = LauncherModel(app: app, searchProviders: [], chromeBookmarkAccessAllowed: true,
-                                  applicationOpener: { opened.append($0) }, transientCopier: { _ in false },
+        let model = LauncherModel(app: app, searchProviders: [],
+                                  applicationOpener: { opened.append($0) },
                                   urlOpener: { opened.append($0); return true },
                                   resolveWebBrowser: { $0 == "missing" ? nil : URL(filePath: "/missing.app") },
                                   quicklinkTargetOpener: { _, _ in throw CocoaError(.fileNoSuchFile) },
                                   clipboardTextProvider: { "" })
         let controller = LauncherController(model: model)
         await model.pluginCatalogTask?.value
-        model.contactsPermission = { .authorized }
         let grants = CommandLinkGrants(defaults: UserDefaults(suiteName: UUID().uuidString)!)
         var delivered: String?
         model.onExecuteScreenshot = { command, _ in delivered = command.rawValue }
-        let dispatcher = CommandLinkDispatcher(app: app, model: model, launcher: controller,
-            contactLookup: { id in
-                var result = SearchResult(source: .contact, target: .init(kind: "contact", identifier: id),
-                                          title: "Alex", actions: [.open], score: 1)
-                result.contact = .init(phones: [], emails: [], thumbnailImageData: nil)
-                return result
-            }, shortcutNames: { ["Morning", "A/B + 中文"] })
+        let dispatcher = CommandLinkDispatcher(app: app, model: model, launcher: controller)
         let panel = LauncherPanel()
         panel.setContentSize(NSSize(width: 350, height: 560))
         panel.onActionKey = { model.handleActionKey($0) }
@@ -235,9 +209,6 @@ private enum LauncherDeepLinkRegression {
             count += 1
             return route
         }
-        var contact = row("contact", "alex", .contact)
-        contact.contact = .init(phones: [], emails: [], thumbnailImageData: nil)
-        try await verify(contact)
         let sample = app.store.root.appending(path: "domain-a.txt")
         try Data().write(to: sample)
         model.files.localIndex.configure(scopes: [app.store.root], excluded: [], allowProtectedFolders: true, respectGitignore: false)
@@ -250,40 +221,15 @@ private enum LauncherDeepLinkRegression {
         try check(try await verify(fixture) == .command(.init(.command, "files", query: fixture.target.identifier)),
                   "absolute path must preserve the exact location")
         model.leaveCommand()
-        let pages = SettingsPagesLauncherDomain().rootSearchResults(for: "settings", pinyinQuery: nil, in: model)
-        try check(pages.count == SettingsPageCommands.allTabs.count, "settings count")
-        for item in pages + [row("settings-page", SettingsTab.builtIn.rawValue)] {
-            guard case .settings(let tab) = try await verify(item) else { throw CocoaError(.coderInvalidValue) }
-            try check(tab?.settingsTab.rawValue == item.target.identifier, "wrong page")
-        }
         for (id, _, _) in AppModel.searchCommands {
             let route = try await verify(row("search-command", id))
             try check(route == .command(.init(.command, id)), id)
         }
-        let history = AskyCommandLink(.command, "script-history")
-        try check(history.url?.absoluteString == "asky://command/script-history", "script history URL")
-        try check(await dispatcher.resolve(history) != nil, "script history route")
-        app.preferences.disabledSearchCommands.insert("script-history")
-        try check(await dispatcher.resolve(history) == nil, "disabled script history")
-        app.preferences.disabledSearchCommands.remove("script-history")
-        for (term, id) in [("Search Snippets", "snippets"), ("管理片段", "snippet-manage")] {
-            try check(model.matchSearchCommands(for: term, pinyinQuery: nil).contains { $0.target.identifier == id },
-                      "missing alias \(term)")
-        }
+        try check(model.matchSearchCommands(for: "Create Quicklink", pinyinQuery: nil).contains { $0.target.identifier == "quicklink-create" },
+                  "missing alias")
         try await verify(QuitAskyCommand.result)
-        try await verify(row("terminal-command", ">"))
         try await verify(row("app", "/System/Applications/Calculator.app", .app))
         try await verify(row("launcher-alias", "/System/Applications/Calculator.app"))
-        try await verify(row("launcher-alias", "Morning", .keyword, .runShortcut(name: "Morning")))
-        for name in ["Morning", "A/B + 中文"] {
-            try await verify(row("shortcut", name, .shortcut, .runShortcut(name: name)))
-        }
-        let morning = AskyCommandLink(.shortcut, "Morning")
-        let enabled = await dispatcher.resolve(morning)
-        app.settings.enabledSources.remove(.shortcuts)
-        let locate = await dispatcher.resolve(morning)
-        try check(locate != nil && enabled?.revision != locate?.revision, "shortcut grant escalation")
-        app.settings.enabledSources.insert(.shortcuts)
         let plugins = await app.tools.plugins.launcherCommands()
         for item in plugins { try await verify(model.pluginEntry(item, kind: "plugin-command")) }
         if let item = plugins.first(where: { $0.command.mode == .view }) {
@@ -294,43 +240,20 @@ private enum LauncherDeepLinkRegression {
             panel.sendEvent(event(kVK_Escape))
             try check(model.pluginScope == nil && model.pluginUI == nil, "leave plugin")
         }
-        let snippet = Snippet(name: "Sample", content: "private")
-        app.upsertSnippet(snippet)
-        try await verify(row("snippet", snippet.id))
-        let create = AskyCommandLink(.command, "script-create")
+        let create = AskyCommandLink(.command, "quicklink-create")
         app.onOpenLauncherForm = { model.activeForm = $0 }
         guard let resolved = await dispatcher.resolve(create) else { throw CocoaError(.coderInvalidValue) }
         await resolved.run()
-        guard case .script(let form) = model.activeForm else { throw CocoaError(.coderValueNotFound) }
-        try check(form.direct && form.original == nil, "direct script creation")
+        guard case .quicklink(let form) = model.activeForm else { throw CocoaError(.coderValueNotFound) }
+        try check(form.direct && form.isNew, "direct quicklink creation")
         model.closeForm()
         app.preferences.disabledSearchCommands.insert(create.id)
-        try check(await dispatcher.resolve(create) == nil, "disabled script creation")
+        try check(await dispatcher.resolve(create) == nil, "disabled quicklink creation")
         await resolved.run()
         try check(model.activeForm == nil, "stale create route")
         app.preferences.disabledSearchCommands.remove(create.id)
-        try check(await dispatcher.resolve(.init(.command, "script-create", query: "echo ignored")) == nil, "create query")
         app.onOpenLauncherForm = nil
         let argument = "C++ 中文 & % # / 🦊"
-        for placeholder in [nil, "query"] {
-            let archived = ScriptCommand(title: "Sample", script: "true", argumentPlaceholder: placeholder, isEnabled: false)
-            try app.scriptStore.upsert(archived)
-            app.reloadScriptCommands()
-            guard let script = app.scriptCommands.first(where: { $0.id == archived.id }), script.isEnabled else {
-                throw CocoaError(.coderValueNotFound)
-            }
-            try await verify(ScriptLauncherDomain.row(script))
-            if script.requiresArgument {
-                model.enterScript(script, text: argument)
-                guard let result = model.results.first else { throw NSError(domain: "missing script", code: 1) }
-                try check(try await verify(result) == .command(.init(.script, script.id.uuidString, query: argument)), "script")
-                panel.sendEvent(event(kVK_Escape))
-                try check(model.scriptScope == nil, "leave script")
-            }
-        }
-        let archivedSnippet = Snippet(name: "Archived", content: "Welcome", keyword: ";archived", enabled: false)
-        app.upsertSnippet(archivedSnippet)
-        try check(await dispatcher.resolve(.init(.snippet, archivedSnippet.id)) != nil, "legacy snippet deep link")
         for template in ["https://example.org", "https://example.org?q={query}", "asky://settings/general"] {
             let data = try JSONSerialization.data(withJSONObject: ["name": "Test", "template": template, "isEnabled": false])
             let item = try JSONDecoder().decode(Quicklink.self, from: data)
@@ -361,11 +284,7 @@ private enum LauncherDeepLinkRegression {
             model.leaveCommand()
         }
         try await verify(row("url", "https://example.org", .link))
-        try await verify(row("bookmark.chrome", "https://example.org/bookmark", .bookmark))
-        for (kind, source) in [("file-search", SearchSource.file), ("bookmark-search", .bookmark),
-                               ("tab-search", .chromeTab), ("browser-history-search", .browserHistory)] {
-            try await verify(row(kind, argument, source))
-        }
+        try await verify(row("file-search", argument, .file))
         let stale = row("search-command", "files")
         model.results = [stale]
         panel.sendEvent(event(kVK_ANSI_K, .command))
@@ -392,14 +311,14 @@ private enum LauncherDeepLinkRegression {
             }
             throw NSError(domain: "Hidden app retained consent", code: 1)
         } catch CommandLinkDispatcher.Failure.unavailable {}
-        for target in ["terminal", "clipboard", "calc", "unit", "tz", "fx", "chromeTab"] {
+        for target in ["terminal", "clipboard", "calc", "unit", "tz", "fx"] {
             try check(model.commandLinkURL(for: row(target, "private")) == nil, target)
         }
         try check(await dispatcher.resolve(.init(.application, "/tmp/untrusted.app")) == nil, "path injection")
-        try check(await dispatcher.resolve(.init(.command, "terminal-entry", query: "echo blocked")) == nil, "terminal injection")
+        try check(await dispatcher.resolve(.init(.command, "terminal-entry", query: "echo blocked")) == nil, "removed terminal")
         try check(seen == Set(AskyCommandLink.Kind.allCases), "missing hosts \(seen)")
         print("PASS \(cancelled) consent cancellations, \(executed) delivered callbacks, \(seen.count) hosts, \(plugins.count) plugin commands")
-        print("PASS \(count) menu presses + keyboard copies + menu Return, \(pages.count) settings, \(AppModel.searchCommands.count) commands, \(KeywordCommand.builtIn.count * 2) browser fallbacks")
+        print("PASS \(count) menu presses + keyboard copies + menu Return, \(AppModel.searchCommands.count) commands, \(KeywordCommand.builtIn.count * 2) browser fallbacks")
     }
 }
 
@@ -419,29 +338,8 @@ private struct DelayedProvider: SearchProvider {
 
 extension LauncherDeepLinkRegression {
     static func stress(_ app: AppModel, _ root: URL) async throws {
-        for cancel in [true, false] {
-            let (started, signal) = AsyncStream.makeStream(of: Void.self)
-            let (release, finish) = AsyncStream.makeStream(of: Void.self)
-            let shortcuts = ShortcutsProvider {
-                signal.yield()
-                for await _ in release { break }
-                return []
-            }
-            let old = Task { await shortcuts.search("", limit: 10) }
-            for await _ in started { break }
-            shortcuts.replaceNames(["new"])
-            if cancel { old.cancel() }
-            finish.finish()
-            _ = await old.value
-            try check(shortcuts.searchCached("", limit: 10)?.first?.title == "new", "late shortcut list")
-        }
-        var handedOff = 0
-        let model = LauncherModel(app: app, searchProviders: [DelayedProvider()], chromeBookmarkAccessAllowed: false,
-                                  terminalOpener: { _, _, _ in
-                                      handedOff += 1
-                                      try await Task.sleep(for: .seconds(2))
-                                  },
-                                  transientCopier: { _ in false }, resultCopier: { _ in true }, clipboardTextProvider: { "" })
+        let model = LauncherModel(app: app, searchProviders: [DelayedProvider()],
+                                  resultCopier: { _ in true }, clipboardTextProvider: { "" })
         await model.pluginCatalogTask?.value
         model.isPresented = true
         let panel = LauncherPanel()
@@ -531,19 +429,6 @@ extension LauncherDeepLinkRegression {
         panel.sendEvent(event(kVK_Escape))
         try check(!model.hasScope, "escape level 2")
         panel.contentView = nil
-        for i in 0..<100 {
-            model.query = "> pwd"
-            try check(model.isTerminalScope, "terminal entry")
-            model.runTerminal("pwd")
-            let task = model.terminalTask
-            if i.isMultiple(of: 2) {
-                for _ in 0..<100 where handedOff == i / 2 { await Task.yield() }
-            }
-            model.reset()
-            await task?.value
-            try check(task?.isCancelled == true && model.terminalTask == nil && model.status == nil, "terminal handoff")
-        }
-        try check(handedOff == 50, "terminal cancellation before and after handoff")
         let coordinator = app.shortcutCoordinator
         var probes = 0
         app.onHotKeyChange = { _, _ in probes += 1; return true }
@@ -563,7 +448,7 @@ extension LauncherDeepLinkRegression {
         try check(UnitConverter.convert(huge + " km to m") == nil && CurrencyQuery.parse(huge + " USD to CNY") == nil, "overflow")
         try check(TimeZoneConverter.parse("UTC 8 to Tokyo") != nil && TimeZoneConverter.parse("UTC+999:99") == nil, "time zone")
         try check(UnitConverter.convert("1 km to m")?.value == 1000 && CurrencyQuery.parse("1 USD to CNY") != nil, "units")
-        print("PASS navigation 200 keys, terminal cancel 100, hotkey coordinator 100 bind/conflict/clear cycles, numeric boundaries")
+        print("PASS navigation 200 keys, hotkey coordinator 100 bind/conflict/clear cycles, numeric boundaries")
         func descriptors() throws -> Int { try FileManager.default.contentsOfDirectory(atPath: "/dev/fd").count }
         let provider = SpotlightProvider(timeout: .milliseconds(100), settings: { ([root], []) })
         let apps = model.apps
