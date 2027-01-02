@@ -13,6 +13,8 @@ struct LauncherScrollView<Content: View>: View {
     var continuousText = false
     var indicatorTrailingInset: CGFloat = 0
     var fadeLeadingInset: CGFloat = 0
+    /// Told how far the list has scrolled, so ⌘1 to ⌘9 follow the rows on screen.
+    var rowNumbers: RowNumberKeys?
     @ViewBuilder let content: Content
     @State private var metrics = ScrollViewportMetrics()
     @State private var indicatorTarget = ScrollIndicatorTarget()
@@ -28,7 +30,10 @@ struct LauncherScrollView<Content: View>: View {
                 .background(ScrollIndicatorProbe(target: indicatorTarget))
                 .onGeometryChange(for: ScrollViewportMetrics.self) { [headerHeight, footerHeight, fadeEnd] geometry in
                     ScrollViewportMetrics(geometry, header: headerHeight, footer: footerHeight, fadeEnd: fadeEnd)
-                } action: { metrics = $0 }
+                } action: {
+                    metrics = $0
+                    rowNumbers?.viewport = .init(offset: -$0.frame.minY, height: $0.viewport, header: overlap, footer: footerHeight)
+                }
         }
         .scrollIndicators(.never)
         .scrollEdgeFade(metrics.fade, leadingInset: fadeLeadingInset)

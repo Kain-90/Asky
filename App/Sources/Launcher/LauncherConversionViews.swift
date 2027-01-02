@@ -7,6 +7,7 @@ struct AnswerPairView: View {
     static let valueFont = DINish.bold(36)
     let model: LauncherModel
     let selected: Bool
+    var number: Int? = nil
     var hovered = false
     @Environment(\.colorScheme) private var colorScheme
 
@@ -46,8 +47,11 @@ struct AnswerPairView: View {
         .background {
             shape.fill(ThemeColor.kBackgroundNeutralHover).opacity(selected ? 1 : hovered ? 0.72 : 0.5)
         }
+        .overlay(alignment: .topTrailing) {
+            if let number { RowNumberLabel(number: number).padding(LauncherLayout.rowHorizontalPadding) }
+        }
         .contentShape(shape)
-        .padding(.bottom, 6)
+        .padding(.bottom, LauncherLayout.answerCardSpacing)
     }
 
     private func currencyValue(_ amount: String, code: String) -> String {

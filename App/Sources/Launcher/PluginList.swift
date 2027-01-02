@@ -36,6 +36,7 @@ struct PluginList<Row: PluginListRow, Menu: View>: View {
     let submit: () -> Void
     let rows: [Row]
     var columns = 1
+    var rowNumbers: RowNumberKeys? = nil
     var subtitle: ((Row) -> String?)? = nil
     /// Clipboard-style leading artwork: a neutral box holding one MingCute glyph.
     var iconBox: ((Row) -> String?)? = nil
@@ -46,7 +47,8 @@ struct PluginList<Row: PluginListRow, Menu: View>: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            LauncherScrollView(footerHeight: LauncherLayout.actionBarHeight, origin: "plugin-list-origin") {
+            LauncherScrollView(footerHeight: LauncherLayout.actionBarHeight, origin: "plugin-list-origin",
+                               rowNumbers: rowNumbers) {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns),
                           spacing: LauncherLayout.rowSpacing) {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, item in
@@ -109,6 +111,11 @@ struct PluginList<Row: PluginListRow, Menu: View>: View {
                     .font(LauncherTypography.rowSubtitle)
                     .truncationMode(.middle)
                     .foregroundStyle(ThemeColor.kTextSubtlest)
+            }
+            // The subtitle is the plugin's own content, so it stays and the number follows it.
+            if columns == 1, let number = rowNumbers?.numbers[item.id] {
+                if (subtitle?(item) ?? item.listSubtitle) == nil { Spacer() }
+                RowNumberLabel(number: number)
             }
         }
             .lineLimit(1)

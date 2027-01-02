@@ -47,40 +47,6 @@ struct LauncherResultListView: View {
         model.results
     }
 
-    private enum Row: Identifiable {
-        case header(id: String, title: String)
-        case result(index: Int, value: SearchResult)
-
-        var id: String {
-            switch self {
-            case .header(let id, _): id
-            case .result(_, let value): value.id
-            }
-        }
-    }
-
-    /// Flatten sections so even an unrealized row has a scroll target in the lazy stack.
-    private var rows: [Row] {
-        let visible = Array(model.results.enumerated())
-        if let first = visible.first, model.hasAnswerCard {
-            var rows: [Row] = [.result(index: first.offset, value: first.element)]
-            if visible.count > 1 {
-                rows.append(.header(id: "answer-commands", title: L10n.text("搜索指令")))
-                rows += visible.dropFirst().map { .result(index: $0.offset, value: $0.element) }
-            }
-            return rows
-        }
-        guard let sections = model.groupedResultSections else {
-            return visible.map { .result(index: $0.offset, value: $0.element) }
-        }
-        return sections.groups.flatMap { group -> [Row] in
-            let header = Row.header(id: "section:\(group.title)", title: group.title)
-            return (sections.showsHeaders ? [header] : []) + group.indices.map {
-                .result(index: $0, value: visible[$0].element)
-            }
-        }
-    }
-
     private var footerHeight: CGFloat { LauncherLayout.actionBarHeight }
     private var bottomPadding: CGFloat { LauncherLayout.listBottomPadding + footerHeight }
 
@@ -108,14 +74,12 @@ struct LauncherResultListView: View {
     }
 
     private var splitBody: some View {
-        let showsRecent = model.filter == .files && model.folderScope == nil
-            && model.inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let header = showsRecent ? L10n.text("最近项目", table: .launcher)
-            : (model.filter == .quickLinks ? L10n.text("快速链接") : nil)
+        let header = model.splitListHeader
         let results = visibleResults
         return HStack(spacing: 0) {
             ScrollViewReader { proxy in
-                LauncherScrollView(footerHeight: footerHeight, origin: "launcher-results-origin") {
+                LauncherScrollView(footerHeight: footerHeight, origin: "launcher-results-origin",
+                                   rowNumbers: model.rowNumbers) {
                     LazyVStack(spacing: LauncherLayout.rowSpacing) {
                         if let header { sectionHeader(header) }
                         ForEach(Array(results.enumerated()), id: \.element.id) { i, r in
@@ -126,7 +90,8 @@ struct LauncherResultListView: View {
                                 commandTag: model.commandTag(for: r),
                                 pluginIcon: model.pluginResultIcon(r),
                                 quicklink: model.quicklink(for: r),
-                                compact: true
+                                compact: true,
+                                number: model.rowNumbers.numbers[r.id]
                             ).trackingHover(enabled: hoverEnabled)
                             .contentShape(Rectangle())
                             .onTapGesture {
@@ -197,16 +162,15 @@ struct LauncherResultListView: View {
 
     @ViewBuilder
     private var singleColumnBody: some View {
-        let rows = self.rows
+        let rows = model.listRows
         let lastRowID = rows.last?.id
         let isRootEmptyQuery = !model.hasScope && model.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let showsPendingHeader = isRootEmptyQuery && !model.app.confirmations.queue.isEmpty
-        let startsWithHeader: Bool = if case .header = rows.first { true } else { false }
-        let topPadding: CGFloat = (showsPendingHeader || startsWithHeader) ? 0 : LauncherLayout.listTopPadding
+        let topPadding = model.listTopInset(for: rows)
         ScrollViewReader { proxy in
             LauncherScrollView(footerHeight: footerHeight,
                                fadeEnd: model.hasAnswerCard ? 0.8 : ScrollEdgeFade.footerClearFraction,
-                               origin: "launcher-results-origin") {
+                               origin: "launcher-results-origin",
+                               rowNumbers: model.rowNumbers) {
                 LazyVStack(spacing: 0) {
                     if isRootEmptyQuery {
                         LauncherPendingConfirmationsSection(model: model)
@@ -216,17 +180,18 @@ struct LauncherResultListView: View {
                         case .header(_, let title):
                             sectionHeader(title)
                         case .result(let i, let r):
+                            let number = model.rowNumbers.numbers[r.id]
                             Group {
                                 if i == 0, model.hasAnswerCard {
-                                    AnswerPairView(model: model, selected: i == model.selection).trackingHover(enabled: hoverEnabled)
+                                    AnswerPairView(model: model, selected: i == model.selection, number: number).trackingHover(enabled: hoverEnabled)
                                 } else if r.source == .timeZone {
-                                    TimeZoneResultRow(model: model, result: r, selected: i == model.selection).trackingHover(enabled: hoverEnabled)
+                                    TimeZoneResultRow(model: model, result: r, selected: i == model.selection, number: number).trackingHover(enabled: hoverEnabled)
                                 } else {
                                     ResultRow(result: r, selected: i == model.selection, keyword: model.keyword(for: r),
                                               commandTag: model.commandTag(for: r),
                                               pluginIcon: model.pluginResultIcon(r),
                                               quicklink: model.quicklink(for: r),
-                                              alias: model.configuredAlias(for: r)).trackingHover(enabled: hoverEnabled)
+                                              alias: model.configuredAlias(for: r), number: number).trackingHover(enabled: hoverEnabled)
                                 }
                             }
                             .contentShape(Rectangle())

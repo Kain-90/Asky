@@ -29,6 +29,7 @@ final class LauncherPanel: NSPanel {
     var onKeyChange: (Bool) -> Void = { _ in }
     var onOpenSettings: () -> Void = {}
     var onActionKey: (NSEvent) -> Bool = { _ in false }
+    var onRowNumberEvent: (NSEvent) -> Void = { _ in }
     var onClipboardMouseDown: (NSEvent) -> Void = { _ in }
     var typeMenuPresented: () -> Bool = { false }
     var actionMenuContains: (NSPoint) -> Bool = { _ in false }
@@ -62,6 +63,7 @@ final class LauncherPanel: NSPanel {
     }
 
     override func sendEvent(_ event: NSEvent) {
+        onRowNumberEvent(event)
         endFormFocusOnMouseDown(event)
         if event.type == .scrollWheel, routeMenuWheel(event, at: event.locationInWindow) { return }
         if editingForm {
@@ -292,6 +294,10 @@ final class LauncherController {
             }
             return self.handlePreviewKey(event) || self.model.handleActionKey(event)
         }
+        panel.onRowNumberEvent = { [weak self] event in
+            guard let self else { return }
+            (self.presentation.isClipboard ? self.clipboard.rowNumbers : self.model.rowNumbers).observe(event)
+        }
         panel.onClipboardMouseDown = { [weak self] event in
             guard let self else { return }
             self.clipboard.handleMouseDown(at: event.locationInWindow, panelWidth: self.panel.frame.width)
@@ -312,6 +318,8 @@ final class LauncherController {
                     return self.previewAction(for: event) != nil
                 }
             } else {
+                // The panel never hears ⌘ go up once another window has the keyboard.
+                self.resetRowNumbers()
                 ContentPreviewWindow.quick.releaseShortcut(in: self.panel)
             }
         }
@@ -521,7 +529,13 @@ final class LauncherController {
         }
     }
 
+    private func resetRowNumbers() {
+        model.rowNumbers.reset()
+        clipboard.rowNumbers.reset()
+    }
+
     private func leaveClipboardState() {
+        resetRowNumbers()
         if searchInitializedInSession { model.prepareForPresentation(resuming: true) }
         if model.isClipboardScope {
             model.isClipboardScope = false
@@ -536,6 +550,7 @@ final class LauncherController {
     }
 
     private func switchToClipboard(query: String?, scope: ClipboardAccess.SearchScope?, openedDirectly: Bool) {
+        resetRowNumbers()
         ContentPreviewWindow.quick.dismiss(from: panel)
         model.closeActionsMenu()
         model.closeAppMenu()
@@ -964,6 +979,7 @@ final class LauncherController {
         defer { hiding = false }
         let wasClipboard = presentation.isClipboard
         inputSource.finish()
+        resetRowNumbers()
         // Invalidate before orderOut or model reset can invoke any old callbacks.
         presentation.isPresented = false
         presentation.isClipboard = false

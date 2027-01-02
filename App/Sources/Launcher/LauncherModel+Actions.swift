@@ -90,6 +90,7 @@ extension LauncherModel {
                 return false
             }
         }
+        if openNumberedRow(event) { return true }
         if handleApplicationActionShortcut(event) { return true }
         if matches(.copyFile),
            ((NSApp.keyWindow?.firstResponder as? NSTextView)?.selectedRange().length ?? 0) == 0 {

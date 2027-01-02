@@ -148,7 +148,13 @@ final class LauncherModel {
         }
     }
 
-    var results: [SearchResult] = []
+    var results: [SearchResult] = [] {
+        didSet { rowNumbers.refresh() }
+    }
+    @ObservationIgnored private(set) lazy var rowNumbers = makeRowNumbers()
+    /// Rows found while the numbers are showing wait, so a number never moves to another row under the user's finger.
+    @ObservationIgnored var hasDeferredResults = false
+    @ObservationIgnored private var publishedAnswerCard = false
     var isSearching = false
     /// Bumped on every input change. Rows published for an older revision belong to a
     /// superseded query, so they must neither stay on screen nor be executed.
@@ -871,6 +877,13 @@ final class LauncherModel {
     }
 
     func publish() {
+        // A new answer card changes the first row in place, so it cannot wait.
+        if !rowNumbers.numbers.isEmpty, !hasStaleResults, hasAnswerCard == publishedAnswerCard {
+            hasDeferredResults = true
+            return
+        }
+        hasDeferredResults = false
+        publishedAnswerCard = hasAnswerCard
         publishedRevision = inputRevision
         var merged = direct + ResultMerger.merge(batches, limit: filter.displayLimit)
         // The unit converter also accepts timestamps, whose copy and history actions are calculator actions.
