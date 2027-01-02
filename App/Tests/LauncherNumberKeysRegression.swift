@@ -91,20 +91,26 @@ private enum LauncherNumberKeysRegression {
         return view.subviews.lazy.compactMap { scrollView(in: $0) }.first
     }
 
-    /// A new selection brings its row into view on the next update, so let that settle before scrolling by hand.
-    static func scrollList(in view: NSView, to offset: CGFloat, _ keys: RowNumberKeys, line: Int = #line) async throws {
-        try await Task.sleep(for: .milliseconds(400))
-        view.layoutSubtreeIfNeeded()
-        guard let scroll = scrollView(in: view) else { throw CocoaError(.coderValueNotFound) }
-        scroll.contentView.scroll(to: NSPoint(x: 0, y: offset))
-        scroll.reflectScrolledClipView(scroll.contentView)
-        for _ in 0..<40 where abs(keys.viewport.offset - offset) >= 1 {
+    /// An offscreen window can still hold a scroll request from an earlier selection, so ask until the list stays put.
+    static func scrollList(in view: NSView, _ keys: RowNumberKeys, toEnd: Bool, line: Int = #line) async throws {
+        guard let scroll = scrollView(in: view), let document = scroll.documentView else { throw CocoaError(.coderValueNotFound) }
+        let clip = scroll.contentView
+        var settled = 0
+        var trace: [CGFloat] = []
+        for _ in 0..<100 where settled < 4 {
+            let target = toEnd ? document.frame.height - clip.bounds.height : 0
+            if abs(clip.bounds.minY - target) >= 1 {
+                clip.scroll(to: NSPoint(x: 0, y: target))
+                scroll.reflectScrolledClipView(clip)
+            }
             try await Task.sleep(for: .milliseconds(50))
             view.layoutSubtreeIfNeeded()
+            trace.append(clip.bounds.minY)
+            settled = abs(clip.bounds.minY - target) < 1 ? settled + 1 : 0
         }
-        try require(abs(keys.viewport.offset - offset) < 1,
-                    "the list must report its scroll to \(offset): \(keys.viewport), clip \(scroll.contentView.bounds), "
-                    + "document \(scroll.documentView?.frame ?? .zero)", line: line)
+        try require(settled == 4 && abs(keys.viewport.offset - clip.bounds.minY) < 1,
+                    "the list must report its scroll: \(keys.viewport), clip \(clip.bounds), document \(document.frame), "
+                    + "trace \(trace.suffix(8))", line: line)
     }
 
     static func picture(_ view: NSView, _ name: String) throws -> Data {
@@ -185,7 +191,10 @@ private enum LauncherNumberKeysRegression {
                     "only ⌘ with a digit is a row number")
         panel.sendEvent(flags([]))
 
-        try await scrollList(in: view, to: 100, keys)
+        // Go to the last row the way ↓ does.
+        guard case .result(let last, _) = model.listRows.last else { throw CocoaError(.coderValueNotFound) }
+        model.selection = last
+        try await scrollList(in: view, keys, toEnd: true)
         panel.sendEvent(flags(.command))
         try await wait("labels after scrolling") { !keys.numbers.isEmpty }
         guard let first = keys.numbers.first(where: { $0.value == 1 })?.key, let position = drawn.firstIndex(of: first)
@@ -215,7 +224,7 @@ private enum LauncherNumberKeysRegression {
         }
         model.inputText = command.2
         try await wait("command") { model.results.first?.target == TargetRef(kind: "search-command", identifier: command.0) }
-        try await scrollList(in: view, to: 0, keys)
+        try await scrollList(in: view, keys, toEnd: false)
         try require(model.handleActionKey(key(18)) && model.hasScope, "⌘1 must run the first result")
         try require(!panel.isVisible && !NSApp.isActive, "the suite must stay offscreen")
     }
